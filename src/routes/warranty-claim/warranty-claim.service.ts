@@ -30,6 +30,9 @@ export class WarrantyClaimService {
     const original = await this.workOrderService.getWorkOrderByNo(dto.workOrderNo.trim());
     const warrantyDays = dto.warrantyDays ?? 90;
     const warrantyExpiresAt = new Date(new Date(original.checkInDate).getTime() + warrantyDays * 24 * 60 * 60 * 1000);
+    if (warrantyExpiresAt.getTime() < Date.now()) {
+      throw new BusinessException('4001', 'Warranty period has expired');
+    }
     const claimNo = await this.documentNoService.generate(EDocumentType.WARRANTY_CLAIM);
     return this.warrantyClaimRepository.create({
       claimNo,
@@ -50,6 +53,7 @@ export class WarrantyClaimService {
   async approve(id: string, dto: ApproveWarrantyClaimDto, user: AuthUser) {
     this.ensureManager(user);
     const claim = await this.getOpenClaim(id);
+    this.ensureWithinWarranty(claim.warrantyExpiresAt);
     const workOrder = await this.workOrderService.createWorkOrder({
       vehicleId: String(claim.vehicleId),
       mileage: dto.mileage,
@@ -97,6 +101,12 @@ export class WarrantyClaimService {
   private ensureManager(user: AuthUser) {
     if (![EUserRole.SystemOwner, EUserRole.Admin, EUserRole.Manager].includes(user.role as EUserRole)) {
       throw new BusinessException('4030', 'Manager access is required');
+    }
+  }
+
+  private ensureWithinWarranty(warrantyExpiresAt: Date): void {
+    if (new Date(warrantyExpiresAt).getTime() < Date.now()) {
+      throw new BusinessException('4001', 'Warranty period has expired');
     }
   }
 }
