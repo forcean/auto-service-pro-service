@@ -44,4 +44,5 @@ export class DailyClosingEntity {
   closedAt!: Date;
 }
 
-export const DailyClosingSchema = SchemaFactory.createForClass(DailyClosingEntity);
+export const DailyClosingSchema =
+  SchemaFactory.createForClass(DailyClosingEntity);

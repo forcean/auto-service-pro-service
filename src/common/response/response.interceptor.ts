@@ -29,17 +29,16 @@ export class ResponseInterceptor<T>
   ): Observable<BaseResponse<T>> {
     return next.handle().pipe(
       map((resultData) => {
-        const resultCode = this.reflector.get<string>(
-          'response_code',
-          context.getHandler(),
-        ) ?? '2000';
+        const resultCode =
+          this.reflector.get<string>('response_code', context.getHandler()) ??
+          '2000';
 
-        const developerMessage = 
+        const developerMessage =
           this.reflector.get<string>(
             'response_message',
             context.getHandler(),
           ) ?? 'success';
-        
+
         return {
           resultCode,
           resultSatatus: 'Success',

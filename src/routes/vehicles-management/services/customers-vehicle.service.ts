@@ -50,14 +50,18 @@ export class CustomersVehicleService {
         throw new BusinessException('4090', 'This vehicle already exists');
       }
 
-      const customer = await this.customerRepository.resolveForVehicle(dto, user);
-      const result = await this.customersVehicleRepository.createCustomerVehicle(
-        {
-          ...dto,
-          ...this.customerRepository.vehicleSnapshot(customer),
-        },
-        user.publicId,
+      const customer = await this.customerRepository.resolveForVehicle(
+        dto,
+        user,
       );
+      const result =
+        await this.customersVehicleRepository.createCustomerVehicle(
+          {
+            ...dto,
+            ...this.customerRepository.vehicleSnapshot(customer),
+          },
+          user.publicId,
+        );
 
       if (!result) {
         throw new BusinessException('4011', 'Failed to create vehicle');
@@ -113,16 +117,21 @@ export class CustomersVehicleService {
         throw new BusinessException('4041', 'No vehicles found');
       }
 
-      const customer = await this.customerRepository.resolveForVehicle(dto, user, existingVehicle);
-      const updatedVehicle = await this.customersVehicleRepository.updateCustomerVehicleByLicensePlate(
-        licensePlate,
-        province,
-        {
-          ...dto,
-          ...this.customerRepository.vehicleSnapshot(customer),
-        },
-        user.publicId,
+      const customer = await this.customerRepository.resolveForVehicle(
+        dto,
+        user,
+        existingVehicle,
       );
+      const updatedVehicle =
+        await this.customersVehicleRepository.updateCustomerVehicleByLicensePlate(
+          licensePlate,
+          province,
+          {
+            ...dto,
+            ...this.customerRepository.vehicleSnapshot(customer),
+          },
+          user.publicId,
+        );
 
       if (!updatedVehicle) {
         throw new BusinessException('4011', 'Failed to update vehicle');
@@ -213,7 +222,10 @@ export class CustomersVehicleService {
     // name. Read all available sources and keep the newest result per item so
     // the overview does not disappear just because the newest work order has
     // no inspection payload.
-    const latestInspections = this.getLatestVehicleInspections(orders, histories);
+    const latestInspections = this.getLatestVehicleInspections(
+      orders,
+      histories,
+    );
     const activeWorkOrder = orders.find(
       (order) =>
         order.status !== EWorkOrderStatus.COMPLETED &&
@@ -256,8 +268,10 @@ export class CustomersVehicleService {
         id: String(history._id),
         date: history.createdAt?.toISOString?.() ?? '',
         description:
-          history.items?.map((item: any) => item.description).filter(Boolean).join(', ') ||
-          `งานบริการ ${history.workOrderNo}`,
+          history.items
+            ?.map((item: any) => item.description)
+            .filter(Boolean)
+            .join(', ') || `งานบริการ ${history.workOrderNo}`,
         byUser: this.getAdvisorName(history.workOrderId?.advisorId),
       })),
       // An invoice read model is not available in this module yet, therefore
@@ -276,9 +290,10 @@ export class CustomersVehicleService {
     const legacyWorkOrderNos = histories
       .filter((history) => !history.mechanicNames?.length)
       .map((history) => history.workOrderNo);
-    const legacyTasks = await this.taskRepository.getServiceHistoryTasksByWorkOrderNos(
-      legacyWorkOrderNos,
-    );
+    const legacyTasks =
+      await this.taskRepository.getServiceHistoryTasksByWorkOrderNos(
+        legacyWorkOrderNos,
+      );
     const legacyMechanics = new Map<string, Set<string>>();
     for (const task of legacyTasks) {
       const names = legacyMechanics.get(task.workOrderNo) ?? new Set<string>();
@@ -306,12 +321,15 @@ export class CustomersVehicleService {
         date: history.createdAt?.toISOString?.() ?? '',
         mileage: Number(history.mileage || 0),
         service:
-          history.items?.map((item: any) => item.description).filter(Boolean).join(', ') ||
-          'งานบริการ',
-        mechanic: (history.mechanicNames?.length
-          ? history.mechanicNames
-          : [...(legacyMechanics.get(history.workOrderNo) ?? [])]
-        ).join(', ') || '-',
+          history.items
+            ?.map((item: any) => item.description)
+            .filter(Boolean)
+            .join(', ') || 'งานบริการ',
+        mechanic:
+          (history.mechanicNames?.length
+            ? history.mechanicNames
+            : [...(legacyMechanics.get(history.workOrderNo) ?? [])]
+          ).join(', ') || '-',
         status: 'COMPLETED',
         totalAmount: Number(history.totalAmount || 0),
       })),
@@ -388,8 +406,9 @@ export class CustomersVehicleService {
       type: createdDocument.extension,
       size: createdDocument.size,
       uploadedAt:
-        (createdDocument as unknown as { createdAt?: Date }).createdAt?.toISOString?.() ??
-        '',
+        (
+          createdDocument as unknown as { createdAt?: Date }
+        ).createdAt?.toISOString?.() ?? '',
       description: createdDocument.description,
       uploadedBy: createdDocument.uploadedBy,
     };
@@ -507,27 +526,35 @@ export class CustomersVehicleService {
       .filter((entry) => entry.inspections.length > 0)
       .sort((left, right) => right.checkedAtMs - left.checkedAtMs);
 
-    const latestByName = new Map<string, {
-      id: string;
-      name: string;
-      status: 'OVERDUE' | 'REPLACE' | 'DUE_SOON' | 'FAIR' | 'GOOD';
-      remark?: string;
-      lastCheckedDate?: string;
-    }>();
+    const latestByName = new Map<
+      string,
+      {
+        id: string;
+        name: string;
+        status: 'OVERDUE' | 'REPLACE' | 'DUE_SOON' | 'FAIR' | 'GOOD';
+        remark?: string;
+        lastCheckedDate?: string;
+      }
+    >();
 
     for (const source of sources) {
       for (const inspection of source.inspections) {
-        const name = String(inspection.item ?? inspection.name ?? inspection.label ?? '').trim();
+        const name = String(
+          inspection.item ?? inspection.name ?? inspection.label ?? '',
+        ).trim();
         if (!name || latestByName.has(name)) continue;
 
         const rawStatus = String(inspection.status ?? 'GOOD').toUpperCase();
-        const status = rawStatus === 'BAD' || rawStatus === 'OVERDUE' || rawStatus === 'REPLACE'
-          ? 'REPLACE'
-          : rawStatus === 'WARNING' || rawStatus === 'DUE_SOON'
-            ? 'DUE_SOON'
-            : rawStatus === 'FAIR'
-              ? 'FAIR'
-              : 'GOOD';
+        const status =
+          rawStatus === 'BAD' ||
+          rawStatus === 'OVERDUE' ||
+          rawStatus === 'REPLACE'
+            ? 'REPLACE'
+            : rawStatus === 'WARNING' || rawStatus === 'DUE_SOON'
+              ? 'DUE_SOON'
+              : rawStatus === 'FAIR'
+                ? 'FAIR'
+                : 'GOOD';
 
         latestByName.set(name, {
           id: String(inspection._id ?? `${name}-${source.checkedAtMs}`),
@@ -562,14 +589,19 @@ export class CustomersVehicleService {
 
   private getWorkOrderTitle(workOrder: any): string {
     return (
-      workOrder.complaints?.map((item: any) => item.title).filter(Boolean).join(', ') ||
+      workOrder.complaints
+        ?.map((item: any) => item.title)
+        .filter(Boolean)
+        .join(', ') ||
       workOrder.diagnosis ||
       'ใบสั่งซ่อม'
     );
   }
 
   private getAdvisorName(advisor: any): string {
-    const name = [advisor?.firstname, advisor?.lastname].filter(Boolean).join(' ');
+    const name = [advisor?.firstname, advisor?.lastname]
+      .filter(Boolean)
+      .join(' ');
     return name || '-';
   }
 

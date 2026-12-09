@@ -10,9 +10,12 @@ jest.mock('src/repository/part-issue/part-issue.repository', () => ({
 jest.mock('src/repository/service-history/service-history.repository', () => ({
   ServiceHistoryRepository: class ServiceHistoryRepository {},
 }));
-jest.mock('src/repository/work-order-payment/work-order-payment.repository', () => ({
-  WorkOrderPaymentRepository: class WorkOrderPaymentRepository {},
-}));
+jest.mock(
+  'src/repository/work-order-payment/work-order-payment.repository',
+  () => ({
+    WorkOrderPaymentRepository: class WorkOrderPaymentRepository {},
+  }),
+);
 jest.mock('src/repository/customer-credit/customer-credit.repository', () => ({
   CustomerCreditRepository: class CustomerCreditRepository {},
 }));
@@ -37,7 +40,9 @@ import { BillingService } from './billing.service';
 describe('BillingService work-order payments', () => {
   const createService = () => {
     const session = {
-      withTransaction: jest.fn(async (callback: () => Promise<void>) => callback()),
+      withTransaction: jest.fn(async (callback: () => Promise<void>) =>
+        callback(),
+      ),
       endSession: jest.fn().mockResolvedValue(undefined),
     };
     const connection = {
@@ -145,12 +150,14 @@ describe('BillingService work-order payments', () => {
     const { service, invoiceRepository } = createService();
     const existing = {
       _id: 'invoice-id',
-      payments: [{
-        paymentNo: 'PAY-1',
-        idempotencyKey: 'f71dc275-4c18-480b-a976-aef73a8a0e41',
-        amount: 250,
-        method: 'CASH',
-      }],
+      payments: [
+        {
+          paymentNo: 'PAY-1',
+          idempotencyKey: 'f71dc275-4c18-480b-a976-aef73a8a0e41',
+          amount: 250,
+          method: 'CASH',
+        },
+      ],
     };
     invoiceRepository.findPaymentByIdempotencyKey.mockResolvedValue(existing);
 
@@ -173,26 +180,31 @@ describe('BillingService work-order payments', () => {
     const { service, invoiceRepository } = createService();
     invoiceRepository.findPaymentByIdempotencyKey.mockResolvedValue({
       _id: 'invoice-id',
-      payments: [{
-        idempotencyKey: 'f71dc275-4c18-480b-a976-aef73a8a0e41',
-        amount: 250,
-        method: 'CASH',
-      }],
+      payments: [
+        {
+          idempotencyKey: 'f71dc275-4c18-480b-a976-aef73a8a0e41',
+          amount: 250,
+          method: 'CASH',
+        },
+      ],
     });
 
-    await expect(service.receivePayment(
-      'invoice-id',
-      {
-        idempotencyKey: 'f71dc275-4c18-480b-a976-aef73a8a0e41',
-        amount: 300,
-        method: 'CASH',
-      } as any,
-      { publicId: 'staff-1' } as any,
-    )).rejects.toThrow('Business Exception');
+    await expect(
+      service.receivePayment(
+        'invoice-id',
+        {
+          idempotencyKey: 'f71dc275-4c18-480b-a976-aef73a8a0e41',
+          amount: 300,
+          method: 'CASH',
+        } as any,
+        { publicId: 'staff-1' } as any,
+      ),
+    ).rejects.toThrow('Business Exception');
   });
 
   it('replays a work-order prepayment without creating another payment', async () => {
-    const { service, workOrderPaymentRepository, workOrderService } = createService();
+    const { service, workOrderPaymentRepository, workOrderService } =
+      createService();
     const existing = {
       paymentNo: 'PAY-1',
       workOrderNo: 'WO-1',
@@ -223,21 +235,27 @@ describe('BillingService work-order payments', () => {
     const { service, connection, invoiceRepository } = createService();
     const existing = {
       _id: 'invoice-id',
-      refunds: [{
+      refunds: [
+        {
+          idempotencyKey: 'f71dc275-4c18-480b-a976-aef73a8a0e41',
+          amount: 50,
+          method: 'CASH',
+          reason: 'Duplicate',
+        },
+      ],
+    };
+    invoiceRepository.findRefundByIdempotencyKey.mockResolvedValue(existing);
+
+    const result = await service.refundPayment(
+      'invoice-id',
+      {
         idempotencyKey: 'f71dc275-4c18-480b-a976-aef73a8a0e41',
         amount: 50,
         method: 'CASH',
         reason: 'Duplicate',
-      }],
-    };
-    invoiceRepository.findRefundByIdempotencyKey.mockResolvedValue(existing);
-
-    const result = await service.refundPayment('invoice-id', {
-      idempotencyKey: 'f71dc275-4c18-480b-a976-aef73a8a0e41',
-      amount: 50,
-      method: 'CASH',
-      reason: 'Duplicate',
-    } as any, { publicId: 'staff-1' } as any);
+      } as any,
+      { publicId: 'staff-1' } as any,
+    );
 
     expect(result).toBe(existing);
     expect(connection.startSession).not.toHaveBeenCalled();
@@ -248,21 +266,30 @@ describe('BillingService work-order payments', () => {
     const existing = {
       workOrderNo: 'WO-1',
       paymentNo: 'PAY-1',
-      refunds: [{
+      refunds: [
+        {
+          idempotencyKey: 'f71dc275-4c18-480b-a976-aef73a8a0e41',
+          amount: 50,
+          method: 'CASH',
+          reason: 'Duplicate',
+        },
+      ],
+    };
+    workOrderPaymentRepository.findByRefundIdempotencyKey.mockResolvedValue(
+      existing,
+    );
+
+    const result = await service.refundWorkOrderPrepayment(
+      'WO-1',
+      'PAY-1',
+      {
         idempotencyKey: 'f71dc275-4c18-480b-a976-aef73a8a0e41',
         amount: 50,
         method: 'CASH',
         reason: 'Duplicate',
-      }],
-    };
-    workOrderPaymentRepository.findByRefundIdempotencyKey.mockResolvedValue(existing);
-
-    const result = await service.refundWorkOrderPrepayment('WO-1', 'PAY-1', {
-      idempotencyKey: 'f71dc275-4c18-480b-a976-aef73a8a0e41',
-      amount: 50,
-      method: 'CASH',
-      reason: 'Duplicate',
-    } as any, { publicId: 'staff-1' } as any);
+      } as any,
+      { publicId: 'staff-1' } as any,
+    );
 
     expect(result).toBe(existing);
     expect(connection.startSession).not.toHaveBeenCalled();
@@ -273,17 +300,26 @@ describe('BillingService work-order payments', () => {
     const existing = {
       workOrderNo: 'WO-1',
       paymentNo: 'PAY-1',
-      creditTransfers: [{
+      creditTransfers: [
+        {
+          idempotencyKey: 'f71dc275-4c18-480b-a976-aef73a8a0e41',
+          amount: 75,
+        },
+      ],
+    };
+    workOrderPaymentRepository.findByCreditTransferIdempotencyKey.mockResolvedValue(
+      existing,
+    );
+
+    const result = await service.carryWorkOrderPrepaymentToCustomerCredit(
+      'WO-1',
+      'PAY-1',
+      {
         idempotencyKey: 'f71dc275-4c18-480b-a976-aef73a8a0e41',
         amount: 75,
-      }],
-    };
-    workOrderPaymentRepository.findByCreditTransferIdempotencyKey.mockResolvedValue(existing);
-
-    const result = await service.carryWorkOrderPrepaymentToCustomerCredit('WO-1', 'PAY-1', {
-      idempotencyKey: 'f71dc275-4c18-480b-a976-aef73a8a0e41',
-      amount: 75,
-    } as any, { publicId: 'staff-1' } as any);
+      } as any,
+      { publicId: 'staff-1' } as any,
+    );
 
     expect(result).toBe(existing);
     expect(connection.startSession).not.toHaveBeenCalled();
@@ -291,15 +327,23 @@ describe('BillingService work-order payments', () => {
 
   it('marks a work order ready to invoice when a revised quotation repeats the same part', async () => {
     const {
-      service, workOrderRepository, taskService, quotationService, partIssueRepository,
+      service,
+      workOrderRepository,
+      taskService,
+      quotationService,
+      partIssueRepository,
     } = createService();
-    workOrderRepository.findBillingCandidates.mockResolvedValue([{
-      _id: { toString: () => 'work-order-id' },
-      workOrderNo: 'WO-1',
-      currentQuotationId: 'quote-id',
-      status: 'READY_DELIVERY',
-    }]);
-    taskService.getTasksByWorkOrderNo.mockResolvedValue([{ status: 'FINISHED' }]);
+    workOrderRepository.findBillingCandidates.mockResolvedValue([
+      {
+        _id: { toString: () => 'work-order-id' },
+        workOrderNo: 'WO-1',
+        currentQuotationId: 'quote-id',
+        status: 'READY_DELIVERY',
+      },
+    ]);
+    taskService.getTasksByWorkOrderNo.mockResolvedValue([
+      { status: 'FINISHED' },
+    ]);
     quotationService.getQuotationById.mockResolvedValue({
       status: 'APPROVED',
       items: [
@@ -307,11 +351,13 @@ describe('BillingService work-order payments', () => {
         { itemType: 'PART', productId: 'part-id', quantity: 1 },
       ],
     });
-    partIssueRepository.getPartIssueByWorkOrderNo.mockResolvedValue([{
-      status: 'ISSUED',
-      issueNo: 'PI-1',
-      items: [{ productId: 'part-id', issuedQty: 2 }],
-    }]);
+    partIssueRepository.getPartIssueByWorkOrderNo.mockResolvedValue([
+      {
+        status: 'ISSUED',
+        issueNo: 'PI-1',
+        items: [{ productId: 'part-id', issuedQty: 2 }],
+      },
+    ]);
 
     const [candidate] = await service.getReadyToInvoiceWorkOrders();
 
@@ -332,9 +378,13 @@ describe('BillingService work-order payments', () => {
     });
 
     await expect(
-      service.refundPayment('invoice-id', { amount: 100, reason: 'Refund' } as any, {
-        publicId: 'staff-1',
-      } as any),
+      service.refundPayment(
+        'invoice-id',
+        { amount: 100, reason: 'Refund' } as any,
+        {
+          publicId: 'staff-1',
+        } as any,
+      ),
     ).rejects.toThrow('Business Exception');
 
     expect(invoiceRepository.addRefund).not.toHaveBeenCalled();
@@ -420,15 +470,17 @@ describe('BillingService work-order payments', () => {
     });
     invoiceRepository.voidInvoice.mockResolvedValue({ status: 'VOID' });
 
-    await service.voidInvoice('invoice-id', { reason: 'Correction' } as any, {
-      publicId: 'staff-1',
-    } as any);
-
-    expect(workOrderPaymentRepository.releaseAllocatedAmount).toHaveBeenCalledWith(
-      'PM-1',
-      300,
-      expect.anything(),
+    await service.voidInvoice(
+      'invoice-id',
+      { reason: 'Correction' } as any,
+      {
+        publicId: 'staff-1',
+      } as any,
     );
+
+    expect(
+      workOrderPaymentRepository.releaseAllocatedAmount,
+    ).toHaveBeenCalledWith('PM-1', 300, expect.anything());
     expect(customerCreditRepository.releaseAllocation).toHaveBeenCalledWith(
       'CC-1',
       'invoice-id',
@@ -447,24 +499,31 @@ describe('BillingService work-order payments', () => {
       appliedCustomerCredits: [{ amount: 200 }],
     });
 
-    await expect(service.getReceipt('invoice-id')).rejects.toThrow('Business Exception');
+    await expect(service.getReceipt('invoice-id')).rejects.toThrow(
+      'Business Exception',
+    );
     expect(invoiceRepository.findPaymentByNo).not.toHaveBeenCalled();
   });
 
   it('includes and sorts work-order prepayments in the payment history', async () => {
-    const { service, invoiceRepository, workOrderPaymentRepository } = createService();
+    const { service, invoiceRepository, workOrderPaymentRepository } =
+      createService();
     invoiceRepository.findPaymentsPaginated.mockResolvedValue({
       total: 1,
-      data: [{ paymentNo: 'PM-INVOICE', paidAt: new Date('2026-09-20T10:00:00Z') }],
+      data: [
+        { paymentNo: 'PM-INVOICE', paidAt: new Date('2026-09-20T10:00:00Z') },
+      ],
     });
     workOrderPaymentRepository.findPaymentsPaginated.mockResolvedValue({
       total: 1,
-      data: [{
-        paymentNo: 'PM-DEPOSIT',
-        source: 'PREPAYMENT',
-        prepaymentType: 'DEPOSIT',
-        paidAt: new Date('2026-09-21T10:00:00Z'),
-      }],
+      data: [
+        {
+          paymentNo: 'PM-DEPOSIT',
+          source: 'PREPAYMENT',
+          prepaymentType: 'DEPOSIT',
+          paidAt: new Date('2026-09-21T10:00:00Z'),
+        },
+      ],
     });
 
     const result = await service.listPayments({ page: 1, limit: 10 } as any);
@@ -478,7 +537,8 @@ describe('BillingService work-order payments', () => {
   });
 
   it('adds work-order prepayments to payment summary totals and methods', async () => {
-    const { service, invoiceRepository, workOrderPaymentRepository } = createService();
+    const { service, invoiceRepository, workOrderPaymentRepository } =
+      createService();
     invoiceRepository.getPaymentsSummary.mockResolvedValue({
       interval: 'day',
       totalAmount: 400,
@@ -498,7 +558,9 @@ describe('BillingService work-order payments', () => {
       byMethod: [{ method: 'CASH', amount: 600, transactions: 2 }],
     });
 
-    const result = await service.getPaymentSummary({ chartInterval: 'day' } as any);
+    const result = await service.getPaymentSummary({
+      chartInterval: 'day',
+    } as any);
 
     expect(result.totalAmount).toBe(1000);
     expect(result.totalTransactions).toBe(3);
@@ -511,7 +573,12 @@ describe('BillingService work-order payments', () => {
   });
 
   it('prints a receipt for a deposit received before an invoice exists', async () => {
-    const { service, invoiceRepository, workOrderService, workOrderPaymentRepository } = createService();
+    const {
+      service,
+      invoiceRepository,
+      workOrderService,
+      workOrderPaymentRepository,
+    } = createService();
     invoiceRepository.findPaymentByNo.mockResolvedValue(null);
     workOrderPaymentRepository.findByPaymentNo.mockResolvedValue({
       paymentNo: 'PM-DEPOSIT',
@@ -547,11 +614,13 @@ describe('BillingService work-order payments', () => {
       status: 'READY_DELIVERY',
     });
 
-    await expect(service.recordWorkOrderPayment(
-      'WO202611170001',
-      { amount: 100, method: 'CASH', type: 'DEPOSIT' } as any,
-      {} as any,
-    )).rejects.toThrow('Business Exception');
+    await expect(
+      service.recordWorkOrderPayment(
+        'WO202611170001',
+        { amount: 100, method: 'CASH', type: 'DEPOSIT' } as any,
+        {} as any,
+      ),
+    ).rejects.toThrow('Business Exception');
 
     expect(workOrderPaymentRepository.create).not.toHaveBeenCalled();
     expect(documentNoService.generate).not.toHaveBeenCalled();
@@ -570,13 +639,17 @@ describe('BillingService work-order payments', () => {
       workOrderNo: 'WO202611170001',
       status: 'IN_PROGRESS',
     });
-    invoiceRepository.findByWorkOrderId.mockResolvedValue({ _id: 'invoice-id' });
+    invoiceRepository.findByWorkOrderId.mockResolvedValue({
+      _id: 'invoice-id',
+    });
 
-    await expect(service.recordWorkOrderPayment(
-      'WO202611170001',
-      { amount: 100, method: 'CASH', type: 'DEPOSIT' } as any,
-      {} as any,
-    )).rejects.toThrow('Business Exception');
+    await expect(
+      service.recordWorkOrderPayment(
+        'WO202611170001',
+        { amount: 100, method: 'CASH', type: 'DEPOSIT' } as any,
+        {} as any,
+      ),
+    ).rejects.toThrow('Business Exception');
 
     expect(workOrderPaymentRepository.create).not.toHaveBeenCalled();
     expect(documentNoService.generate).not.toHaveBeenCalled();
@@ -644,7 +717,9 @@ describe('BillingService work-order payments', () => {
     workOrderService.getWorkOrderByNo.mockResolvedValue({
       _id: { toString: () => 'work-order-id' },
     });
-    invoiceRepository.findByWorkOrderId.mockResolvedValue({ invoiceNo: 'INV-1' });
+    invoiceRepository.findByWorkOrderId.mockResolvedValue({
+      invoiceNo: 'INV-1',
+    });
     workOrderPaymentRepository.findByPaymentNo.mockResolvedValue({
       _id: { toString: () => 'payment-id' },
       amount: 100,
@@ -653,12 +728,14 @@ describe('BillingService work-order payments', () => {
       method: 'CASH',
     });
 
-    await expect(service.refundWorkOrderPrepayment(
-      'WO-1',
-      'PAY-1',
-      { amount: 6, reason: 'Excess prepayment' } as any,
-      {} as any,
-    )).rejects.toThrow('Business Exception');
+    await expect(
+      service.refundWorkOrderPrepayment(
+        'WO-1',
+        'PAY-1',
+        { amount: 6, reason: 'Excess prepayment' } as any,
+        {} as any,
+      ),
+    ).rejects.toThrow('Business Exception');
 
     expect(workOrderPaymentRepository.addRefund).not.toHaveBeenCalled();
   });
@@ -680,7 +757,9 @@ describe('BillingService work-order payments', () => {
       workOrderNo: 'WO-1',
       vehicleId: { customerId: { toString: () => 'customer-id' } },
     });
-    invoiceRepository.findByWorkOrderNo.mockResolvedValue({ invoiceNo: 'INV-1' });
+    invoiceRepository.findByWorkOrderNo.mockResolvedValue({
+      invoiceNo: 'INV-1',
+    });
     workOrderPaymentRepository.findByPaymentNo.mockResolvedValue({
       _id: { toString: () => 'payment-id' },
       amount: 1200,
@@ -703,7 +782,10 @@ describe('BillingService work-order payments', () => {
     );
 
     expect(customerRepository.ensureLegacyBackfill).toHaveBeenCalled();
-    expect(invoiceRepository.findByWorkOrderNo).toHaveBeenCalledWith('WO-1', session);
+    expect(invoiceRepository.findByWorkOrderNo).toHaveBeenCalledWith(
+      'WO-1',
+      session,
+    );
     expect(customerCreditRepository.create).toHaveBeenCalledWith(
       expect.objectContaining({
         creditNo: 'CC-1',
@@ -727,37 +809,86 @@ describe('BillingService work-order payments', () => {
   });
 
   it('invoices repeated part lines across quotation revisions using their total issued quantity', async () => {
-    const { service, invoiceRepository, workOrderService, quotationService,
-      taskService, partIssueRepository } = createService();
+    const {
+      service,
+      invoiceRepository,
+      workOrderService,
+      quotationService,
+      taskService,
+      partIssueRepository,
+    } = createService();
     workOrderService.getWorkOrderById.mockResolvedValue({
-      _id: { toString: () => 'work-order-id' }, workOrderNo: 'WO-1',
-      status: 'READY_DELIVERY', currentQuotationId: { toString: () => 'quotation-id' },
+      _id: { toString: () => 'work-order-id' },
+      workOrderNo: 'WO-1',
+      status: 'READY_DELIVERY',
+      currentQuotationId: { toString: () => 'quotation-id' },
       vehicleId: {},
     });
     workOrderService.updateInvoice.mockResolvedValue({});
     invoiceRepository.create.mockImplementation(async (payload: any) => ({
-      ...payload, _id: { toString: () => 'invoice-id' },
+      ...payload,
+      _id: { toString: () => 'invoice-id' },
     }));
     quotationService.getQuotationById.mockResolvedValue({
-      id: 'quotation-id', status: 'APPROVED', includeVat: false, discountAmount: 0,
+      id: 'quotation-id',
+      status: 'APPROVED',
+      includeVat: false,
+      discountAmount: 0,
       items: [
-        { itemType: 'PART', productId: 'part-1', sku: 'BP-1', description: 'Brake pad', quantity: 1, unitPrice: 100, discountAmount: 0 },
-        { itemType: 'PART', productId: 'part-1', sku: 'BP-1', description: 'Brake pad', quantity: 1, unitPrice: 100, discountAmount: 0 },
+        {
+          itemType: 'PART',
+          productId: 'part-1',
+          sku: 'BP-1',
+          description: 'Brake pad',
+          quantity: 1,
+          unitPrice: 100,
+          discountAmount: 0,
+        },
+        {
+          itemType: 'PART',
+          productId: 'part-1',
+          sku: 'BP-1',
+          description: 'Brake pad',
+          quantity: 1,
+          unitPrice: 100,
+          discountAmount: 0,
+        },
       ],
     });
-    taskService.getTasksByWorkOrderNo.mockResolvedValue([{ status: 'FINISHED' }]);
-    partIssueRepository.getPartIssueByWorkOrderNo.mockResolvedValue([{
-      issueNo: 'PI-1', status: 'ISSUED', items: [{ productId: 'part-1', sku: 'BP-1',
-        productName: 'Brake pad', issuedQty: 2, unitPrice: 100, reason: 'NORMAL' }],
-    }]);
+    taskService.getTasksByWorkOrderNo.mockResolvedValue([
+      { status: 'FINISHED' },
+    ]);
+    partIssueRepository.getPartIssueByWorkOrderNo.mockResolvedValue([
+      {
+        issueNo: 'PI-1',
+        status: 'ISSUED',
+        items: [
+          {
+            productId: 'part-1',
+            sku: 'BP-1',
+            productName: 'Brake pad',
+            issuedQty: 2,
+            unitPrice: 100,
+            reason: 'NORMAL',
+          },
+        ],
+      },
+    ]);
 
-    await service.createInvoice('work-order-id', { publicId: 'staff-1' } as any);
+    await service.createInvoice('work-order-id', {
+      publicId: 'staff-1',
+    } as any);
 
     expect(invoiceRepository.create).toHaveBeenCalledWith(
-      expect.objectContaining({ grandTotal: 200, items: [
-        expect.objectContaining({ quantity: 1, totalAmount: 100 }),
-        expect.objectContaining({ quantity: 1, totalAmount: 100 }),
-      ] }), expect.anything(), expect.anything(),
+      expect.objectContaining({
+        grandTotal: 200,
+        items: [
+          expect.objectContaining({ quantity: 1, totalAmount: 100 }),
+          expect.objectContaining({ quantity: 1, totalAmount: 100 }),
+        ],
+      }),
+      expect.anything(),
+      expect.anything(),
     );
   });
 
@@ -789,31 +920,39 @@ describe('BillingService work-order payments', () => {
     quotationService.getQuotationById = jest.fn().mockResolvedValue({
       id: 'quotation-id',
       status: 'APPROVED',
-      items: [{
-        itemType: 'LABOR',
-        description: 'Repair labor',
-        quantity: 1,
-        unitPrice: 100,
-      }],
+      items: [
+        {
+          itemType: 'LABOR',
+          description: 'Repair labor',
+          quantity: 1,
+          unitPrice: 100,
+        },
+      ],
       discountAmount: 0,
       includeVat: false,
     });
-    taskService.getTasksByWorkOrderNo.mockResolvedValue([{
-      status: 'FINISHED',
-      estimateMinute: 60,
-      actualMinute: 60,
-    }]);
+    taskService.getTasksByWorkOrderNo.mockResolvedValue([
+      {
+        status: 'FINISHED',
+        estimateMinute: 60,
+        actualMinute: 60,
+      },
+    ]);
     partIssueRepository.getPartIssueByWorkOrderNo.mockResolvedValue([]);
-    customerCreditRepository.findAvailableByCustomerId.mockResolvedValue([{
-      _id: { toString: () => 'credit-id' },
-      creditNo: 'CC-1',
-      amount: 150,
-      usedAmount: 0,
-    }]);
+    customerCreditRepository.findAvailableByCustomerId.mockResolvedValue([
+      {
+        _id: { toString: () => 'credit-id' },
+        creditNo: 'CC-1',
+        amount: 150,
+        usedAmount: 0,
+      },
+    ]);
     workOrderService.updateInvoice = jest.fn().mockResolvedValue({});
     documentNoService.generate.mockResolvedValue('INV-2');
 
-    await service.createInvoice('work-order-id', { publicId: 'staff-1' } as any);
+    await service.createInvoice('work-order-id', {
+      publicId: 'staff-1',
+    } as any);
 
     expect(invoiceRepository.create).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -835,7 +974,8 @@ describe('BillingService work-order payments', () => {
   });
 
   it('reopens a fully refunded invoice balance for collection', async () => {
-    const { service, invoiceRepository, session, documentNoService } = createService();
+    const { service, invoiceRepository, session, documentNoService } =
+      createService();
     const user = { publicId: 'staff-1' };
     invoiceRepository.findById.mockResolvedValue({
       grandTotal: 1000,

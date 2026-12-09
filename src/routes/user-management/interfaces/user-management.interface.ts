@@ -6,17 +6,16 @@ export interface IUsers {
   firstname: string;
   lastname: string;
   email: string;
-  phoneNumber: string
+  phoneNumber: string;
   role: string;
   managerName: string | null | undefined;
   activeFlag: boolean;
   lastAccessDt: Date | undefined;
 }
 
-
 export interface IGetUserWithPagination {
   page: number;
-  limit:number;
+  limit: number;
   total: number;
   totalPages: number;
   users: IUsers[];

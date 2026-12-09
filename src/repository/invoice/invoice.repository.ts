@@ -59,7 +59,11 @@ export class InvoiceRepository {
 
   async findByWorkOrderNo(workOrderNo: string, session?: ClientSession) {
     return this.model
-      .findOne({ workOrderNo, isDeleted: false, status: { $ne: EInvoiceStatus.VOID } })
+      .findOne({
+        workOrderNo,
+        isDeleted: false,
+        status: { $ne: EInvoiceStatus.VOID },
+      })
       .session(session ?? null)
       .lean();
   }
@@ -89,7 +93,9 @@ export class InvoiceRepository {
     user: AuthUser,
     session?: ClientSession,
   ) {
-    const auditEvents = Array.isArray(payload.auditEvents) ? payload.auditEvents : [];
+    const auditEvents = Array.isArray(payload.auditEvents)
+      ? payload.auditEvents
+      : [];
     const invoiceFields = { ...payload };
     delete invoiceFields.auditEvents;
     return this.model
@@ -217,7 +223,8 @@ export class InvoiceRepository {
       .filter((row) => row._id !== EInvoiceStatus.VOID)
       .reduce(
         (sum, row) =>
-          sum + Math.max(0, row.grandTotal - row.paidAmount + row.refundedAmount),
+          sum +
+          Math.max(0, row.grandTotal - row.paidAmount + row.refundedAmount),
         0,
       );
     return {
@@ -337,7 +344,10 @@ export class InvoiceRepository {
       .lean();
   }
 
-  async findPaymentsPaginated(pagination: PageInput, query: PaymentListQueryDto) {
+  async findPaymentsPaginated(
+    pagination: PageInput,
+    query: PaymentListQueryDto,
+  ) {
     const pipeline = [
       ...this.buildPaymentPipeline(query),
       { $sort: { 'payments.paidAt': -1 as const } },
@@ -385,7 +395,9 @@ export class InvoiceRepository {
     const periodGroup: Record<string, unknown> =
       interval === 'week'
         ? {
-            year: { $isoWeekYear: { date: paymentDate, timezone: 'Asia/Bangkok' } },
+            year: {
+              $isoWeekYear: { date: paymentDate, timezone: 'Asia/Bangkok' },
+            },
             week: { $isoWeek: { date: paymentDate, timezone: 'Asia/Bangkok' } },
           }
         : {
@@ -426,7 +438,14 @@ export class InvoiceRepository {
             latestPaymentAt: { $max: '$payments.paidAt' },
           },
         },
-        { $project: { _id: 0, totalAmount: 1, totalTransactions: 1, latestPaymentAt: 1 } },
+        {
+          $project: {
+            _id: 0,
+            totalAmount: 1,
+            totalTransactions: 1,
+            latestPaymentAt: 1,
+          },
+        },
       ]),
       this.model.aggregate<{
         method: EPaymentMethod;
@@ -460,7 +479,14 @@ export class InvoiceRepository {
         { $sort: { _id: -1 } },
         { $limit: intervalLimit },
         { $sort: { _id: 1 } },
-        { $project: { _id: 0, period: periodProjection, amount: 1, transactions: 1 } },
+        {
+          $project: {
+            _id: 0,
+            period: periodProjection,
+            amount: 1,
+            transactions: 1,
+          },
+        },
       ]),
     ]);
     const total = totals[0];
@@ -518,7 +544,9 @@ export class InvoiceRepository {
     ];
   }
 
-  private buildInvoiceFilter(query: InvoiceListQueryDto): FilterQuery<InvoiceEntity> {
+  private buildInvoiceFilter(
+    query: InvoiceListQueryDto,
+  ): FilterQuery<InvoiceEntity> {
     const filter: FilterQuery<InvoiceEntity> = { isDeleted: false };
     if (query.status) filter.status = query.status;
     if (query.issuedFrom || query.issuedTo) {

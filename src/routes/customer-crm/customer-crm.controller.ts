@@ -1,11 +1,22 @@
-import { Controller, Get, Param, Query, Req, UseGuards, UseInterceptors } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Param,
+  Query,
+  Req,
+  UseGuards,
+  UseInterceptors,
+} from '@nestjs/common';
 import type { Request } from 'express';
 
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { sanitizeCustomerDataForRole } from 'src/common/privacy/customer-data.util';
 import { Permissions } from 'src/common/permission/permission.decorator';
 import { PermissionsGuard } from 'src/common/permission/permission.guard';
-import { ResponseMessage, ResponseResultCode } from 'src/common/response/response.decorator';
+import {
+  ResponseMessage,
+  ResponseResultCode,
+} from 'src/common/response/response.decorator';
 import { ResponseInterceptor } from 'src/common/response/response.interceptor';
 import { CustomerCrmListQueryDto } from './dtos/customer-crm.dto';
 import { CustomerCrmService } from './customer-crm.service';
@@ -20,7 +31,10 @@ export class CustomerCrmController {
   @Permissions('view:customer-crm')
   @ResponseResultCode('2000')
   @ResponseMessage('Get customer CRM successful')
-  async getCustomers(@Query() query: CustomerCrmListQueryDto, @Req() { authUser }: Request) {
+  async getCustomers(
+    @Query() query: CustomerCrmListQueryDto,
+    @Req() { authUser }: Request,
+  ) {
     this.ensureAuthenticated(authUser);
     const result = await this.customerCrmService.findCustomers(query);
     return sanitizeCustomerDataForRole(result, authUser!.role);
@@ -30,9 +44,13 @@ export class CustomerCrmController {
   @Permissions('view:customer-crm')
   @ResponseResultCode('2000')
   @ResponseMessage('Get customer profile successful')
-  async getCustomer(@Param('phoneNumber') phoneNumber: string, @Req() { authUser }: Request) {
+  async getCustomer(
+    @Param('phoneNumber') phoneNumber: string,
+    @Req() { authUser }: Request,
+  ) {
     this.ensureAuthenticated(authUser);
-    const result = await this.customerCrmService.findCustomerDetail(phoneNumber);
+    const result =
+      await this.customerCrmService.findCustomerDetail(phoneNumber);
     return sanitizeCustomerDataForRole(result, authUser!.role);
   }
 

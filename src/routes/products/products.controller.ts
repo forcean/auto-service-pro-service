@@ -143,7 +143,11 @@ export class ProductsController {
       throw new BusinessException('4013', 'No auth user found');
     }
 
-    return this.productsService.updateProductCategory(categoryId, dto, authUser);
+    return this.productsService.updateProductCategory(
+      categoryId,
+      dto,
+      authUser,
+    );
   }
 
   @Get('brands')

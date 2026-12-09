@@ -1,4 +1,10 @@
-import { IsDateString, IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
+import {
+  IsDateString,
+  IsIn,
+  IsOptional,
+  IsString,
+  MaxLength,
+} from 'class-validator';
 import { PaginationQuery } from 'src/common/dto/pagination.dto';
 
 export class AuditLogQueryDto extends PaginationQuery {

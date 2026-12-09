@@ -16,30 +16,39 @@ describe('CustomerCrmRepository customer credit balance', () => {
         phoneNumber: '0812345678',
       }),
       findForVehicle: jest.fn().mockResolvedValue({
-        data: [{ id: customerId.toString(), vehicles: [{ id: vehicleId.toString() }] }],
+        data: [
+          {
+            id: customerId.toString(),
+            vehicles: [{ id: vehicleId.toString() }],
+          },
+        ],
       }),
       toResponse: jest.fn().mockReturnValue({ id: customerId.toString() }),
     };
     const historyModel = { find: jest.fn().mockReturnValue(makeFindQuery([])) };
-    const workOrderModel = { find: jest.fn().mockReturnValue(makeFindQuery([])) };
+    const workOrderModel = {
+      find: jest.fn().mockReturnValue(makeFindQuery([])),
+    };
     const invoiceModel = { find: jest.fn() };
     const customerCreditModel = {
-      find: jest.fn().mockReturnValue(makeFindQuery([
-        {
-          creditNo: 'CC-1',
-          sourceWorkOrderNo: 'WO-1',
-          sourceInvoiceNo: 'IV-1',
-          amount: 150,
-          usedAmount: 50,
-        },
-        {
-          creditNo: 'CC-2',
-          sourceWorkOrderNo: 'WO-2',
-          sourceInvoiceNo: 'IV-2',
-          amount: 25,
-          usedAmount: 25,
-        },
-      ])),
+      find: jest.fn().mockReturnValue(
+        makeFindQuery([
+          {
+            creditNo: 'CC-1',
+            sourceWorkOrderNo: 'WO-1',
+            sourceInvoiceNo: 'IV-1',
+            amount: 150,
+            usedAmount: 50,
+          },
+          {
+            creditNo: 'CC-2',
+            sourceWorkOrderNo: 'WO-2',
+            sourceInvoiceNo: 'IV-2',
+            amount: 25,
+            usedAmount: 25,
+          },
+        ]),
+      ),
     };
     const repository = new CustomerCrmRepository(
       customerRepository as any,
@@ -57,14 +66,16 @@ describe('CustomerCrmRepository customer credit balance', () => {
     });
     expect(detail?.customerCredits).toEqual({
       availableAmount: 100,
-      credits: [{
-        creditNo: 'CC-1',
-        sourceWorkOrderNo: 'WO-1',
-        sourceInvoiceNo: 'IV-1',
-        amount: 150,
-        usedAmount: 50,
-        availableAmount: 100,
-      }],
+      credits: [
+        {
+          creditNo: 'CC-1',
+          sourceWorkOrderNo: 'WO-1',
+          sourceInvoiceNo: 'IV-1',
+          amount: 150,
+          usedAmount: 50,
+          availableAmount: 100,
+        },
+      ],
     });
   });
 });

@@ -61,10 +61,7 @@ export class StockManagementController {
   @Permissions('view:stock-detail')
   @ResponseResultCode('2000')
   @ResponseMessage('Get stocks successful')
-  async getStocks(
-    @Query() dto: getStockListDto,
-    @Req() { authUser }: Request,
-  ) {
+  async getStocks(@Query() dto: getStockListDto, @Req() { authUser }: Request) {
     if (!authUser) {
       throw new BusinessException('4013', 'No auth user found');
     }
@@ -133,7 +130,10 @@ export class StockManagementController {
     if (!authUser) {
       throw new BusinessException('4013', 'No auth user found');
     }
-    throw new BusinessException('4001', 'Reserve stock through a linked part issue');
+    throw new BusinessException(
+      '4001',
+      'Reserve stock through a linked part issue',
+    );
   }
 
   // POST /stocks/:productId/release ปลดจองสินค้า
@@ -149,7 +149,10 @@ export class StockManagementController {
     if (!authUser) {
       throw new BusinessException('4013', 'No auth user found');
     }
-    throw new BusinessException('4001', 'Release stock through the linked part issue');
+    throw new BusinessException(
+      '4001',
+      'Release stock through the linked part issue',
+    );
   }
 
   // POST /stocks/:productId/return คืนสินค้าเข้าคลัง
@@ -165,7 +168,10 @@ export class StockManagementController {
     if (!authUser) {
       throw new BusinessException('4013', 'No auth user found');
     }
-    throw new BusinessException('4001', 'Stock returns require a linked return document');
+    throw new BusinessException(
+      '4001',
+      'Stock returns require a linked return document',
+    );
   }
 
   // POST /stocks/:productId/adjust ปรับยอดสต๊อกนับจริงแล้วแก้ยอด
@@ -182,11 +188,7 @@ export class StockManagementController {
       throw new BusinessException('4013', 'No auth user found');
     }
 
-    return this.stockManagementService.adjustStock(
-      productId,
-      dto,
-      authUser,
-    );
+    return this.stockManagementService.adjustStock(productId, dto, authUser);
   }
 
   // GET /stocks/:productId/movements ดูประวัติการเคลื่อนไหว

@@ -1,11 +1,11 @@
-import { Types } from "mongoose";
-import { EStockStatus } from "../enums/stock.enum";
+import { Types } from 'mongoose';
+import { EStockStatus } from '../enums/stock.enum';
 
 export interface IStockManagementResponse {
   id: string | Types.ObjectId;
-  productId: Types.ObjectId |string;
+  productId: Types.ObjectId | string;
   sku: string;
-  warehouseId?: Types.ObjectId |string | null;
+  warehouseId?: Types.ObjectId | string | null;
   quantity: number;
   averageCost?: number;
   reserved: number;

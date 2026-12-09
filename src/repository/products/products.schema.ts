@@ -15,9 +15,9 @@ export class Vehicles {
     type: [
       {
         code: { type: String },
-        fuel: { type: String }
-      }
-    ]
+        fuel: { type: String },
+      },
+    ],
   })
   engines!: {
     code: string;
@@ -99,9 +99,9 @@ export class ProductsEntity {
   @Prop({ type: [Media], _id: false, default: [] })
   media?: Media[];
 
-  @Prop({ 
-    type: String ,
-    enum: EProductStatus
+  @Prop({
+    type: String,
+    enum: EProductStatus,
   })
   status!: EProductStatus;
 
@@ -128,7 +128,6 @@ export class ProductsEntity {
 
   @Prop({ type: String })
   deletedBy?: string;
-
 }
 
 export const ProductsSchema = SchemaFactory.createForClass(ProductsEntity);

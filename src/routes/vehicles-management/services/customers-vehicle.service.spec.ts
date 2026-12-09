@@ -8,14 +8,20 @@ describe('CustomersVehicleService service history', () => {
           _id: 'history-1',
           workOrderNo: 'WO-1',
           mechanicNames: ['Technician A'],
-          workOrderId: { _id: 'work-order-1', advisorId: { firstname: 'Advisor' } },
+          workOrderId: {
+            _id: 'work-order-1',
+            advisorId: { firstname: 'Advisor' },
+          },
           items: [{ description: 'Brake repair' }],
         },
         {
           _id: 'history-2',
           workOrderNo: 'WO-2',
           invoiceId: 'invoice-2',
-          workOrderId: { _id: 'work-order-2', advisorId: { firstname: 'Advisor' } },
+          workOrderId: {
+            _id: 'work-order-2',
+            advisorId: { firstname: 'Advisor' },
+          },
           items: [{ description: 'Oil change' }],
         },
       ]),
@@ -24,7 +30,10 @@ describe('CustomersVehicleService service history', () => {
       getServiceHistoryTasksByWorkOrderNos: jest.fn().mockResolvedValue([
         {
           workOrderNo: 'WO-2',
-          mechanics: [{ mechanicName: 'Technician B' }, { mechanicName: 'Technician B' }],
+          mechanics: [
+            { mechanicName: 'Technician B' },
+            { mechanicName: 'Technician B' },
+          ],
         },
       ]),
     };
@@ -36,7 +45,9 @@ describe('CustomersVehicleService service history', () => {
       {} as any,
       taskRepository as any,
     );
-    jest.spyOn(service as any, 'getVehicleContext').mockResolvedValue({ vehicleId: 'vehicle-1' });
+    jest
+      .spyOn(service as any, 'getVehicleContext')
+      .mockResolvedValue({ vehicleId: 'vehicle-1' });
 
     const result = await service.getVehicleServiceHistory('AB-1234', 'Bangkok');
 
@@ -44,7 +55,9 @@ describe('CustomersVehicleService service history', () => {
       'Technician A',
       'Technician B',
     ]);
-    expect(taskRepository.getServiceHistoryTasksByWorkOrderNos).toHaveBeenCalledWith(['WO-2']);
+    expect(
+      taskRepository.getServiceHistoryTasksByWorkOrderNos,
+    ).toHaveBeenCalledWith(['WO-2']);
     expect(result.history[1].invoiceId).toBe('invoice-2');
   });
 
@@ -63,7 +76,13 @@ describe('CustomersVehicleService service history', () => {
           workOrderNo: 'WO-OLD',
           status: 'COMPLETED',
           checkInDate: new Date('2026-11-19T10:00:00.000Z'),
-          inspections: [{ item: 'Engine oil', status: 'WARNING', remark: 'เปลี่ยนเร็ว ๆ นี้' }],
+          inspections: [
+            {
+              item: 'Engine oil',
+              status: 'WARNING',
+              remark: 'เปลี่ยนเร็ว ๆ นี้',
+            },
+          ],
         },
       ]),
     };
@@ -78,7 +97,9 @@ describe('CustomersVehicleService service history', () => {
       {} as any,
       { getServiceHistoryTasksByWorkOrderNos: jest.fn() } as any,
     );
-    jest.spyOn(service as any, 'getVehicleContext').mockResolvedValue({ vehicleId: 'vehicle-1' });
+    jest
+      .spyOn(service as any, 'getVehicleContext')
+      .mockResolvedValue({ vehicleId: 'vehicle-1' });
 
     const result = await service.getVehicleOverview('AB-1234', 'NPT');
 

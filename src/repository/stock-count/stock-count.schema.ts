@@ -42,7 +42,11 @@ export class StockCountEntity {
   @Prop({ required: true, unique: true, index: true })
   countNo!: string;
 
-  @Prop({ type: String, enum: ['OPEN', 'COMPLETED', 'CANCELLED'], required: true })
+  @Prop({
+    type: String,
+    enum: ['OPEN', 'COMPLETED', 'CANCELLED'],
+    required: true,
+  })
   status!: StockCountStatus;
 
   @Prop({ type: [StockCountItem], required: true })

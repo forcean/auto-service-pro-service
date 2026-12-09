@@ -69,7 +69,10 @@ export class TaskService {
         );
       }
       if (payload.status && payload.status !== ETaskStatus.WAITING) {
-        throw new BusinessException('4001', 'New tasks must start in WAITING status');
+        throw new BusinessException(
+          '4001',
+          'New tasks must start in WAITING status',
+        );
       }
 
       const taskNo = await this.documentNoService.generateTaskNo(
@@ -82,7 +85,8 @@ export class TaskService {
         isRework = payload.isRework;
       }
 
-      const taskType = payload.taskType ?? (isRework ? ETaskType.REWORK : ETaskType.EXECUTION);
+      const taskType =
+        payload.taskType ?? (isRework ? ETaskType.REWORK : ETaskType.EXECUTION);
       await this.validateParentTask(payload.workOrderNo, payload.parentTaskNo);
       await this.validateDependencies(payload.workOrderNo, payload.dependsOn);
 
@@ -138,25 +142,43 @@ export class TaskService {
       const task = await this.getTaskByNo(taskNo);
       if (user.role === EUserRole.Mechanic) {
         this.ensureAssignedMechanic(task, user);
-        const allowedFields = new Set(['actualMinute', 'progress', 'remark', 'description']);
+        const allowedFields = new Set([
+          'actualMinute',
+          'progress',
+          'remark',
+          'description',
+        ]);
         if (Object.keys(payload).some((field) => !allowedFields.has(field))) {
-          throw new BusinessException('4030', 'Mechanics can update execution details only');
+          throw new BusinessException(
+            '4030',
+            'Mechanics can update execution details only',
+          );
         }
       }
 
-      const workOrder = await this.workOrderService.getWorkOrderByNo(task.workOrderNo);
+      const workOrder = await this.workOrderService.getWorkOrderByNo(
+        task.workOrderNo,
+      );
       const hasPendingTaskProblem = task.additionalProblems?.some(
         (problem: any) => problem.status === EAdditionalProblemStatus.PENDING,
       );
       if (
         (workOrder.status === EWorkOrderStatus.HOLD ||
           workOrder.status === EWorkOrderStatus.WAITING_ADDITIONAL_APPROVAL) &&
-        await this.taskRepository.hasPendingAdditionalProblems(task.workOrderNo)
+        (await this.taskRepository.hasPendingAdditionalProblems(
+          task.workOrderNo,
+        ))
       ) {
-        throw new BusinessException('4001', 'Tasks cannot be changed while an additional problem is awaiting review');
+        throw new BusinessException(
+          '4001',
+          'Tasks cannot be changed while an additional problem is awaiting review',
+        );
       }
       if (hasPendingTaskProblem) {
-        throw new BusinessException('4001', 'This task is paused while its additional problem is awaiting review');
+        throw new BusinessException(
+          '4001',
+          'This task is paused while its additional problem is awaiting review',
+        );
       }
 
       if (task.status === ETaskStatus.FINISHED) {
@@ -167,15 +189,28 @@ export class TaskService {
         throw new BusinessException('4001', 'Cancelled task cannot update');
       }
 
-      await this.validateParentTask(task.workOrderNo, payload.parentTaskNo, taskNo);
-      await this.validateDependencies(task.workOrderNo, payload.dependsOn, taskNo);
+      await this.validateParentTask(
+        task.workOrderNo,
+        payload.parentTaskNo,
+        taskNo,
+      );
+      await this.validateDependencies(
+        task.workOrderNo,
+        payload.dependsOn,
+        taskNo,
+      );
 
       const { handoffNote, ...taskPayload } = payload;
       const requestedMechanics = taskPayload.mechanics;
       const previousMechanics = task.mechanics ?? [];
-      const mechanicsChanged = requestedMechanics !== undefined &&
-        [...previousMechanics.map((mechanic) => String(mechanic.mechanicId))].sort().join('|') !==
-        [...requestedMechanics.map((mechanic) => String(mechanic.mechanicId))].sort().join('|');
+      const mechanicsChanged =
+        requestedMechanics !== undefined &&
+        [...previousMechanics.map((mechanic) => String(mechanic.mechanicId))]
+          .sort()
+          .join('|') !==
+          [...requestedMechanics.map((mechanic) => String(mechanic.mechanicId))]
+            .sort()
+            .join('|');
       const assignmentChange = mechanicsChanged
         ? {
             previousMechanics: previousMechanics.map((mechanic) => ({
@@ -223,10 +258,15 @@ export class TaskService {
     try {
       const task = await this.getTaskByNo(taskNo);
 
-      if (task.additionalProblems?.some(
-        (problem: any) => problem.status === EAdditionalProblemStatus.PENDING,
-      )) {
-        throw new BusinessException('4001', 'A task with a pending additional problem cannot be deleted');
+      if (
+        task.additionalProblems?.some(
+          (problem: any) => problem.status === EAdditionalProblemStatus.PENDING,
+        )
+      ) {
+        throw new BusinessException(
+          '4001',
+          'A task with a pending additional problem cannot be deleted',
+        );
       }
 
       if (task.status === ETaskStatus.IN_PROGRESS) {
@@ -284,10 +324,16 @@ export class TaskService {
 
       if (user.role === EUserRole.Mechanic) {
         if (!query.workOrderNo) {
-          throw new BusinessException('4030', 'Mechanics can only view tasks for assigned work orders');
+          throw new BusinessException(
+            '4030',
+            'Mechanics can only view tasks for assigned work orders',
+          );
         }
-        mechanicId = String((user as AuthUser & { _id?: unknown })._id ?? user.id);
-        const assignedWorkOrderNos = await this.taskRepository.getAssignedWorkOrderNos(mechanicId);
+        mechanicId = String(
+          (user as AuthUser & { _id?: unknown })._id ?? user.id,
+        );
+        const assignedWorkOrderNos =
+          await this.taskRepository.getAssignedWorkOrderNos(mechanicId);
         if (!assignedWorkOrderNos.includes(query.workOrderNo)) {
           throw new BusinessException('4040', 'Task not found');
         }
@@ -315,15 +361,24 @@ export class TaskService {
       EUserRole.Sale,
     ]);
     if (!allowedRoles.has(user.role as EUserRole)) {
-      throw new BusinessException('4030', 'Role is not allowed to review additional problems');
+      throw new BusinessException(
+        '4030',
+        'Role is not allowed to review additional problems',
+      );
     }
     const { page, limit, skip } = getPagination(query);
-    return this.taskRepository.findPendingAdditionalProblems({ page, limit, skip });
+    return this.taskRepository.findPendingAdditionalProblems({
+      page,
+      limit,
+      skip,
+    });
   }
 
   async getMyAssignments(query: MyAssignmentsQueryDto, user: AuthUser) {
     const { page, limit, skip } = getPagination(query);
-    const userId = String((user as AuthUser & { _id?: unknown })._id ?? user.id);
+    const userId = String(
+      (user as AuthUser & { _id?: unknown })._id ?? user.id,
+    );
     const result = await this.taskRepository.findMyAssignmentsPaginated(
       { page, limit, skip },
       query,
@@ -365,27 +420,44 @@ export class TaskService {
         this.ensureAssignedMechanic(task, user);
       }
 
-      const workOrder = await this.workOrderService.getWorkOrderByNo(task.workOrderNo);
+      const workOrder = await this.workOrderService.getWorkOrderByNo(
+        task.workOrderNo,
+      );
       const hasPendingTaskProblem = task.additionalProblems?.some(
         (problem: any) => problem.status === EAdditionalProblemStatus.PENDING,
       );
       if (
         (workOrder.status === EWorkOrderStatus.HOLD ||
           workOrder.status === EWorkOrderStatus.WAITING_ADDITIONAL_APPROVAL) &&
-        await this.taskRepository.hasPendingAdditionalProblems(task.workOrderNo)
+        (await this.taskRepository.hasPendingAdditionalProblems(
+          task.workOrderNo,
+        ))
       ) {
-        throw new BusinessException('4001', 'Tasks cannot be changed while an additional problem is awaiting review');
+        throw new BusinessException(
+          '4001',
+          'Tasks cannot be changed while an additional problem is awaiting review',
+        );
       }
       if (hasPendingTaskProblem) {
-        throw new BusinessException('4001', 'This task is paused while its additional problem is awaiting review');
+        throw new BusinessException(
+          '4001',
+          'This task is paused while its additional problem is awaiting review',
+        );
       }
 
       if (task.taskType === ETaskType.GROUP) {
-        throw new BusinessException('4004', 'Group task status is calculated from its child tasks');
+        throw new BusinessException(
+          '4004',
+          'Group task status is calculated from its child tasks',
+        );
       }
 
-      const isQcPass = task.status === ETaskStatus.QUALITY_CHECK && status === ETaskStatus.FINISHED;
-      const isQcFail = task.status === ETaskStatus.QUALITY_CHECK && status === ETaskStatus.IN_PROGRESS;
+      const isQcPass =
+        task.status === ETaskStatus.QUALITY_CHECK &&
+        status === ETaskStatus.FINISHED;
+      const isQcFail =
+        task.status === ETaskStatus.QUALITY_CHECK &&
+        status === ETaskStatus.IN_PROGRESS;
       if (isQcPass || isQcFail || qcResult || qcReason) {
         this.ensureRepairApprover(user);
       }
@@ -395,13 +467,22 @@ export class TaskService {
           ? ETaskQcResult.FAIL
           : undefined;
       if (qcResult && qcResult !== expectedQcResult) {
-        throw new BusinessException('4001', 'QC result does not match the task status transition');
+        throw new BusinessException(
+          '4001',
+          'QC result does not match the task status transition',
+        );
       }
       if (qcReason && !isQcFail) {
-        throw new BusinessException('4001', 'QC failure reason is only valid when returning a task for rework');
+        throw new BusinessException(
+          '4001',
+          'QC failure reason is only valid when returning a task for rework',
+        );
       }
 
-      if (task.status === ETaskStatus.FINISHED && status === ETaskStatus.IN_PROGRESS) {
+      if (
+        task.status === ETaskStatus.FINISHED &&
+        status === ETaskStatus.IN_PROGRESS
+      ) {
         const workOrder = await this.workOrderService.getWorkOrderByNo(
           task.workOrderNo,
         );
@@ -431,11 +512,12 @@ export class TaskService {
         status,
         blockedReason:
           status === ETaskStatus.PAUSED
-            ? blockedReason ?? task.blockedReason ?? ETaskBlockedReason.OTHER
+            ? (blockedReason ?? task.blockedReason ?? ETaskBlockedReason.OTHER)
             : undefined,
         remark: remark ?? task.remark,
         ...(status === ETaskStatus.IN_PROGRESS &&
-        (task.status === ETaskStatus.QUALITY_CHECK || task.status === ETaskStatus.FINISHED)
+        (task.status === ETaskStatus.QUALITY_CHECK ||
+          task.status === ETaskStatus.FINISHED)
           ? { progress: 0, finishedAt: null }
           : {}),
         ...metaData,
@@ -520,34 +602,59 @@ export class TaskService {
         if (user.role === EUserRole.Mechanic) {
           this.ensureAssignedMechanic(task, user);
         }
-        if (task.status === ETaskStatus.FINISHED || task.status === ETaskStatus.CANCELLED) {
-          throw new BusinessException('4001', 'Completed or cancelled task cannot report problem');
+        if (
+          task.status === ETaskStatus.FINISHED ||
+          task.status === ETaskStatus.CANCELLED
+        ) {
+          throw new BusinessException(
+            '4001',
+            'Completed or cancelled task cannot report problem',
+          );
         }
         const duplicatePendingProblem = task.additionalProblems?.some(
           (item: any) =>
             item.description === problem.description &&
             item.status === EAdditionalProblemStatus.PENDING,
         );
-        if (!duplicatePendingProblem && await this.taskRepository.hasPendingAdditionalProblems(
-          task.workOrderNo,
-          session,
-        )) {
-          throw new BusinessException('4001', 'Resolve the pending additional problem before reporting another');
+        if (
+          !duplicatePendingProblem &&
+          (await this.taskRepository.hasPendingAdditionalProblems(
+            task.workOrderNo,
+            session,
+          ))
+        ) {
+          throw new BusinessException(
+            '4001',
+            'Resolve the pending additional problem before reporting another',
+          );
         }
         const workOrder = await this.workOrderService.getWorkOrderByNo(
           task.workOrderNo,
           session,
         );
-        if (!duplicatePendingProblem && task.status !== ETaskStatus.IN_PROGRESS) {
-          throw new BusinessException('4001', 'Additional problems can only be reported while the task is in progress');
+        if (
+          !duplicatePendingProblem &&
+          task.status !== ETaskStatus.IN_PROGRESS
+        ) {
+          throw new BusinessException(
+            '4001',
+            'Additional problems can only be reported while the task is in progress',
+          );
         }
         if (
           workOrder.status !== EWorkOrderStatus.IN_PROGRESS &&
           workOrder.status !== EWorkOrderStatus.REWORK &&
-          !((workOrder.status === EWorkOrderStatus.HOLD ||
-            workOrder.status === EWorkOrderStatus.WAITING_ADDITIONAL_APPROVAL) && duplicatePendingProblem)
+          !(
+            (workOrder.status === EWorkOrderStatus.HOLD ||
+              workOrder.status ===
+                EWorkOrderStatus.WAITING_ADDITIONAL_APPROVAL) &&
+            duplicatePendingProblem
+          )
         ) {
-          throw new BusinessException('4001', 'Additional problems can only be reported while repair work is active');
+          throw new BusinessException(
+            '4001',
+            'Additional problems can only be reported while repair work is active',
+          );
         }
         result = duplicatePendingProblem
           ? task
@@ -561,7 +668,10 @@ export class TaskService {
               session,
             );
         if (!result) {
-          throw new BusinessException('5003', 'Failed to report additional problem');
+          throw new BusinessException(
+            '5003',
+            'Failed to report additional problem',
+          );
         }
         const pausedTask = await this.taskRepository.updateTask(
           taskNo,
@@ -573,7 +683,10 @@ export class TaskService {
           session,
         );
         if (!pausedTask) {
-          throw new BusinessException('5003', 'Failed to pause the task for additional problem review');
+          throw new BusinessException(
+            '5003',
+            'Failed to pause the task for additional problem review',
+          );
         }
         result = pausedTask;
       });
@@ -602,7 +715,10 @@ export class TaskService {
           throw new BusinessException('4042', 'Additional problem not found');
         }
         if (problem.status !== EAdditionalProblemStatus.PENDING) {
-          throw new BusinessException('4005', 'Additional problem already reviewed');
+          throw new BusinessException(
+            '4005',
+            'Additional problem already reviewed',
+          );
         }
         const quotation = await this.quotationRepository.getQuotationById(
           payload.quotationId,
@@ -622,19 +738,29 @@ export class TaskService {
         }
         const quotedAt = new Date(quotation.createdAt).getTime();
         const reportedAt = new Date(problem.createdAt ?? '').getTime();
-        const reportedAgainstQuotationId = problem.reportedAgainstQuotationId?.toString();
-        if (quotation.additionalProblemId &&
-            quotation.additionalProblemId.toString() !== problemId) {
-          throw new BusinessException('4006', 'Quotation does not belong to this additional problem');
+        const reportedAgainstQuotationId =
+          problem.reportedAgainstQuotationId?.toString();
+        if (
+          quotation.additionalProblemId &&
+          quotation.additionalProblemId.toString() !== problemId
+        ) {
+          throw new BusinessException(
+            '4006',
+            'Quotation does not belong to this additional problem',
+          );
         }
         if (
           quotation.version <= 1 ||
           !Number.isFinite(quotedAt) ||
           !Number.isFinite(reportedAt) ||
           quotedAt < reportedAt ||
-          (reportedAgainstQuotationId && quotation._id.toString() === reportedAgainstQuotationId)
+          (reportedAgainstQuotationId &&
+            quotation._id.toString() === reportedAgainstQuotationId)
         ) {
-          throw new BusinessException('4006', 'Approve a new quotation revision created after the additional problem was reported');
+          throw new BusinessException(
+            '4006',
+            'Approve a new quotation revision created after the additional problem was reported',
+          );
         }
 
         const workOrder = await this.workOrderService.getWorkOrderByNo(
@@ -646,13 +772,19 @@ export class TaskService {
           ? quotationWorkOrder._id.toString()
           : quotationWorkOrder.toString();
         if (quotationWorkOrderId !== workOrder._id.toString()) {
-          throw new BusinessException('4007', 'Quotation does not belong to this Work Order');
+          throw new BusinessException(
+            '4007',
+            'Quotation does not belong to this Work Order',
+          );
         }
         if (
           workOrder.currentQuotationId &&
           String(workOrder.currentQuotationId) !== String(payload.quotationId)
         ) {
-          throw new BusinessException('4001', 'Only the current quotation can approve an additional repair');
+          throw new BusinessException(
+            '4001',
+            'Only the current quotation can approve an additional repair',
+          );
         }
         if (
           (workOrder.status === EWorkOrderStatus.HOLD ||
@@ -660,7 +792,10 @@ export class TaskService {
             workOrder.status === EWorkOrderStatus.REWORK) &&
           quotation.additionalProblemId?.toString() !== problemId
         ) {
-          throw new BusinessException('4006', 'Quotation must be linked to this additional problem');
+          throw new BusinessException(
+            '4006',
+            'Quotation must be linked to this additional problem',
+          );
         }
         if (
           workOrder.status !== EWorkOrderStatus.WAITING_ADDITIONAL_APPROVAL &&
@@ -668,7 +803,10 @@ export class TaskService {
           workOrder.status !== EWorkOrderStatus.IN_PROGRESS &&
           workOrder.status !== EWorkOrderStatus.REWORK
         ) {
-          throw new BusinessException('4001', 'Work order is not awaiting an additional repair decision');
+          throw new BusinessException(
+            '4001',
+            'Work order is not awaiting an additional repair decision',
+          );
         }
 
         const approvedTask = await this.taskRepository.approveProblem(
@@ -678,18 +816,26 @@ export class TaskService {
           session,
         );
         if (!approvedTask) {
-          throw new BusinessException('5006', 'Failed to approve additional problem');
+          throw new BusinessException(
+            '5006',
+            'Failed to approve additional problem',
+          );
         }
-        const hasPendingProblems = await this.taskRepository.hasPendingAdditionalProblems(
-          task.workOrderNo,
-          session,
-        );
+        const hasPendingProblems =
+          await this.taskRepository.hasPendingAdditionalProblems(
+            task.workOrderNo,
+            session,
+          );
         if (
           workOrder.status === EWorkOrderStatus.IN_PROGRESS ||
           workOrder.status === EWorkOrderStatus.REWORK ||
           !hasPendingProblems
         ) {
-          await this.resumeTaskAfterAdditionalProblem(approvedTask, user, session);
+          await this.resumeTaskAfterAdditionalProblem(
+            approvedTask,
+            user,
+            session,
+          );
         }
 
         const taskNoForRework = await this.documentNoService.generateTaskNo(
@@ -699,7 +845,8 @@ export class TaskService {
           {
             workOrderNo: task.workOrderNo,
             taskNo: taskNoForRework,
-            title: payload.title || ('แก้ไขปัญหาเพิ่มเติม: ' + problem.description),
+            title:
+              payload.title || 'แก้ไขปัญหาเพิ่มเติม: ' + problem.description,
             description: problem.description,
             estimateMinute: payload.estimateMinute,
             status: ETaskStatus.WAITING,
@@ -755,20 +902,36 @@ export class TaskService {
         const problem = task.additionalProblems?.find(
           (item: any) => item._id.toString() === problemId,
         );
-        if (!problem) throw new BusinessException('4042', 'Additional problem not found');
+        if (!problem)
+          throw new BusinessException('4042', 'Additional problem not found');
         if (problem.status !== EAdditionalProblemStatus.PENDING) {
-          throw new BusinessException('4005', 'Additional problem already reviewed');
+          throw new BusinessException(
+            '4005',
+            'Additional problem already reviewed',
+          );
         }
 
         result = await this.taskRepository.rejectProblem(
-          taskNo, problemId, payload.reason, user, session,
+          taskNo,
+          problemId,
+          payload.reason,
+          user,
+          session,
         );
-        if (!result) throw new BusinessException('5007', 'Failed to reject additional problem');
-        const workOrder = await this.workOrderService.getWorkOrderByNo(task.workOrderNo, session);
-        const hasPendingProblems = await this.taskRepository.hasPendingAdditionalProblems(
+        if (!result)
+          throw new BusinessException(
+            '5007',
+            'Failed to reject additional problem',
+          );
+        const workOrder = await this.workOrderService.getWorkOrderByNo(
           task.workOrderNo,
           session,
         );
+        const hasPendingProblems =
+          await this.taskRepository.hasPendingAdditionalProblems(
+            task.workOrderNo,
+            session,
+          );
         if (
           workOrder.status === EWorkOrderStatus.IN_PROGRESS ||
           workOrder.status === EWorkOrderStatus.REWORK ||
@@ -779,39 +942,73 @@ export class TaskService {
         if (hasPendingProblems) return;
 
         const currentQuotationId = workOrder.currentQuotationId?.toString();
-        const reportedAgainstQuotationId = problem.reportedAgainstQuotationId?.toString();
+        const reportedAgainstQuotationId =
+          problem.reportedAgainstQuotationId?.toString();
         const currentQuotation = currentQuotationId
-          ? await this.quotationRepository.getQuotationById(currentQuotationId, session)
+          ? await this.quotationRepository.getQuotationById(
+              currentQuotationId,
+              session,
+            )
           : null;
-        const hasNewRevision = currentQuotation && (
-          reportedAgainstQuotationId
+        const hasNewRevision =
+          currentQuotation &&
+          (reportedAgainstQuotationId
             ? currentQuotationId !== reportedAgainstQuotationId
             : Number(currentQuotation.version) > 1 &&
               new Date(currentQuotation.createdAt).getTime() >=
-                new Date(problem.createdAt ?? '').getTime()
-        );
+                new Date(problem.createdAt ?? '').getTime());
         if (hasNewRevision && currentQuotationId) {
           if (currentQuotation.status === EQuotationStatus.APPROVED) {
-            throw new BusinessException('4001', 'A customer-approved additional quotation cannot be declined as a pending problem');
-          }
-          const previousQuotation = reportedAgainstQuotationId
-            ? await this.quotationRepository.getQuotationById(reportedAgainstQuotationId, session)
-            : await this.quotationRepository.findLatestApprovedByWorkOrder(
-                workOrder._id.toString(), currentQuotationId, session,
-              );
-          if (!previousQuotation || previousQuotation.status !== EQuotationStatus.APPROVED) {
-            throw new BusinessException('4001', 'An approved original quotation is required to decline the additional repair');
-          }
-          if (currentQuotation.status === EQuotationStatus.DRAFT ||
-              currentQuotation.status === EQuotationStatus.PENDING_APPROVAL) {
-            await this.quotationRepository.updateStatus(
-              currentQuotationId, EQuotationStatus.CANCELLED, user, session,
+            throw new BusinessException(
+              '4001',
+              'A customer-approved additional quotation cannot be declined as a pending problem',
             );
           }
-          await this.quotationRepository.markOldVersion(currentQuotationId, user, session);
-          await this.quotationRepository.markLatestVersion(previousQuotation._id.toString(), user, session);
+          const previousQuotation = reportedAgainstQuotationId
+            ? await this.quotationRepository.getQuotationById(
+                reportedAgainstQuotationId,
+                session,
+              )
+            : await this.quotationRepository.findLatestApprovedByWorkOrder(
+                workOrder._id.toString(),
+                currentQuotationId,
+                session,
+              );
+          if (
+            !previousQuotation ||
+            previousQuotation.status !== EQuotationStatus.APPROVED
+          ) {
+            throw new BusinessException(
+              '4001',
+              'An approved original quotation is required to decline the additional repair',
+            );
+          }
+          if (
+            currentQuotation.status === EQuotationStatus.DRAFT ||
+            currentQuotation.status === EQuotationStatus.PENDING_APPROVAL
+          ) {
+            await this.quotationRepository.updateStatus(
+              currentQuotationId,
+              EQuotationStatus.CANCELLED,
+              user,
+              session,
+            );
+          }
+          await this.quotationRepository.markOldVersion(
+            currentQuotationId,
+            user,
+            session,
+          );
+          await this.quotationRepository.markLatestVersion(
+            previousQuotation._id.toString(),
+            user,
+            session,
+          );
           await this.workOrderService.updateCurrentQuotation(
-            workOrder._id.toString(), previousQuotation._id.toString(), user, session,
+            workOrder._id.toString(),
+            previousQuotation._id.toString(),
+            user,
+            session,
           );
         }
         if (
@@ -824,7 +1021,10 @@ export class TaskService {
             session,
           );
           await this.workOrderService.updateStatus(
-            task.workOrderNo, resumeStatus, user, session,
+            task.workOrderNo,
+            resumeStatus,
+            user,
+            session,
           );
         }
         await this.resumeActiveReworkStatus(
@@ -897,7 +1097,10 @@ export class TaskService {
       true,
     );
     if (!resumedTask) {
-      throw new BusinessException('5003', 'Failed to resume task after additional problem review');
+      throw new BusinessException(
+        '5003',
+        'Failed to resume task after additional problem review',
+      );
     }
   }
 
@@ -908,7 +1111,10 @@ export class TaskService {
     session: ClientSession,
   ) {
     if (currentStatus !== EWorkOrderStatus.REWORK) return;
-    const resumeStatus = await this.getAdditionalProblemResumeStatus(workOrderNo, session);
+    const resumeStatus = await this.getAdditionalProblemResumeStatus(
+      workOrderNo,
+      session,
+    );
     if (resumeStatus === EWorkOrderStatus.IN_PROGRESS) {
       await this.workOrderService.updateStatus(
         workOrderNo,
@@ -921,14 +1127,29 @@ export class TaskService {
 
   private ensureRepairApprover(user: AuthUser): void {
     if (user.role !== EUserRole.Admin && user.role !== EUserRole.Manager) {
-      throw new BusinessException('4030', 'Admin or manager approval is required');
+      throw new BusinessException(
+        '4030',
+        'Admin or manager approval is required',
+      );
     }
   }
 
-  private ensureAssignedMechanic(task: { mechanics?: Array<{ mechanicId?: unknown }> }, user: AuthUser): void {
-    const userId = String((user as AuthUser & { _id?: unknown })._id ?? user.id);
-    if (!task.mechanics?.some((mechanic) => String(mechanic.mechanicId) === userId)) {
-      throw new BusinessException('4030', 'Task is not assigned to this mechanic');
+  private ensureAssignedMechanic(
+    task: { mechanics?: Array<{ mechanicId?: unknown }> },
+    user: AuthUser,
+  ): void {
+    const userId = String(
+      (user as AuthUser & { _id?: unknown })._id ?? user.id,
+    );
+    if (
+      !task.mechanics?.some(
+        (mechanic) => String(mechanic.mechanicId) === userId,
+      )
+    ) {
+      throw new BusinessException(
+        '4030',
+        'Task is not assigned to this mechanic',
+      );
     }
   }
 
@@ -941,29 +1162,30 @@ export class TaskService {
       finishedAt,
       blockedReason: undefined,
     };
-    const result = task.status === ETaskStatus.QUALITY_CHECK
-      ? await this.taskRepository.updateTaskWithQcReview(
-          taskNo,
-          ETaskStatus.QUALITY_CHECK,
-          updatePayload,
-          [
-            ...this.legacyQcReviews(task.remark),
-            {
-              result: ETaskQcResult.PASS,
-              reviewedBy: user.publicId,
-              reviewedAt: finishedAt,
-            },
-          ],
-          this.removeQcFailureReasons(task.remark),
-          user,
-        )
-      : await this.taskRepository.updateTask(
-          taskNo,
-          updatePayload,
-          user,
-          undefined,
-          true,
-        );
+    const result =
+      task.status === ETaskStatus.QUALITY_CHECK
+        ? await this.taskRepository.updateTaskWithQcReview(
+            taskNo,
+            ETaskStatus.QUALITY_CHECK,
+            updatePayload,
+            [
+              ...this.legacyQcReviews(task.remark),
+              {
+                result: ETaskQcResult.PASS,
+                reviewedBy: user.publicId,
+                reviewedAt: finishedAt,
+              },
+            ],
+            this.removeQcFailureReasons(task.remark),
+            user,
+          )
+        : await this.taskRepository.updateTask(
+            taskNo,
+            updatePayload,
+            user,
+            undefined,
+            true,
+          );
     if (!result) {
       throw new BusinessException('5003', 'Failed to update task status');
     }
@@ -1008,7 +1230,10 @@ export class TaskService {
     workOrderNo: string,
     session: ClientSession,
   ): Promise<EWorkOrderStatus> {
-    const tasks = await this.taskRepository.getByWorkOrderNo(workOrderNo, session);
+    const tasks = await this.taskRepository.getByWorkOrderNo(
+      workOrderNo,
+      session,
+    );
     const hasQcAwaitingDecision = tasks.some(
       (task) =>
         task.taskType !== ETaskType.GROUP &&
@@ -1020,7 +1245,8 @@ export class TaskService {
   }
 
   private async checkAllTasksFinished(workOrderNo: string, user: AuthUser) {
-    if (await this.taskRepository.hasPendingAdditionalProblems(workOrderNo)) return;
+    if (await this.taskRepository.hasPendingAdditionalProblems(workOrderNo))
+      return;
     const tasks = await this.taskRepository.getByWorkOrderNo(workOrderNo);
 
     if (!tasks.length) {
@@ -1045,8 +1271,12 @@ export class TaskService {
     );
   }
 
-  private async checkAllTasksSubmittedForQc(workOrderNo: string, user: AuthUser) {
-    if (await this.taskRepository.hasPendingAdditionalProblems(workOrderNo)) return;
+  private async checkAllTasksSubmittedForQc(
+    workOrderNo: string,
+    user: AuthUser,
+  ) {
+    if (await this.taskRepository.hasPendingAdditionalProblems(workOrderNo))
+      return;
     const tasks = await this.taskRepository.getByWorkOrderNo(workOrderNo);
     if (!tasks.length) return;
 
@@ -1054,12 +1284,17 @@ export class TaskService {
     if (!requiredExecutionTasks.length) return;
 
     const allSubmitted = requiredExecutionTasks.every(
-      (task) => task.status === ETaskStatus.QUALITY_CHECK || task.status === ETaskStatus.FINISHED,
+      (task) =>
+        task.status === ETaskStatus.QUALITY_CHECK ||
+        task.status === ETaskStatus.FINISHED,
     );
     if (!allSubmitted) return;
 
     const workOrder = await this.workOrderService.getWorkOrderByNo(workOrderNo);
-    if (workOrder.status !== EWorkOrderStatus.IN_PROGRESS && workOrder.status !== EWorkOrderStatus.WAITING_QC) {
+    if (
+      workOrder.status !== EWorkOrderStatus.IN_PROGRESS &&
+      workOrder.status !== EWorkOrderStatus.WAITING_QC
+    ) {
       return;
     }
 
@@ -1070,10 +1305,15 @@ export class TaskService {
     );
   }
 
-  private async checkAllQcDecisionsResolved(workOrderNo: string, user: AuthUser) {
+  private async checkAllQcDecisionsResolved(
+    workOrderNo: string,
+    user: AuthUser,
+  ) {
     const tasks = await this.taskRepository.getByWorkOrderNo(workOrderNo);
     const activeExecutionTasks = tasks.filter(
-      (task) => task.taskType !== ETaskType.GROUP && task.status !== ETaskStatus.CANCELLED,
+      (task) =>
+        task.taskType !== ETaskType.GROUP &&
+        task.status !== ETaskStatus.CANCELLED,
     );
     if (!activeExecutionTasks.length) return;
 
@@ -1133,8 +1373,14 @@ export class TaskService {
     }
 
     const parent = await this.getTaskByNo(parentTaskNo);
-    if (parent.workOrderNo !== workOrderNo || parent.taskType !== ETaskType.GROUP) {
-      throw new BusinessException('4001', 'Parent task must be a group in the same Work Order');
+    if (
+      parent.workOrderNo !== workOrderNo ||
+      parent.taskType !== ETaskType.GROUP
+    ) {
+      throw new BusinessException(
+        '4001',
+        'Parent task must be a group in the same Work Order',
+      );
     }
   }
 
@@ -1153,7 +1399,10 @@ export class TaskService {
 
       const dependency = await this.getTaskByNo(dependencyTaskNo);
       if (dependency.workOrderNo !== workOrderNo) {
-        throw new BusinessException('4001', 'Task dependencies must belong to the same Work Order');
+        throw new BusinessException(
+          '4001',
+          'Task dependencies must belong to the same Work Order',
+        );
       }
     }
   }

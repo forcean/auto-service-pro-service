@@ -15,7 +15,11 @@ describe('OperationsService', () => {
   it('snapshots expected cash from opening float, cash payments, and cash refunds', async () => {
     const operationsRepository = {
       getDailyReport: jest.fn().mockResolvedValue({
-        cashDrawer: { cashPayments: 850, cashRefunds: 50, unclassifiedRefunds: 20 },
+        cashDrawer: {
+          cashPayments: 850,
+          cashRefunds: 50,
+          unclassifiedRefunds: 20,
+        },
       }),
     };
     const dailyClosingRepository = {
@@ -27,25 +31,33 @@ describe('OperationsService', () => {
       dailyClosingRepository as any,
     );
 
-    await service.closeDaily({
-      date: '2026-10-23',
-      openingCash: 100,
-      declaredCash: 875,
-      note: 'counted by manager',
-    }, manager);
+    await service.closeDaily(
+      {
+        date: '2026-10-23',
+        openingCash: 100,
+        declaredCash: 875,
+        note: 'counted by manager',
+      },
+      manager,
+    );
 
-    expect(dailyClosingRepository.create).toHaveBeenCalledWith(expect.objectContaining({
-      expectedCash: 900,
-      variance: -25,
-      cashPayments: 850,
-      cashRefunds: 50,
-      unclassifiedRefunds: 20,
-    }), manager);
+    expect(dailyClosingRepository.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        expectedCash: 900,
+        variance: -25,
+        cashPayments: 850,
+        cashRefunds: 50,
+        unclassifiedRefunds: 20,
+      }),
+      manager,
+    );
   });
 
   it('builds the shared home workspace with Bangkok-day boundaries and the authenticated role', async () => {
     const operationsRepository = {
-      getHomeDashboard: jest.fn().mockResolvedValue({ businessDate: '2026-11-23' }),
+      getHomeDashboard: jest
+        .fn()
+        .mockResolvedValue({ businessDate: '2026-11-23' }),
     };
     const service = new OperationsService(
       operationsRepository as any,
@@ -67,7 +79,9 @@ describe('OperationsService', () => {
     const service = new OperationsService({} as any, {} as any);
     const accountant = { ...manager, role: 'ACC' };
 
-    await expect(service.getManagementOverview('2026-11-23', accountant)).rejects.toMatchObject({
+    await expect(
+      service.getManagementOverview('2026-11-23', accountant),
+    ).rejects.toMatchObject({
       resultCode: '4030',
       response: {
         developerMessage: 'System owner, admin, or manager access is required',

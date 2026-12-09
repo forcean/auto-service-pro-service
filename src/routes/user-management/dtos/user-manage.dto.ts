@@ -1,4 +1,11 @@
-import { IsBoolean, IsEnum, IsNotEmpty, IsOptional, IsString, ValidateIf } from 'class-validator';
+import {
+  IsBoolean,
+  IsEnum,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  ValidateIf,
+} from 'class-validator';
 import { PaginationQuery } from 'src/common/dto/pagination.dto';
 import { EUserRole } from 'src/common/dto/roles.enum';
 
@@ -35,7 +42,6 @@ export class registerDto {
   @IsString()
   @IsOptional()
   managerId?: string;
-
 }
 
 export class updateUserDto {

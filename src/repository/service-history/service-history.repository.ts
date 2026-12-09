@@ -20,11 +20,13 @@ export class ServiceHistoryRepository {
     session?: ClientSession,
   ) {
     const [history] = await this.model.create(
-      [{
-        ...payload,
-        workOrderId: new Types.ObjectId(String(payload["workOrderId"])),
-        vehicleId: new Types.ObjectId(String(payload["vehicleId"])),
-      }],
+      [
+        {
+          ...payload,
+          workOrderId: new Types.ObjectId(String(payload['workOrderId'])),
+          vehicleId: new Types.ObjectId(String(payload['vehicleId'])),
+        },
+      ],
       { session },
     );
     return history;
@@ -38,7 +40,14 @@ export class ServiceHistoryRepository {
           {
             $expr: {
               $eq: [
-                { $convert: { input: "$workOrderId", to: "string", onError: null, onNull: null } },
+                {
+                  $convert: {
+                    input: '$workOrderId',
+                    to: 'string',
+                    onError: null,
+                    onNull: null,
+                  },
+                },
                 workOrderId,
               ],
             },
@@ -68,13 +77,27 @@ export class ServiceHistoryRepository {
               $or: [
                 {
                   $eq: [
-                    { $convert: { input: "$vehicleId", to: "string", onError: null, onNull: null } },
+                    {
+                      $convert: {
+                        input: '$vehicleId',
+                        to: 'string',
+                        onError: null,
+                        onNull: null,
+                      },
+                    },
                     vehicleId,
                   ],
                 },
                 {
                   $eq: [
-                    { $convert: { input: "$vehicleId._id", to: "string", onError: null, onNull: null } },
+                    {
+                      $convert: {
+                        input: '$vehicleId._id',
+                        to: 'string',
+                        onError: null,
+                        onNull: null,
+                      },
+                    },
                     vehicleId,
                   ],
                 },

@@ -1,17 +1,26 @@
 import { Transform, Type } from 'class-transformer';
-import { IsEnum, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, MaxLength, Min } from 'class-validator';
+import {
+  IsEnum,
+  IsIn,
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  MaxLength,
+  Min,
+} from 'class-validator';
 
 import { WARRANTY_PERIOD_DAYS_OPTIONS } from 'src/common/constants/warranty-policy.constant';
 import type { WarrantyPeriodDays } from 'src/common/constants/warranty-policy.constant';
 import type { WarrantyClaimStatus } from 'src/repository/warranty-claim/warranty-claim.schema';
 
 export class CreateWarrantyClaimDto {
-  @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
   @IsNotEmpty()
   workOrderNo!: string;
 
-  @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
   @IsNotEmpty()
   @MaxLength(1000)
@@ -36,7 +45,7 @@ export class ApproveWarrantyClaimDto {
 }
 
 export class RejectWarrantyClaimDto {
-  @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
   @IsNotEmpty()
   @MaxLength(500)

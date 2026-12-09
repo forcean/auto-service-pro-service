@@ -1,7 +1,4 @@
-import {
-  EPartIssueReason,
-  EPartIssueStatus,
-} from '../enums/part-issue.enum';
+import { EPartIssueReason, EPartIssueStatus } from '../enums/part-issue.enum';
 
 export interface IPartIssueItemRequest {
   productId: string;

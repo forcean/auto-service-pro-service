@@ -103,7 +103,8 @@ export class TaskAssignmentChange {
   @Prop({ maxlength: 1000 })
   handoffNote?: string;
 }
-export const TaskAssignmentChangeSchema = SchemaFactory.createForClass(TaskAssignmentChange);
+export const TaskAssignmentChangeSchema =
+  SchemaFactory.createForClass(TaskAssignmentChange);
 
 @Schema({
   collection: 'work_order_tasks',
@@ -284,8 +285,11 @@ WorkOrderTaskSchema.index({
   plannedFinishDate: 1,
 });
 
-WorkOrderTaskSchema.index({
-  taskNo: 1,
-}, {
-  unique: true,
-});
+WorkOrderTaskSchema.index(
+  {
+    taskNo: 1,
+  },
+  {
+    unique: true,
+  },
+);

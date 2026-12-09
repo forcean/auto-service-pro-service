@@ -28,11 +28,13 @@ export class AuditLogService {
     outcome: AuditOutcome;
     statusCode: number;
   }) {
-    this.logger.log(JSON.stringify({
-      eventType: 'business_audit',
-      schemaVersion: 1,
-      ...event,
-    }));
+    this.logger.log(
+      JSON.stringify({
+        eventType: 'business_audit',
+        schemaVersion: 1,
+        ...event,
+      }),
+    );
     return this.repository.create(event);
   }
 
@@ -42,12 +44,17 @@ export class AuditLogService {
     }
 
     const pagination = getPagination(query);
-    const from = query.startDate ? this.startOfBangkokDay(query.startDate) : undefined;
+    const from = query.startDate
+      ? this.startOfBangkokDay(query.startDate)
+      : undefined;
     const toExclusive = query.endDate
       ? this.endOfBangkokDayExclusive(query.endDate)
       : undefined;
     if (query.startDate && query.endDate && query.startDate > query.endDate) {
-      throw new BusinessException('4001', 'Audit log start date must not be after end date');
+      throw new BusinessException(
+        '4001',
+        'Audit log start date must not be after end date',
+      );
     }
 
     return this.repository.list({

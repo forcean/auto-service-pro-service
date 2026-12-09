@@ -2,7 +2,10 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { ClientSession, Model, Types } from 'mongoose';
 import { AuthUser } from 'src/types/user.type';
-import { CreateWorkOrderPaymentDto, PaymentListQueryDto } from 'src/routes/billing/dtos/billing.dto';
+import {
+  CreateWorkOrderPaymentDto,
+  PaymentListQueryDto,
+} from 'src/routes/billing/dtos/billing.dto';
 import { EPaymentMethod } from 'src/routes/billing/enums/billing.enum';
 import {
   WorkOrderPaymentDocument,
@@ -49,7 +52,9 @@ export class WorkOrderPaymentRepository {
     const periodGroup: Record<string, unknown> =
       interval === 'week'
         ? {
-            year: { $isoWeekYear: { date: '$paidAt', timezone: 'Asia/Bangkok' } },
+            year: {
+              $isoWeekYear: { date: '$paidAt', timezone: 'Asia/Bangkok' },
+            },
             week: { $isoWeek: { date: '$paidAt', timezone: 'Asia/Bangkok' } },
           }
         : {
@@ -86,7 +91,14 @@ export class WorkOrderPaymentRepository {
             latestPaymentAt: { $max: '$paidAt' },
           },
         },
-        { $project: { _id: 0, totalAmount: 1, totalTransactions: 1, latestPaymentAt: 1 } },
+        {
+          $project: {
+            _id: 0,
+            totalAmount: 1,
+            totalTransactions: 1,
+            latestPaymentAt: 1,
+          },
+        },
       ]),
       this.model.aggregate([
         ...pipeline,
@@ -112,12 +124,20 @@ export class WorkOrderPaymentRepository {
         { $sort: { _id: -1 } },
         { $limit: intervalLimit },
         { $sort: { _id: 1 } },
-        { $project: { _id: 0, period: periodProjection, amount: 1, transactions: 1 } },
+        {
+          $project: {
+            _id: 0,
+            period: periodProjection,
+            amount: 1,
+            transactions: 1,
+          },
+        },
       ]),
     ]);
     const total = totals[0];
     const latestCashFlowTotal = series.reduce(
-      (sum: number, item: { amount?: number }) => sum + Number(item.amount ?? 0),
+      (sum: number, item: { amount?: number }) =>
+        sum + Number(item.amount ?? 0),
       0,
     );
     return {
@@ -198,7 +218,9 @@ export class WorkOrderPaymentRepository {
     ];
 
     if (query.keyword?.trim()) {
-      const escaped = query.keyword.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const escaped = query.keyword
+        .trim()
+        .replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const keyword = new RegExp(escaped, 'i');
       pipeline.push({
         $match: {
@@ -321,7 +343,11 @@ export class WorkOrderPaymentRepository {
       .lean();
   }
 
-  findByPaymentNo(paymentNo: string, workOrderNo?: string, session?: ClientSession) {
+  findByPaymentNo(
+    paymentNo: string,
+    workOrderNo?: string,
+    session?: ClientSession,
+  ) {
     return this.model
       .findOne({
         paymentNo,
@@ -411,7 +437,11 @@ export class WorkOrderPaymentRepository {
           workOrderNo,
           isDeleted: false,
           ...(transfer.idempotencyKey
-            ? { 'creditTransfers.idempotencyKey': { $ne: transfer.idempotencyKey } }
+            ? {
+                'creditTransfers.idempotencyKey': {
+                  $ne: transfer.idempotencyKey,
+                },
+              }
             : {}),
           $expr: {
             $gte: [
@@ -447,16 +477,27 @@ export class WorkOrderPaymentRepository {
   }
 
   findByRefundIdempotencyKey(idempotencyKey: string, session?: ClientSession) {
-    return this.model.findOne({ 'refunds.idempotencyKey': idempotencyKey })
-      .session(session ?? null).lean();
+    return this.model
+      .findOne({ 'refunds.idempotencyKey': idempotencyKey })
+      .session(session ?? null)
+      .lean();
   }
 
-  findByCreditTransferIdempotencyKey(idempotencyKey: string, session?: ClientSession) {
-    return this.model.findOne({ 'creditTransfers.idempotencyKey': idempotencyKey })
-      .session(session ?? null).lean();
+  findByCreditTransferIdempotencyKey(
+    idempotencyKey: string,
+    session?: ClientSession,
+  ) {
+    return this.model
+      .findOne({ 'creditTransfers.idempotencyKey': idempotencyKey })
+      .session(session ?? null)
+      .lean();
   }
 
-  async allocateAmount(paymentId: string, amount: number, session?: ClientSession) {
+  async allocateAmount(
+    paymentId: string,
+    amount: number,
+    session?: ClientSession,
+  ) {
     return this.model
       .findOneAndUpdate(
         {

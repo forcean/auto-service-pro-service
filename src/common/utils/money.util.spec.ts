@@ -1,4 +1,10 @@
-import { fromMinorUnits, multiplyMoney, roundMoney, sumMoney, toMinorUnits } from './money.util';
+import {
+  fromMinorUnits,
+  multiplyMoney,
+  roundMoney,
+  sumMoney,
+  toMinorUnits,
+} from './money.util';
 
 describe('money utilities', () => {
   it('uses integer minor units when adding decimal amounts', () => {

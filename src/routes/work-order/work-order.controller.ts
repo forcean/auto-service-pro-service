@@ -106,7 +106,11 @@ export class WorkOrderController {
     if (!authUser) {
       throw new BusinessException('4013', 'No auth user found');
     }
-    return this.workOrderService.recordCustomerContact(workOrderNo, authUser, dto.note);
+    return this.workOrderService.recordCustomerContact(
+      workOrderNo,
+      authUser,
+      dto.note,
+    );
   }
 
   @Post('/:workOrderNo/delete')
@@ -158,16 +162,26 @@ export class WorkOrderController {
       throw new BusinessException('4013', 'No auth user found');
     }
 
-    const result = await this.workOrderService.getWorkOrdersWithPagination(query, sortBy, authUser);
+    const result = await this.workOrderService.getWorkOrdersWithPagination(
+      query,
+      sortBy,
+      authUser,
+    );
     if (authUser.role === 'STC') {
       return sanitizeCustomerDataForRole(
-        { ...result, data: result.data.map((order) => this.stockWorkOrderView(order)) },
+        {
+          ...result,
+          data: result.data.map((order) => this.stockWorkOrderView(order)),
+        },
         authUser.role,
       );
     }
     if (authUser.role === 'MEC') {
       return sanitizeCustomerDataForRole(
-        { ...result, data: result.data.map((order) => this.mechanicWorkOrderView(order)) },
+        {
+          ...result,
+          data: result.data.map((order) => this.mechanicWorkOrderView(order)),
+        },
         authUser.role,
       );
     }
@@ -188,12 +202,21 @@ export class WorkOrderController {
       throw new BusinessException('4013', 'No auth user found');
     }
 
-    const order = await this.workOrderService.getWorkOrderForUser(workOrderNo, authUser);
+    const order = await this.workOrderService.getWorkOrderForUser(
+      workOrderNo,
+      authUser,
+    );
     if (authUser.role === 'STC') {
-      return sanitizeCustomerDataForRole(this.stockWorkOrderView(order), authUser.role);
+      return sanitizeCustomerDataForRole(
+        this.stockWorkOrderView(order),
+        authUser.role,
+      );
     }
     if (authUser.role === 'MEC') {
-      return sanitizeCustomerDataForRole(this.mechanicWorkOrderView(order), authUser.role);
+      return sanitizeCustomerDataForRole(
+        this.mechanicWorkOrderView(order),
+        authUser.role,
+      );
     }
     return sanitizeCustomerDataForRole(order, authUser.role);
   }
@@ -201,7 +224,8 @@ export class WorkOrderController {
   private mechanicWorkOrderView(order: Record<string, unknown>) {
     const { vehicle: rawVehicle, vehicleId: _vehicleId, ...safeOrder } = order;
     const raw = rawVehicle ?? order.vehicleId;
-    const vehicle = raw && typeof raw === 'object' ? raw as Record<string, unknown> : null;
+    const vehicle =
+      raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : null;
     return {
       ...safeOrder,
       vehicle: vehicle
@@ -236,8 +260,10 @@ export class WorkOrderController {
     vehicleId?: unknown;
   }) {
     const rawVehicle = order.vehicle ?? order.vehicleId;
-    const vehicle = rawVehicle && typeof rawVehicle === 'object'
-      ? rawVehicle as Record<string, unknown> : null;
+    const vehicle =
+      rawVehicle && typeof rawVehicle === 'object'
+        ? (rawVehicle as Record<string, unknown>)
+        : null;
     const vehicleView = vehicle
       ? {
           _id: vehicle._id,

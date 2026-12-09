@@ -27,9 +27,9 @@ export class CreateAccountDto {
   @Matches(/^\d{4,8}$/)
   code!: string;
 
-  @IsString() 
-  @IsNotEmpty() 
-  @MaxLength(150) 
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(150)
   name!: string;
 
   @IsEnum(['ASSET', 'LIABILITY', 'EQUITY', 'INCOME', 'EXPENSE'])
@@ -37,13 +37,13 @@ export class CreateAccountDto {
 }
 
 export class JournalLineDto {
-  @IsString() 
+  @IsString()
   accountCode!: string;
-  
-  @IsNumber({ maxDecimalPlaces: 2 }) 
-  @Min(0) 
+
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
   debit!: number;
-  
+
   @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) credit!: number;
   @IsOptional() @IsString() @MaxLength(300) memo?: string;
 }

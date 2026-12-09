@@ -1,4 +1,12 @@
-import { Controller, Get, Param, Query, Res, UseGuards, UseInterceptors } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Param,
+  Query,
+  Res,
+  UseGuards,
+  UseInterceptors,
+} from '@nestjs/common';
 import type { Response } from 'express';
 import { Permissions } from 'src/common/permission/permission.decorator';
 import { PermissionsGuard } from 'src/common/permission/permission.guard';
@@ -45,6 +53,8 @@ export class BillingPaymentController {
   ) {
     response
       .type('html')
-      .send(await this.billingService.getPrintablePaymentReceipt(paymentNo, size));
+      .send(
+        await this.billingService.getPrintablePaymentReceipt(paymentNo, size),
+      );
   }
 }

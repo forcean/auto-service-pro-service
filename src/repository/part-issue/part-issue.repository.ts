@@ -1,18 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import {
-  ClientSession,
-  FilterQuery,
-  Model,
-  Types,
-} from 'mongoose';
+import { ClientSession, FilterQuery, Model, Types } from 'mongoose';
 
 import { AuthUser } from 'src/types/user.type';
 
-import {
-  PartIssueDocument,
-  PartIssueEntity,
-} from './part-issue.schema';
+import { PartIssueDocument, PartIssueEntity } from './part-issue.schema';
 
 import { EPartIssueStatus } from 'src/routes/part-issue/enums/part-issue.enum';
 
@@ -60,10 +52,7 @@ export class PartIssueRepository {
   /**
    * Get by Issue No
    */
-  async getPartIssueByIssueNo(
-    issueNo: string,
-    session?: ClientSession,
-  ) {
+  async getPartIssueByIssueNo(issueNo: string, session?: ClientSession) {
     return this.partIssueEntity
       .findOne({
         issueNo,
@@ -75,10 +64,7 @@ export class PartIssueRepository {
   /**
    * Get by ID
    */
-  async getPartIssueById(
-    id: string,
-    session?: ClientSession,
-  ) {
+  async getPartIssueById(id: string, session?: ClientSession) {
     return this.partIssueEntity
       .findOne({
         _id: id,
@@ -88,13 +74,18 @@ export class PartIssueRepository {
   }
 
   findAllocatableByProductId(productId: string) {
-    return this.partIssueEntity.find({
-      isDeleted: false,
-      status: {
-        $in: [EPartIssueStatus.REQUESTED, EPartIssueStatus.PARTIAL, EPartIssueStatus.RESERVED],
-      },
-      'items.productId': new Types.ObjectId(productId),
-    })
+    return this.partIssueEntity
+      .find({
+        isDeleted: false,
+        status: {
+          $in: [
+            EPartIssueStatus.REQUESTED,
+            EPartIssueStatus.PARTIAL,
+            EPartIssueStatus.RESERVED,
+          ],
+        },
+        'items.productId': new Types.ObjectId(productId),
+      })
       .select('issueNo workOrderNo taskNo status items')
       .sort({ createdAt: 1 })
       .lean();
@@ -103,10 +94,7 @@ export class PartIssueRepository {
   /**
    * Check exists
    */
-  async existsPartIssue(
-    issueNo: string,
-    session?: ClientSession,
-  ) {
+  async existsPartIssue(issueNo: string, session?: ClientSession) {
     return this.partIssueEntity
       .exists({
         issueNo,
@@ -136,10 +124,7 @@ export class PartIssueRepository {
   /**
    * Find by Task
    */
-  async getPartIssueByTaskNo(
-    taskNo: string,
-    session?: ClientSession,
-  ) {
+  async getPartIssueByTaskNo(taskNo: string, session?: ClientSession) {
     return this.partIssueEntity
       .find({
         taskNo,
@@ -253,11 +238,7 @@ export class PartIssueRepository {
   /**
    * Soft Delete
    */
-  async softDelete(
-    issueNo: string,
-    user: AuthUser,
-    session?: ClientSession,
-  ) {
+  async softDelete(issueNo: string, user: AuthUser, session?: ClientSession) {
     return this.partIssueEntity.findOneAndUpdate(
       {
         issueNo,
@@ -309,13 +290,16 @@ export class PartIssueRepository {
     }
 
     if (query.status) {
-      filter.status = query.status === 'OPEN'
-        ? { $nin: [EPartIssueStatus.ISSUED, EPartIssueStatus.CANCELLED] }
-        : query.status;
+      filter.status =
+        query.status === 'OPEN'
+          ? { $nin: [EPartIssueStatus.ISSUED, EPartIssueStatus.CANCELLED] }
+          : query.status;
     }
 
     if (query.search?.trim()) {
-      const escapedSearch = query.search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const escapedSearch = query.search
+        .trim()
+        .replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const searchRegex = new RegExp(escapedSearch, 'i');
       filter.$or = [
         { issueNo: searchRegex },
@@ -345,14 +329,21 @@ export class PartIssueRepository {
         .lean(),
 
       this.partIssueEntity.countDocuments(filter),
-      this.partIssueEntity.aggregate<{ _id: EPartIssueStatus; count: number }>([
-        { $match: { isDeleted: false } },
-        { $group: { _id: '$status', count: { $sum: 1 } } },
-      ]).exec(),
+      this.partIssueEntity
+        .aggregate<{
+          _id: EPartIssueStatus;
+          count: number;
+        }>([
+          { $match: { isDeleted: false } },
+          { $group: { _id: '$status', count: { $sum: 1 } } },
+        ])
+        .exec(),
     ]);
 
     const countByStatus = new Map<EPartIssueStatus, number>(
-      statusCounts.map(({ _id, count }) => [_id, count] as [EPartIssueStatus, number]),
+      statusCounts.map(
+        ({ _id, count }) => [_id, count] as [EPartIssueStatus, number],
+      ),
     );
     const requested = countByStatus.get(EPartIssueStatus.REQUESTED) ?? 0;
     const reserved = countByStatus.get(EPartIssueStatus.RESERVED) ?? 0;

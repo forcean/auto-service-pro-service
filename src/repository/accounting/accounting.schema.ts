@@ -2,7 +2,12 @@ import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument } from 'mongoose';
 import { EPaymentMethod } from 'src/routes/billing/enums/billing.enum';
 
-export type AccountType = 'ASSET' | 'LIABILITY' | 'EQUITY' | 'INCOME' | 'EXPENSE';
+export type AccountType =
+  | 'ASSET'
+  | 'LIABILITY'
+  | 'EQUITY'
+  | 'INCOME'
+  | 'EXPENSE';
 
 @Schema({ collection: 'accounts' })
 export class AccountEntity {
@@ -10,7 +15,10 @@ export class AccountEntity {
   code!: string;
   @Prop({ required: true })
   name!: string;
-  @Prop({ required: true, enum: ['ASSET', 'LIABILITY', 'EQUITY', 'INCOME', 'EXPENSE'] })
+  @Prop({
+    required: true,
+    enum: ['ASSET', 'LIABILITY', 'EQUITY', 'INCOME', 'EXPENSE'],
+  })
   type!: AccountType;
   @Prop({ default: true })
   active!: boolean;
@@ -55,11 +63,15 @@ export class JournalEntryEntity {
   reversesSourceId?: string;
 }
 export type JournalEntryDocument = HydratedDocument<JournalEntryEntity>;
-export const JournalEntrySchema = SchemaFactory.createForClass(JournalEntryEntity);
+export const JournalEntrySchema =
+  SchemaFactory.createForClass(JournalEntryEntity);
 JournalEntrySchema.index({ sourceType: 1, sourceId: 1 }, { unique: true });
 JournalEntrySchema.index(
   { idempotencyKey: 1 },
-  { unique: true, partialFilterExpression: { idempotencyKey: { $type: 'string' } } },
+  {
+    unique: true,
+    partialFilterExpression: { idempotencyKey: { $type: 'string' } },
+  },
 );
 
 @Schema({ collection: 'accounting_periods' })
@@ -76,7 +88,9 @@ export class AccountingPeriodEntity {
   closedBy?: string;
 }
 export type AccountingPeriodDocument = HydratedDocument<AccountingPeriodEntity>;
-export const AccountingPeriodSchema = SchemaFactory.createForClass(AccountingPeriodEntity);
+export const AccountingPeriodSchema = SchemaFactory.createForClass(
+  AccountingPeriodEntity,
+);
 
 @Schema({ collection: 'accounting_settings' })
 export class AccountingSettingsEntity {
@@ -87,8 +101,11 @@ export class AccountingSettingsEntity {
   @Prop({ required: true })
   activatedBy!: string;
 }
-export type AccountingSettingsDocument = HydratedDocument<AccountingSettingsEntity>;
-export const AccountingSettingsSchema = SchemaFactory.createForClass(AccountingSettingsEntity);
+export type AccountingSettingsDocument =
+  HydratedDocument<AccountingSettingsEntity>;
+export const AccountingSettingsSchema = SchemaFactory.createForClass(
+  AccountingSettingsEntity,
+);
 
 @Schema({ collection: 'accounting_tax_invoice_profiles', timestamps: true })
 export class TaxInvoiceProfileEntity {
@@ -113,8 +130,11 @@ export class TaxInvoiceProfileEntity {
   @Prop({ required: true })
   updatedBy!: string;
 }
-export type TaxInvoiceProfileDocument = HydratedDocument<TaxInvoiceProfileEntity>;
-export const TaxInvoiceProfileSchema = SchemaFactory.createForClass(TaxInvoiceProfileEntity);
+export type TaxInvoiceProfileDocument =
+  HydratedDocument<TaxInvoiceProfileEntity>;
+export const TaxInvoiceProfileSchema = SchemaFactory.createForClass(
+  TaxInvoiceProfileEntity,
+);
 
 @Schema({ _id: false })
 export class ExpensePaymentRecord {
@@ -184,10 +204,20 @@ export class ExpenseVoucherEntity {
   @Prop({ required: true, min: 0.01 })
   netAmount!: number;
 
-  @Prop({ required: true, enum: ['PENDING', 'APPROVED', 'REJECTED'], default: 'PENDING', index: true })
+  @Prop({
+    required: true,
+    enum: ['PENDING', 'APPROVED', 'REJECTED'],
+    default: 'PENDING',
+    index: true,
+  })
   approvalStatus!: 'PENDING' | 'APPROVED' | 'REJECTED';
 
-  @Prop({ required: true, enum: ['UNPAID', 'PARTIALLY_PAID', 'PAID'], default: 'UNPAID', index: true })
+  @Prop({
+    required: true,
+    enum: ['UNPAID', 'PARTIALLY_PAID', 'PAID'],
+    default: 'UNPAID',
+    index: true,
+  })
   paymentStatus!: 'UNPAID' | 'PARTIALLY_PAID' | 'PAID';
 
   @Prop({ default: 0, min: 0 })
@@ -218,13 +248,20 @@ export class ExpenseVoucherEntity {
   rejectionReason?: string;
 }
 export type ExpenseVoucherDocument = HydratedDocument<ExpenseVoucherEntity>;
-export const ExpenseVoucherSchema = SchemaFactory.createForClass(ExpenseVoucherEntity);
+export const ExpenseVoucherSchema =
+  SchemaFactory.createForClass(ExpenseVoucherEntity);
 ExpenseVoucherSchema.index({ expenseDate: -1, createdAt: -1 });
 ExpenseVoucherSchema.index(
   { idempotencyKey: 1 },
-  { unique: true, partialFilterExpression: { idempotencyKey: { $type: 'string' } } },
+  {
+    unique: true,
+    partialFilterExpression: { idempotencyKey: { $type: 'string' } },
+  },
 );
 ExpenseVoucherSchema.index(
   { 'payments.idempotencyKey': 1 },
-  { unique: true, partialFilterExpression: { 'payments.idempotencyKey': { $type: 'string' } } },
+  {
+    unique: true,
+    partialFilterExpression: { 'payments.idempotencyKey': { $type: 'string' } },
+  },
 );

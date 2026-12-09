@@ -23,7 +23,11 @@ export class QuotationPresetService {
     const rawIsActive = query.isActive as unknown;
     let isActive: boolean | undefined;
 
-    if (rawIsActive === undefined || rawIsActive === null || rawIsActive === '') {
+    if (
+      rawIsActive === undefined ||
+      rawIsActive === null ||
+      rawIsActive === ''
+    ) {
       isActive = undefined;
     } else if (typeof rawIsActive === 'boolean') {
       isActive = rawIsActive;
@@ -101,7 +105,10 @@ export class QuotationPresetService {
     for (const item of items) {
       const sku = item.sku.trim();
       if (uniqueSkus.has(sku)) {
-        throw new BusinessException('4001', 'A product can be added only once per preset');
+        throw new BusinessException(
+          '4001',
+          'A product can be added only once per preset',
+        );
       }
       uniqueSkus.add(sku);
 

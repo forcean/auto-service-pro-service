@@ -29,7 +29,10 @@ export class WarrantyClaimRepository {
   ) {}
 
   async create(payload: CreateClaimPayload, user: AuthUser) {
-    const claim = await this.model.create({ ...payload, createdBy: user.publicId });
+    const claim = await this.model.create({
+      ...payload,
+      createdBy: user.publicId,
+    });
     return claim.toObject();
   }
 
@@ -40,26 +43,28 @@ export class WarrantyClaimRepository {
   }
 
   findAll(status?: WarrantyClaimStatus) {
-    return this.model.aggregate([
-      { $match: status ? { status } : {} },
-      { $sort: { createdAt: -1 } },
-      {
-        $lookup: {
-          from: 'work_orders',
-          localField: 'followUpWorkOrderNo',
-          foreignField: 'workOrderNo',
-          as: 'followUpWorkOrder',
-        },
-      },
-      {
-        $addFields: {
-          followUpWorkOrderStatus: {
-            $arrayElemAt: ['$followUpWorkOrder.status', 0],
+    return this.model
+      .aggregate([
+        { $match: status ? { status } : {} },
+        { $sort: { createdAt: -1 } },
+        {
+          $lookup: {
+            from: 'work_orders',
+            localField: 'followUpWorkOrderNo',
+            foreignField: 'workOrderNo',
+            as: 'followUpWorkOrder',
           },
         },
-      },
-      { $project: { followUpWorkOrder: 0 } },
-    ]).exec();
+        {
+          $addFields: {
+            followUpWorkOrderStatus: {
+              $arrayElemAt: ['$followUpWorkOrder.status', 0],
+            },
+          },
+        },
+        { $project: { followUpWorkOrder: 0 } },
+      ])
+      .exec();
   }
 
   approve(
@@ -86,25 +91,35 @@ export class WarrantyClaimRepository {
   }
 
   reject(id: string, rejectionReason: string, user: AuthUser) {
-    return this.model.findOneAndUpdate(
-      { _id: id, status: 'OPEN' },
-      {
-        $set: {
-          status: 'REJECTED',
-          rejectionReason,
-          reviewedBy: user.publicId,
-          reviewedAt: new Date(),
+    return this.model
+      .findOneAndUpdate(
+        { _id: id, status: 'OPEN' },
+        {
+          $set: {
+            status: 'REJECTED',
+            rejectionReason,
+            reviewedBy: user.publicId,
+            reviewedAt: new Date(),
+          },
         },
-      },
-      { new: true },
-    ).lean();
+        { new: true },
+      )
+      .lean();
   }
 
   close(id: string, user: AuthUser) {
-    return this.model.findOneAndUpdate(
-      { _id: id, status: 'APPROVED' },
-      { $set: { status: 'CLOSED', closedBy: user.publicId, closedAt: new Date() } },
-      { new: true },
-    ).lean();
+    return this.model
+      .findOneAndUpdate(
+        { _id: id, status: 'APPROVED' },
+        {
+          $set: {
+            status: 'CLOSED',
+            closedBy: user.publicId,
+            closedAt: new Date(),
+          },
+        },
+        { new: true },
+      )
+      .lean();
   }
 }

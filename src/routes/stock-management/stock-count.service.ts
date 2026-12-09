@@ -7,10 +7,16 @@ import { getPagination } from 'src/common/utils/pagination.util';
 import { StocksRepository } from 'src/repository/stock/stock.repository';
 import { StockMovementRepository } from 'src/repository/stock-movement/stock-movement.repository';
 import { StockCountRepository } from 'src/repository/stock-count/stock-count.repository';
-import { StockCountItem, StockCountEntity } from 'src/repository/stock-count/stock-count.schema';
+import {
+  StockCountItem,
+  StockCountEntity,
+} from 'src/repository/stock-count/stock-count.schema';
 import { AuthUser } from 'src/types/user.type';
 import { StockManagementService } from './stock-management.service';
-import { SaveStockCountLineDto, StartStockCountDto } from './dtos/stock-count.dto';
+import {
+  SaveStockCountLineDto,
+  StartStockCountDto,
+} from './dtos/stock-count.dto';
 import { PaginationQuery } from 'src/common/dto/pagination.dto';
 import { EStockReferenceType } from './enums/stock.enum';
 
@@ -19,8 +25,10 @@ export class StockCountService {
   constructor(
     @Inject(StockCountRepository) private readonly counts: StockCountRepository,
     @Inject(StocksRepository) private readonly stocks: StocksRepository,
-    @Inject(StockMovementRepository) private readonly movements: StockMovementRepository,
-    @Inject(StockManagementService) private readonly stockManagement: StockManagementService,
+    @Inject(StockMovementRepository)
+    private readonly movements: StockMovementRepository,
+    @Inject(StockManagementService)
+    private readonly stockManagement: StockManagementService,
     @Inject(DocumentNoService) private readonly documentNo: DocumentNoService,
   ) {}
 
@@ -44,7 +52,10 @@ export class StockCountService {
   async start(user: AuthUser, dto: StartStockCountDto) {
     this.requireRole(user, ['STC']);
     if (!dto.allProducts) {
-      throw new BusinessException('4001', 'A full inventory count must be explicitly selected');
+      throw new BusinessException(
+        '4001',
+        'A full inventory count must be explicitly selected',
+      );
     }
 
     const session = await this.stocks.startSession();
@@ -52,12 +63,21 @@ export class StockCountService {
       let result: unknown;
       await session.withTransaction(async () => {
         if (await this.counts.findOpen(session)) {
-          throw new BusinessException('4090', 'Another stock count is already open');
+          throw new BusinessException(
+            '4090',
+            'Another stock count is already open',
+          );
         }
         const startedAt = new Date();
-        const stocks = await this.stocks.getAllForStockCount(undefined, session);
+        const stocks = await this.stocks.getAllForStockCount(
+          undefined,
+          session,
+        );
         if (!stocks.length) {
-          throw new BusinessException('4001', 'There is no active stock to count');
+          throw new BusinessException(
+            '4001',
+            'There is no active stock to count',
+          );
         }
         const data: StockCountEntity = {
           countNo: await this.documentNo.generate(EDocumentType.STOCK_COUNT),
@@ -76,7 +96,10 @@ export class StockCountService {
           result = await this.counts.create(data, session);
         } catch (error) {
           if ((error as { code?: number })?.code === 11000) {
-            throw new BusinessException('4090', 'Another stock count is already open');
+            throw new BusinessException(
+              '4090',
+              'Another stock count is already open',
+            );
           }
           throw error;
         }
@@ -97,9 +120,10 @@ export class StockCountService {
     if (!Types.ObjectId.isValid(productId)) {
       throw new BusinessException('4001', 'Invalid product ID');
     }
-    const actualQuantity = dto.actualQuantity === null || dto.actualQuantity === undefined
-      ? null
-      : dto.actualQuantity;
+    const actualQuantity =
+      dto.actualQuantity === null || dto.actualQuantity === undefined
+        ? null
+        : dto.actualQuantity;
     const line = await this.counts.saveLine(
       countNo,
       productId,
@@ -110,8 +134,12 @@ export class StockCountService {
     if (!line) {
       const count = await this.counts.findByNo(countNo);
       if (!count) throw new BusinessException('4040', 'Stock count not found');
-      if (count.status !== 'OPEN') throw new BusinessException('4001', 'Stock count is not open');
-      throw new BusinessException('4040', 'Product is not part of this stock count');
+      if (count.status !== 'OPEN')
+        throw new BusinessException('4001', 'Stock count is not open');
+      throw new BusinessException(
+        '4040',
+        'Product is not part of this stock count',
+      );
     }
     return line;
   }
@@ -123,30 +151,55 @@ export class StockCountService {
       let completed: unknown;
       await session.withTransaction(async () => {
         const count = await this.counts.findByNo(countNo, session);
-        if (!count) throw new BusinessException('4040', 'Stock count not found');
-        if (count.status !== 'OPEN') throw new BusinessException('4001', 'Stock count is not open');
+        if (!count)
+          throw new BusinessException('4040', 'Stock count not found');
+        if (count.status !== 'OPEN')
+          throw new BusinessException('4001', 'Stock count is not open');
 
-        const currentStocks = await this.stocks.getAllForStockCount(undefined, session);
-        const currentById = new Map(currentStocks.map((stock) => [String(stock.productId), stock]));
-        if (currentById.size !== count.items.length ||
-            count.items.some((item) => !currentById.has(String(item.productId)))) {
-          throw new BusinessException('4090', 'Inventory changed; cancel this count and start a new one');
+        const currentStocks = await this.stocks.getAllForStockCount(
+          undefined,
+          session,
+        );
+        const currentById = new Map(
+          currentStocks.map((stock) => [String(stock.productId), stock]),
+        );
+        if (
+          currentById.size !== count.items.length ||
+          count.items.some((item) => !currentById.has(String(item.productId)))
+        ) {
+          throw new BusinessException(
+            '4090',
+            'Inventory changed; cancel this count and start a new one',
+          );
         }
 
         const completedAt = new Date();
         const completedItems: StockCountItem[] = [];
         for (const item of count.items) {
-          if (item.actualQuantity === undefined || item.actualQuantity === null || !item.countedAt) {
-            throw new BusinessException('4001', 'Count every item before completing this session');
+          if (
+            item.actualQuantity === undefined ||
+            item.actualQuantity === null ||
+            !item.countedAt
+          ) {
+            throw new BusinessException(
+              '4001',
+              'Count every item before completing this session',
+            );
           }
 
           const productId = String(item.productId);
           const current = currentById.get(productId)!;
           const movementBeforeCount = await this.movements.getNetOnHandMovement(
-            productId, count.startedAt, item.countedAt, session,
+            productId,
+            count.startedAt,
+            item.countedAt,
+            session,
           );
           const movementAfterCount = await this.movements.getNetOnHandMovement(
-            productId, item.countedAt, completedAt, session,
+            productId,
+            item.countedAt,
+            completedAt,
+            session,
           );
           const systemAtCount = item.systemQuantity + movementBeforeCount;
           const expectedCurrent = item.actualQuantity + movementAfterCount;
@@ -168,7 +221,9 @@ export class StockCountService {
                 actualQuantity: expectedCurrent,
                 referenceType: EStockReferenceType.STOCK_COUNT,
                 referenceId: countNo,
-                remark: item.remark?.trim() || 'Physical count variance ' + varianceLabel,
+                remark:
+                  item.remark?.trim() ||
+                  'Physical count variance ' + varianceLabel,
               },
               user,
               session,
@@ -178,9 +233,14 @@ export class StockCountService {
         }
 
         completed = await this.counts.complete(
-          countNo, completedItems, user.publicId, completedAt, session,
+          countNo,
+          completedItems,
+          user.publicId,
+          completedAt,
+          session,
         );
-        if (!completed) throw new BusinessException('4090', 'Stock count changed; retry');
+        if (!completed)
+          throw new BusinessException('4090', 'Stock count changed; retry');
       });
       return completed;
     } finally {
@@ -191,13 +251,17 @@ export class StockCountService {
   async cancel(countNo: string, user: AuthUser) {
     this.requireRole(user, ['STC']);
     const count = await this.counts.cancel(countNo, user.publicId, new Date());
-    if (!count) throw new BusinessException('4090', 'Stock count is no longer open');
+    if (!count)
+      throw new BusinessException('4090', 'Stock count is no longer open');
     return count;
   }
 
   private requireRole(user: AuthUser | undefined, roles: string[]) {
     if (!user || !roles.includes(user.role)) {
-      throw new BusinessException('4030', 'Role is not allowed for stock counts');
+      throw new BusinessException(
+        '4030',
+        'Role is not allowed for stock counts',
+      );
     }
   }
 }

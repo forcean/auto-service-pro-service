@@ -60,7 +60,8 @@ export class QuotationPresetEntity {
   updatedAt!: Date;
 }
 
-export const QuotationPresetSchema =
-  SchemaFactory.createForClass(QuotationPresetEntity);
+export const QuotationPresetSchema = SchemaFactory.createForClass(
+  QuotationPresetEntity,
+);
 
 QuotationPresetSchema.index({ isDeleted: 1, isActive: 1, name: 1 });

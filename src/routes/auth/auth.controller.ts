@@ -1,17 +1,25 @@
-import { Controller, Body, Post, Res, Req, UseInterceptors } from '@nestjs/common';
+import {
+  Controller,
+  Body,
+  Post,
+  Res,
+  Req,
+  UseInterceptors,
+} from '@nestjs/common';
 import type { Response, Request } from 'express';
 import { LoginDto } from './dtos/auth.dto';
 import { AuthService } from './auth.service';
 import { refreshTokenDto } from './dtos/token.dto';
 import { ResponseInterceptor } from 'src/common/response/response.interceptor';
-import { ResponseMessage, ResponseResultCode } from 'src/common/response/response.decorator';
+import {
+  ResponseMessage,
+  ResponseResultCode,
+} from 'src/common/response/response.decorator';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 // recheck ของข้างใน func ทั้งหมด
 @Controller('auth')
 export class AuthController {
-  constructor(
-    private readonly authService: AuthService,
-  ) { }
+  constructor(private readonly authService: AuthService) {}
 
   @Post('login')
   @UseInterceptors(ResponseInterceptor)
@@ -23,8 +31,12 @@ export class AuthController {
   ) {
     const userLogin = await this.authService.loginByPublicId(loginDto);
 
-    const accessTokenExpiresDt = new Date(userLogin.accessTokenExpiresDt).getTime();
-    const refreshTokenExpiresDt = new Date(userLogin.refreshTokenExpiresDt).getTime();
+    const accessTokenExpiresDt = new Date(
+      userLogin.accessTokenExpiresDt,
+    ).getTime();
+    const refreshTokenExpiresDt = new Date(
+      userLogin.refreshTokenExpiresDt,
+    ).getTime();
 
     res.cookie('accessToken', userLogin.accessToken, {
       httpOnly: true,
@@ -54,7 +66,9 @@ export class AuthController {
     const token = await this.authService.createNewAccessToken(refreshTokenDto);
 
     const accessTokenExpiresDt = new Date(token.accessTokenExpiresDt).getTime();
-    const refreshTokenExpiresDt = new Date(token.refreshTokenExpiresDt).getTime();
+    const refreshTokenExpiresDt = new Date(
+      token.refreshTokenExpiresDt,
+    ).getTime();
 
     res.cookie('accessToken', token.accessToken, {
       httpOnly: true,
@@ -81,7 +95,6 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-
     if (!req.cookies.accessToken) {
       throw new BusinessException('4012', 'No token provided');
     }

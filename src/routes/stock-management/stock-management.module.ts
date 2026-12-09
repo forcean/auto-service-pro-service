@@ -11,6 +11,6 @@ import { DocumentNoService } from 'src/common/services/document-no.service';
   imports: [RepositoryModule, AccountingModule],
   controllers: [StockManagementController, StockCountController],
   providers: [StockManagementService, StockCountService, DocumentNoService],
-  exports:[StockManagementService]
+  exports: [StockManagementService],
 })
 export class StockManagementModule {}

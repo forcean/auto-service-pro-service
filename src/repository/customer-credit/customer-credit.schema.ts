@@ -35,7 +35,12 @@ export class CustomerCreditEntity {
   @Prop({ type: String, required: true, unique: true, index: true })
   creditNo!: string;
 
-  @Prop({ type: Types.ObjectId, ref: CustomerEntity.name, required: true, index: true })
+  @Prop({
+    type: Types.ObjectId,
+    ref: CustomerEntity.name,
+    required: true,
+    index: true,
+  })
   customerId!: Types.ObjectId;
 
   @Prop({ required: true })
@@ -63,9 +68,13 @@ export class CustomerCreditEntity {
   isDeleted!: boolean;
 }
 
-export const CustomerCreditSchema = SchemaFactory.createForClass(CustomerCreditEntity);
+export const CustomerCreditSchema =
+  SchemaFactory.createForClass(CustomerCreditEntity);
 CustomerCreditSchema.index({ customerId: 1, isDeleted: 1, createdAt: 1 });
 CustomerCreditSchema.index(
   { idempotencyKey: 1 },
-  { unique: true, partialFilterExpression: { idempotencyKey: { $type: 'string' } } },
+  {
+    unique: true,
+    partialFilterExpression: { idempotencyKey: { $type: 'string' } },
+  },
 );

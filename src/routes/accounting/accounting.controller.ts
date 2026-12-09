@@ -1,9 +1,30 @@
-import { Body, Controller, Get, Param, Post, Put, Query, Req, UseInterceptors } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Post,
+  Put,
+  Query,
+  Req,
+  UseInterceptors,
+} from '@nestjs/common';
 import type { Request } from 'express';
 import { ResponseInterceptor } from 'src/common/response/response.interceptor';
 import { ResponseResultCode } from 'src/common/response/response.decorator';
 import { AccountingService } from './accounting.service';
-import { AccountingPeriodQueryDto, ActivateAccountingDto, CreateAccountDto, CreateExpenseVoucherDto, CreateJournalDto, ExpenseApprovalDto, ExpenseListQueryDto, PayExpenseDto, RejectExpenseDto, TaxInvoiceProfileDto } from './dtos/accounting.dto';
+import {
+  AccountingPeriodQueryDto,
+  ActivateAccountingDto,
+  CreateAccountDto,
+  CreateExpenseVoucherDto,
+  CreateJournalDto,
+  ExpenseApprovalDto,
+  ExpenseListQueryDto,
+  PayExpenseDto,
+  RejectExpenseDto,
+  TaxInvoiceProfileDto,
+} from './dtos/accounting.dto';
 
 @Controller('accounting')
 @UseInterceptors(ResponseInterceptor)
@@ -12,7 +33,9 @@ export class AccountingController {
   constructor(private readonly service: AccountingService) {}
 
   @Get('settings')
-  settings(@Req() req: Request) { return this.service.settings(req.authUser!); }
+  settings(@Req() req: Request) {
+    return this.service.settings(req.authUser!);
+  }
 
   @Get('tax-invoice-profile')
   taxInvoiceProfile(@Req() req: Request) {
@@ -20,7 +43,10 @@ export class AccountingController {
   }
 
   @Put('tax-invoice-profile')
-  saveTaxInvoiceProfile(@Body() dto: TaxInvoiceProfileDto, @Req() req: Request) {
+  saveTaxInvoiceProfile(
+    @Body() dto: TaxInvoiceProfileDto,
+    @Req() req: Request,
+  ) {
     return this.service.saveTaxInvoiceProfile(dto, req.authUser!);
   }
 
@@ -35,22 +61,36 @@ export class AccountingController {
   }
 
   @Post('expenses/:id/approve')
-  approveExpense(@Param('id') id: string, @Body() dto: ExpenseApprovalDto, @Req() req: Request) {
+  approveExpense(
+    @Param('id') id: string,
+    @Body() dto: ExpenseApprovalDto,
+    @Req() req: Request,
+  ) {
     return this.service.approveExpense(id, dto, req.authUser!);
   }
 
   @Post('expenses/:id/reject')
-  rejectExpense(@Param('id') id: string, @Body() dto: RejectExpenseDto, @Req() req: Request) {
+  rejectExpense(
+    @Param('id') id: string,
+    @Body() dto: RejectExpenseDto,
+    @Req() req: Request,
+  ) {
     return this.service.rejectExpense(id, dto, req.authUser!);
   }
 
   @Post('expenses/:id/payments')
-  payExpense(@Param('id') id: string, @Body() dto: PayExpenseDto, @Req() req: Request) {
+  payExpense(
+    @Param('id') id: string,
+    @Body() dto: PayExpenseDto,
+    @Req() req: Request,
+  ) {
     return this.service.payExpense(id, dto, req.authUser!);
   }
 
   @Get('opening-stock')
-  openingStock(@Req() req: Request) { return this.service.openingStock(req.authUser!); }
+  openingStock(@Req() req: Request) {
+    return this.service.openingStock(req.authUser!);
+  }
 
   @Get('inventory-reconciliation')
   inventoryReconciliation(@Req() req: Request) {
@@ -63,7 +103,9 @@ export class AccountingController {
   }
 
   @Get('accounts')
-  accounts(@Req() req: Request) { return this.service.accounts(req.authUser!); }
+  accounts(@Req() req: Request) {
+    return this.service.accounts(req.authUser!);
+  }
 
   @Post('accounts')
   createAccount(@Body() dto: CreateAccountDto, @Req() req: Request) {
@@ -81,7 +123,9 @@ export class AccountingController {
   }
 
   @Get('periods')
-  periods(@Req() req: Request) { return this.service.periods(req.authUser!); }
+  periods(@Req() req: Request) {
+    return this.service.periods(req.authUser!);
+  }
 
   @Post('periods/:period/close')
   close(@Param('period') period: string, @Req() req: Request) {

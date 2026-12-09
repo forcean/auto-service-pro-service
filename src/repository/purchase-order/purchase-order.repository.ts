@@ -2,7 +2,9 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { ClientSession, FilterQuery, Model, Types } from 'mongoose';
 import {
-  PurchaseOrderDocument, PurchaseOrderEntity, PurchaseOrderReceipt,
+  PurchaseOrderDocument,
+  PurchaseOrderEntity,
+  PurchaseOrderReceipt,
   PurchaseOrderStatus,
 } from './purchase-order.schema';
 
@@ -48,7 +50,8 @@ export class PurchaseOrderRepository {
     }
 
     return Promise.all([
-      this.model.find(filter)
+      this.model
+        .find(filter)
         .sort({ createdAt: -1 })
         .skip(query.skip)
         .limit(query.limit)
@@ -65,87 +68,118 @@ export class PurchaseOrderRepository {
   }
 
   async getSupplierLeadTimeStats(since: Date) {
-    return this.model.aggregate<{
-      supplierId: string;
-      supplierName: string;
-      completedOrders: number;
-      averageLeadTimeDays: number;
-      expectedDateOrders: number;
-      onTimeOrders: number;
-    }>([
-      { $match: { status: 'RECEIVED', 'receipts.receivedAt': { $gte: since } } },
-      { $unwind: { path: '$receipts', preserveNullAndEmptyArrays: true } },
-      {
-        $group: {
-          _id: {
-            poNo: '$poNo',
-            supplierId: '$supplierId',
-            createdAt: '$createdAt',
-            expectedDate: '$expectedDate',
-          },
-          completedAt: { $max: '$receipts.receivedAt' },
-        },
-      },
-      { $match: { completedAt: { $gte: since }, $expr: { $lte: ['$_id.createdAt', '$completedAt'] } } },
-      {
-        $project: {
-          supplierId: '$_id.supplierId',
-          leadTimeDays: {
-            $divide: [{ $subtract: ['$completedAt', '$_id.createdAt'] }, 86400000],
-          },
-          hasExpectedDate: {
-            $cond: [{ $ne: [{ $ifNull: ['$_id.expectedDate', null] }, null] }, 1, 0],
-          },
-          onTime: {
-            $cond: [
-              {
-                $and: [
-                  { $ne: [{ $ifNull: ['$_id.expectedDate', null] }, null] },
-                  {
-                    $lte: [
-                      { $dateToString: { date: '$completedAt', format: '%Y-%m-%d', timezone: 'Asia/Bangkok' } },
-                      { $dateToString: { date: '$_id.expectedDate', format: '%Y-%m-%d', timezone: 'Asia/Bangkok' } },
-                    ],
-                  },
-                ],
-              },
-              1,
-              0,
-            ],
+    return this.model
+      .aggregate<{
+        supplierId: string;
+        supplierName: string;
+        completedOrders: number;
+        averageLeadTimeDays: number;
+        expectedDateOrders: number;
+        onTimeOrders: number;
+      }>([
+        {
+          $match: {
+            status: 'RECEIVED',
+            'receipts.receivedAt': { $gte: since },
           },
         },
-      },
-      {
-        $group: {
-          _id: '$supplierId',
-          completedOrders: { $sum: 1 },
-          averageLeadTimeDays: { $avg: '$leadTimeDays' },
-          expectedDateOrders: { $sum: '$hasExpectedDate' },
-          onTimeOrders: { $sum: '$onTime' },
+        { $unwind: { path: '$receipts', preserveNullAndEmptyArrays: true } },
+        {
+          $group: {
+            _id: {
+              poNo: '$poNo',
+              supplierId: '$supplierId',
+              createdAt: '$createdAt',
+              expectedDate: '$expectedDate',
+            },
+            completedAt: { $max: '$receipts.receivedAt' },
+          },
         },
-      },
-      {
-        $lookup: {
-          from: 'suppliers',
-          localField: '_id',
-          foreignField: '_id',
-          as: 'supplier',
+        {
+          $match: {
+            completedAt: { $gte: since },
+            $expr: { $lte: ['$_id.createdAt', '$completedAt'] },
+          },
         },
-      },
-      { $unwind: { path: '$supplier', preserveNullAndEmptyArrays: true } },
-      {
-        $project: {
-          _id: 0,
-          supplierId: { $toString: '$_id' },
-          supplierName: { $ifNull: ['$supplier.name', 'ไม่ระบุ Supplier'] },
-          completedOrders: 1,
-          averageLeadTimeDays: 1,
-          expectedDateOrders: 1,
-          onTimeOrders: 1,
+        {
+          $project: {
+            supplierId: '$_id.supplierId',
+            leadTimeDays: {
+              $divide: [
+                { $subtract: ['$completedAt', '$_id.createdAt'] },
+                86400000,
+              ],
+            },
+            hasExpectedDate: {
+              $cond: [
+                { $ne: [{ $ifNull: ['$_id.expectedDate', null] }, null] },
+                1,
+                0,
+              ],
+            },
+            onTime: {
+              $cond: [
+                {
+                  $and: [
+                    { $ne: [{ $ifNull: ['$_id.expectedDate', null] }, null] },
+                    {
+                      $lte: [
+                        {
+                          $dateToString: {
+                            date: '$completedAt',
+                            format: '%Y-%m-%d',
+                            timezone: 'Asia/Bangkok',
+                          },
+                        },
+                        {
+                          $dateToString: {
+                            date: '$_id.expectedDate',
+                            format: '%Y-%m-%d',
+                            timezone: 'Asia/Bangkok',
+                          },
+                        },
+                      ],
+                    },
+                  ],
+                },
+                1,
+                0,
+              ],
+            },
+          },
         },
-      },
-      { $sort: { averageLeadTimeDays: -1, supplierName: 1 } },
-    ]).exec();
+        {
+          $group: {
+            _id: '$supplierId',
+            completedOrders: { $sum: 1 },
+            averageLeadTimeDays: { $avg: '$leadTimeDays' },
+            expectedDateOrders: { $sum: '$hasExpectedDate' },
+            onTimeOrders: { $sum: '$onTime' },
+          },
+        },
+        {
+          $lookup: {
+            from: 'suppliers',
+            localField: '_id',
+            foreignField: '_id',
+            as: 'supplier',
+          },
+        },
+        { $unwind: { path: '$supplier', preserveNullAndEmptyArrays: true } },
+        {
+          $project: {
+            _id: 0,
+            supplierId: { $toString: '$_id' },
+            supplierName: { $ifNull: ['$supplier.name', 'ไม่ระบุ Supplier'] },
+            completedOrders: 1,
+            averageLeadTimeDays: 1,
+            expectedDateOrders: 1,
+            onTimeOrders: 1,
+          },
+        },
+        { $sort: { averageLeadTimeDays: -1, supplierName: 1 } },
+      ])
+      .exec();
   }
 
   incomingByProduct() {
@@ -157,75 +191,91 @@ export class PurchaseOrderRepository {
       day: '2-digit',
     }).format(new Date());
     const startOfToday = new Date(`${todayInBangkok}T00:00:00.000+07:00`);
-    return this.model.aggregate<{
-      productId: string;
-      incomingQuantity: number;
-      overdueQuantity: number;
-      purchaseOrderCount: number;
-      expectedDate: Date | null;
-    }>([
-      { $match: { status: { $in: ['APPROVED', 'PARTIALLY_RECEIVED'] } } },
-      { $unwind: '$items' },
-      {
-        $addFields: {
-          remainingQuantity: {
-            $max: [0, { $subtract: ['$items.quantity', { $ifNull: ['$items.receivedQuantity', 0] }] }],
-          },
-        },
-      },
-      { $match: { remainingQuantity: { $gt: 0 } } },
-      {
-        $addFields: {
-          overdueQuantity: {
-            $cond: [
-              { $lt: [{ $ifNull: ['$expectedDate', startOfToday] }, startOfToday] },
-              '$remainingQuantity',
-              0,
-            ],
-          },
-        },
-      },
-      {
-        $group: {
-          _id: '$items.productId',
-          incomingQuantity: { $sum: '$remainingQuantity' },
-          overdueQuantity: { $sum: '$overdueQuantity' },
-          poNumbers: { $addToSet: '$poNo' },
-          nextExpectedDate: {
-            $min: {
-              $cond: [
-                { $ne: [{ $ifNull: ['$expectedDate', null] }, null] },
-                '$expectedDate',
-                missingEtaFallback,
+    return this.model
+      .aggregate<{
+        productId: string;
+        incomingQuantity: number;
+        overdueQuantity: number;
+        purchaseOrderCount: number;
+        expectedDate: Date | null;
+      }>([
+        { $match: { status: { $in: ['APPROVED', 'PARTIALLY_RECEIVED'] } } },
+        { $unwind: '$items' },
+        {
+          $addFields: {
+            remainingQuantity: {
+              $max: [
+                0,
+                {
+                  $subtract: [
+                    '$items.quantity',
+                    { $ifNull: ['$items.receivedQuantity', 0] },
+                  ],
+                },
               ],
             },
           },
         },
-      },
-      {
-        $project: {
-          _id: 0,
-          productId: { $toString: '$_id' },
-          incomingQuantity: 1,
-          overdueQuantity: 1,
-          purchaseOrderCount: { $size: '$poNumbers' },
-          expectedDate: {
-            $cond: [
-              { $eq: ['$nextExpectedDate', missingEtaFallback] },
-              null,
-              '$nextExpectedDate',
-            ],
+        { $match: { remainingQuantity: { $gt: 0 } } },
+        {
+          $addFields: {
+            overdueQuantity: {
+              $cond: [
+                {
+                  $lt: [
+                    { $ifNull: ['$expectedDate', startOfToday] },
+                    startOfToday,
+                  ],
+                },
+                '$remainingQuantity',
+                0,
+              ],
+            },
           },
         },
-      },
-    ]).exec();
+        {
+          $group: {
+            _id: '$items.productId',
+            incomingQuantity: { $sum: '$remainingQuantity' },
+            overdueQuantity: { $sum: '$overdueQuantity' },
+            poNumbers: { $addToSet: '$poNo' },
+            nextExpectedDate: {
+              $min: {
+                $cond: [
+                  { $ne: [{ $ifNull: ['$expectedDate', null] }, null] },
+                  '$expectedDate',
+                  missingEtaFallback,
+                ],
+              },
+            },
+          },
+        },
+        {
+          $project: {
+            _id: 0,
+            productId: { $toString: '$_id' },
+            incomingQuantity: 1,
+            overdueQuantity: 1,
+            purchaseOrderCount: { $size: '$poNumbers' },
+            expectedDate: {
+              $cond: [
+                { $eq: ['$nextExpectedDate', missingEtaFallback] },
+                null,
+                '$nextExpectedDate',
+              ],
+            },
+          },
+        },
+      ])
+      .exec();
   }
 
   overdueOrders(before: Date) {
-    return this.model.find({
-      status: { $in: ['APPROVED', 'PARTIALLY_RECEIVED'] },
-      expectedDate: { $lt: before },
-    })
+    return this.model
+      .find({
+        status: { $in: ['APPROVED', 'PARTIALLY_RECEIVED'] },
+        expectedDate: { $lt: before },
+      })
       .select('poNo supplierId expectedDate status items')
       .populate('supplierId', 'name')
       .sort({ expectedDate: 1 })
@@ -233,15 +283,26 @@ export class PurchaseOrderRepository {
   }
 
   findByNo(poNo: string, session?: ClientSession) {
-    return this.model.findOne({ poNo }).session(session ?? null).populate('supplierId', 'name').lean();
+    return this.model
+      .findOne({ poNo })
+      .session(session ?? null)
+      .populate('supplierId', 'name')
+      .lean();
   }
 
-  changeStatus(poNo: string, from: PurchaseOrderStatus, to: PurchaseOrderStatus, fields: Record<string, unknown>) {
-    return this.model.findOneAndUpdate(
-      { poNo, status: from },
-      { $set: { status: to, ...fields } },
-      { new: true },
-    ).lean();
+  changeStatus(
+    poNo: string,
+    from: PurchaseOrderStatus,
+    to: PurchaseOrderStatus,
+    fields: Record<string, unknown>,
+  ) {
+    return this.model
+      .findOneAndUpdate(
+        { poNo, status: from },
+        { $set: { status: to, ...fields } },
+        { new: true },
+      )
+      .lean();
   }
 
   receive(
@@ -256,41 +317,46 @@ export class PurchaseOrderRepository {
     session: ClientSession,
   ) {
     const productObjectId = new Types.ObjectId(productId);
-    const expectedQuantityFilter = expectedReceivedQuantity === 0
-      ? { $in: [0, null] }
-      : expectedReceivedQuantity;
+    const expectedQuantityFilter =
+      expectedReceivedQuantity === 0
+        ? { $in: [0, null] }
+        : expectedReceivedQuantity;
 
-    return this.model.findOneAndUpdate(
-      {
-        poNo,
-        ...(idempotencyKey ? { 'receipts.idempotencyKey': { $ne: idempotencyKey } } : {}),
-        status: { $in: ['APPROVED', 'PARTIALLY_RECEIVED'] },
-        items: {
-          $elemMatch: {
-            productId: productObjectId,
-            receivedQuantity: expectedQuantityFilter,
-            quantity: { $gte: expectedReceivedQuantity + quantity },
+    return this.model
+      .findOneAndUpdate(
+        {
+          poNo,
+          ...(idempotencyKey
+            ? { 'receipts.idempotencyKey': { $ne: idempotencyKey } }
+            : {}),
+          status: { $in: ['APPROVED', 'PARTIALLY_RECEIVED'] },
+          items: {
+            $elemMatch: {
+              productId: productObjectId,
+              receivedQuantity: expectedQuantityFilter,
+              quantity: { $gte: expectedReceivedQuantity + quantity },
+            },
           },
         },
-      },
-      {
-        $set: {
-          'items.$.receivedQuantity': expectedReceivedQuantity + quantity,
-          status,
-        },
-        $push: {
-          receipts: {
-            productId: productObjectId,
-            quantity,
-            ...(idempotencyKey ? { idempotencyKey } : {}),
-            receivedAt: new Date(),
-            receivedBy,
-            allocations,
+        {
+          $set: {
+            'items.$.receivedQuantity': expectedReceivedQuantity + quantity,
+            status,
+          },
+          $push: {
+            receipts: {
+              productId: productObjectId,
+              quantity,
+              ...(idempotencyKey ? { idempotencyKey } : {}),
+              receivedAt: new Date(),
+              receivedBy,
+              allocations,
+            },
           },
         },
-      },
-      { new: true, session },
-    ).lean();
+        { new: true, session },
+      )
+      .lean();
   }
 
   setStatus(poNo: string, status: PurchaseOrderStatus, session: ClientSession) {
@@ -298,29 +364,36 @@ export class PurchaseOrderRepository {
   }
 
   addPayment(
-    poNo: string, payment: PurchaseOrderEntity['payments'][number],
+    poNo: string,
+    payment: PurchaseOrderEntity['payments'][number],
     session: ClientSession,
   ) {
-    return this.model.findOneAndUpdate(
-      {
-        poNo,
-        status: { $in: ['PARTIALLY_RECEIVED', 'RECEIVED'] },
-        ...(payment.idempotencyKey
-          ? { 'payments.idempotencyKey': { $ne: payment.idempotencyKey } }
-          : {}),
-      },
-      { $inc: { paidAmount: payment.amount }, $push: { payments: payment } },
-      { new: true, session },
-    ).lean();
+    return this.model
+      .findOneAndUpdate(
+        {
+          poNo,
+          status: { $in: ['PARTIALLY_RECEIVED', 'RECEIVED'] },
+          ...(payment.idempotencyKey
+            ? { 'payments.idempotencyKey': { $ne: payment.idempotencyKey } }
+            : {}),
+        },
+        { $inc: { paidAmount: payment.amount }, $push: { payments: payment } },
+        { new: true, session },
+      )
+      .lean();
   }
 
   findByReceiptIdempotencyKey(idempotencyKey: string, session?: ClientSession) {
-    return this.model.findOne({ 'receipts.idempotencyKey': idempotencyKey })
-      .session(session ?? null).lean();
+    return this.model
+      .findOne({ 'receipts.idempotencyKey': idempotencyKey })
+      .session(session ?? null)
+      .lean();
   }
 
   findByPaymentIdempotencyKey(idempotencyKey: string, session?: ClientSession) {
-    return this.model.findOne({ 'payments.idempotencyKey': idempotencyKey })
-      .session(session ?? null).lean();
+    return this.model
+      .findOne({ 'payments.idempotencyKey': idempotencyKey })
+      .session(session ?? null)
+      .lean();
   }
 }

@@ -18,7 +18,10 @@ jest.mock('src/common/services/document-no.service', () => ({
 }));
 
 import { EPartIssueReason, EPartIssueStatus } from '../enums/part-issue.enum';
-import { EQuotationItemType, EQuotationStatus } from 'src/routes/quotation/enums/quotation.enum';
+import {
+  EQuotationItemType,
+  EQuotationStatus,
+} from 'src/routes/quotation/enums/quotation.enum';
 import { PartIssueService } from './part-issue.service';
 
 describe('PartIssueService quotation availability', () => {
@@ -28,14 +31,16 @@ describe('PartIssueService quotation availability', () => {
         quotationNo: 'QT-1',
         status: EQuotationStatus.APPROVED,
         workOrderId: { workOrderNo: 'WO2026000001' },
-        items: [{
-          itemType: EQuotationItemType.PART,
-          productId: 'part-1',
-          sku: 'BP-1',
-          description: 'Brake pad',
-          quantity: 5,
-          unitPrice: 100,
-        }],
+        items: [
+          {
+            itemType: EQuotationItemType.PART,
+            productId: 'part-1',
+            sku: 'BP-1',
+            description: 'Brake pad',
+            quantity: 5,
+            unitPrice: 100,
+          },
+        ],
       }),
     };
     const partIssueRepository = {
@@ -63,14 +68,16 @@ describe('PartIssueService quotation availability', () => {
         },
         {
           status: EPartIssueStatus.REQUESTED,
-          items: [{
-            productId: 'part-1',
-            requestedQty: 2,
-            reservedQty: 0,
-            issuedQty: 0,
-            reason: EPartIssueReason.NORMAL,
-            isAdditionalCharge: false,
-          }],
+          items: [
+            {
+              productId: 'part-1',
+              requestedQty: 2,
+              reservedQty: 0,
+              issuedQty: 0,
+              reason: EPartIssueReason.NORMAL,
+              isAdditionalCharge: false,
+            },
+          ],
         },
       ]),
     };
@@ -82,101 +89,227 @@ describe('PartIssueService quotation availability', () => {
       {} as any,
       {} as any,
       {} as any,
-      {} as any, {} as any,
+      {} as any,
+      {} as any,
     );
 
     const result = await service.getQuotationPartAvailability('quotation-1');
 
-    expect(result.items[0]).toEqual(expect.objectContaining({
-      requestedQty: 3,
-      issuedQty: 1,
-      availableQty: 2,
-    }));
-    expect(partIssueRepository.getPartIssueByWorkOrderNo).toHaveBeenCalledWith('WO2026000001');
+    expect(result.items[0]).toEqual(
+      expect.objectContaining({
+        requestedQty: 3,
+        issuedQty: 1,
+        availableQty: 2,
+      }),
+    );
+    expect(partIssueRepository.getPartIssueByWorkOrderNo).toHaveBeenCalledWith(
+      'WO2026000001',
+    );
   });
 
   it('counts previous revision issues and combines repeated quoted product lines', async () => {
-    const quotationRepository = { getQuotationById: jest.fn().mockResolvedValue({
-      quotationNo: 'QT-2', status: EQuotationStatus.APPROVED,
-      workOrderId: { workOrderNo: 'WO2026000001' },
-      items: [
-        { itemType: EQuotationItemType.PART, productId: 'part-1', sku: 'BP-1', description: 'Brake pad', quantity: 1, unitPrice: 100 },
-        { itemType: EQuotationItemType.PART, productId: 'part-1', sku: 'BP-1', description: 'Brake pad', quantity: 2, unitPrice: 100 },
-      ],
-    }) };
-    const partIssueRepository = { getPartIssueByWorkOrderNo: jest.fn().mockResolvedValue([{
-      quotationId: 'old-quotation-id', status: EPartIssueStatus.ISSUED,
-      items: [{ productId: 'part-1', requestedQty: 1, reservedQty: 0, issuedQty: 1,
-        reason: EPartIssueReason.NORMAL, isAdditionalCharge: false }],
-    }]) };
+    const quotationRepository = {
+      getQuotationById: jest.fn().mockResolvedValue({
+        quotationNo: 'QT-2',
+        status: EQuotationStatus.APPROVED,
+        workOrderId: { workOrderNo: 'WO2026000001' },
+        items: [
+          {
+            itemType: EQuotationItemType.PART,
+            productId: 'part-1',
+            sku: 'BP-1',
+            description: 'Brake pad',
+            quantity: 1,
+            unitPrice: 100,
+          },
+          {
+            itemType: EQuotationItemType.PART,
+            productId: 'part-1',
+            sku: 'BP-1',
+            description: 'Brake pad',
+            quantity: 2,
+            unitPrice: 100,
+          },
+        ],
+      }),
+    };
+    const partIssueRepository = {
+      getPartIssueByWorkOrderNo: jest.fn().mockResolvedValue([
+        {
+          quotationId: 'old-quotation-id',
+          status: EPartIssueStatus.ISSUED,
+          items: [
+            {
+              productId: 'part-1',
+              requestedQty: 1,
+              reservedQty: 0,
+              issuedQty: 1,
+              reason: EPartIssueReason.NORMAL,
+              isAdditionalCharge: false,
+            },
+          ],
+        },
+      ]),
+    };
     const service = new PartIssueService(
-      {} as any, partIssueRepository as any, quotationRepository as any,
-      {} as any, {} as any, {} as any, {} as any, {} as any, {} as any,
+      {} as any,
+      partIssueRepository as any,
+      quotationRepository as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
     );
 
-    const result = await service.getQuotationPartAvailability('new-quotation-id');
+    const result =
+      await service.getQuotationPartAvailability('new-quotation-id');
 
     expect(result.items).toHaveLength(1);
-    expect(result.items[0]).toEqual(expect.objectContaining({
-      quotationQty: 3, requestedQty: 1, issuedQty: 1, availableQty: 2,
-    }));
+    expect(result.items[0]).toEqual(
+      expect.objectContaining({
+        quotationQty: 3,
+        requestedQty: 1,
+        issuedQty: 1,
+        availableQty: 2,
+      }),
+    );
   });
 
   it('continues a reserved request from the previous approved quotation after revision', async () => {
-    const session = { withTransaction: jest.fn(async (callback: () => Promise<void>) => callback()),
-      endSession: jest.fn().mockResolvedValue(undefined) };
+    const session = {
+      withTransaction: jest.fn(async (callback: () => Promise<void>) =>
+        callback(),
+      ),
+      endSession: jest.fn().mockResolvedValue(undefined),
+    };
     const issue = {
-      issueNo: 'PI-1', workOrderNo: 'WO2026000001', quotationId: 'old-quotation-id',
+      issueNo: 'PI-1',
+      workOrderNo: 'WO2026000001',
+      quotationId: 'old-quotation-id',
       status: EPartIssueStatus.REQUESTED,
-      items: [{ productId: 'part-1', sku: 'BP-1', productName: 'Brake pad',
-        requestedQty: 1, reservedQty: 0, issuedQty: 0,
-        reason: EPartIssueReason.NORMAL, isAdditionalCharge: false, unitPrice: 100 }],
+      items: [
+        {
+          productId: 'part-1',
+          sku: 'BP-1',
+          productName: 'Brake pad',
+          requestedQty: 1,
+          reservedQty: 0,
+          issuedQty: 0,
+          reason: EPartIssueReason.NORMAL,
+          isAdditionalCharge: false,
+          unitPrice: 100,
+        },
+      ],
     };
     const partIssueRepository = {
       getPartIssueByIssueNo: jest.fn().mockResolvedValue(issue),
       getPartIssueByWorkOrderNo: jest.fn().mockResolvedValue([issue]),
-      updateItems: jest.fn().mockResolvedValue({ status: EPartIssueStatus.RESERVED }),
+      updateItems: jest
+        .fn()
+        .mockResolvedValue({ status: EPartIssueStatus.RESERVED }),
     };
-    const quotationRepository = { getQuotationById: jest.fn().mockResolvedValue({
-      quotationNo: 'QT-2', status: EQuotationStatus.APPROVED,
-      workOrderId: { workOrderNo: 'WO2026000001' },
-      items: [{ itemType: EQuotationItemType.PART, productId: 'part-1',
-        sku: 'BP-1', description: 'Brake pad', quantity: 2, unitPrice: 100 }],
-    }) };
-    const stockManagementService = { reserveStock: jest.fn().mockResolvedValue({}) };
+    const quotationRepository = {
+      getQuotationById: jest.fn().mockResolvedValue({
+        quotationNo: 'QT-2',
+        status: EQuotationStatus.APPROVED,
+        workOrderId: { workOrderNo: 'WO2026000001' },
+        items: [
+          {
+            itemType: EQuotationItemType.PART,
+            productId: 'part-1',
+            sku: 'BP-1',
+            description: 'Brake pad',
+            quantity: 2,
+            unitPrice: 100,
+          },
+        ],
+      }),
+    };
+    const stockManagementService = {
+      reserveStock: jest.fn().mockResolvedValue({}),
+    };
     const service = new PartIssueService(
       { startSession: jest.fn().mockResolvedValue(session) } as any,
-      partIssueRepository as any, quotationRepository as any,
+      partIssueRepository as any,
+      quotationRepository as any,
       stockManagementService as any,
-      { getWorkOrderByNo: jest.fn().mockResolvedValue({ status: 'IN_PROGRESS',
-        currentQuotationId: 'new-quotation-id' }) } as any,
-      {} as any, {} as any, {} as any, {} as any,
+      {
+        getWorkOrderByNo: jest.fn().mockResolvedValue({
+          status: 'IN_PROGRESS',
+          currentQuotationId: 'new-quotation-id',
+        }),
+      } as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
     );
 
     await service.reserve('PI-1', { publicId: 'staff-1' } as any);
 
     expect(stockManagementService.reserveStock).toHaveBeenCalledWith(
-      'part-1', expect.objectContaining({ quantity: 1 }), expect.anything(), session,
+      'part-1',
+      expect.objectContaining({ quantity: 1 }),
+      expect.anything(),
+      session,
     );
     expect(partIssueRepository.updateItems).toHaveBeenCalledWith(
-      'PI-1', expect.objectContaining({ status: EPartIssueStatus.RESERVED }), session,
+      'PI-1',
+      expect.objectContaining({ status: EPartIssueStatus.RESERVED }),
+      session,
     );
   });
 });
 
-
 describe('PartIssueService billing-exempt warranty requests', () => {
   it('creates no-quote warranty part issues at zero customer price', async () => {
-    const partIssueRepository = { createPartIssue: jest.fn().mockResolvedValue({ issueNo: 'PI-1' }) };
-    const service = new PartIssueService({} as any, partIssueRepository as any, {} as any, {} as any,
-      { getWorkOrderByNo: jest.fn().mockResolvedValue({ _id: { toString: () => 'work-order-id' }, workOrderNo: 'WO2026000001', status: 'IN_PROGRESS', billingExempt: true }) } as any,
-      { getTaskByNo: jest.fn().mockResolvedValue({ taskNo: 'WO2026000001-T001', workOrderNo: 'WO2026000001' }) } as any,
-      { generate: jest.fn().mockResolvedValue('PI-1') } as any, {} as any, {} as any);
+    const partIssueRepository = {
+      createPartIssue: jest.fn().mockResolvedValue({ issueNo: 'PI-1' }),
+    };
+    const service = new PartIssueService(
+      {} as any,
+      partIssueRepository as any,
+      {} as any,
+      {} as any,
+      {
+        getWorkOrderByNo: jest.fn().mockResolvedValue({
+          _id: { toString: () => 'work-order-id' },
+          workOrderNo: 'WO2026000001',
+          status: 'IN_PROGRESS',
+          billingExempt: true,
+        }),
+      } as any,
+      {
+        getTaskByNo: jest.fn().mockResolvedValue({
+          taskNo: 'WO2026000001-T001',
+          workOrderNo: 'WO2026000001',
+        }),
+      } as any,
+      { generate: jest.fn().mockResolvedValue('PI-1') } as any,
+      {} as any,
+      {} as any,
+    );
 
-    await service.createIssue({ workOrderNo: 'WO2026000001', taskNo: 'WO2026000001-T001', items: [{
-      productId: '507f1f77bcf86cd799439011', sku: 'BP-1', productName: 'Brake pad', requestedQty: 1,
-      reason: EPartIssueReason.NORMAL, isAdditionalCharge: false, unitPrice: 2500,
-    }] } as any, { publicId: 'staff-1' } as any);
+    await service.createIssue(
+      {
+        workOrderNo: 'WO2026000001',
+        taskNo: 'WO2026000001-T001',
+        items: [
+          {
+            productId: '507f1f77bcf86cd799439011',
+            sku: 'BP-1',
+            productName: 'Brake pad',
+            requestedQty: 1,
+            reason: EPartIssueReason.NORMAL,
+            isAdditionalCharge: false,
+            unitPrice: 2500,
+          },
+        ],
+      } as any,
+      { publicId: 'staff-1' } as any,
+    );
 
     const createPayload = partIssueRepository.createPartIssue.mock.calls[0][0];
     expect(createPayload).not.toHaveProperty('quotationId');
@@ -186,40 +319,101 @@ describe('PartIssueService billing-exempt warranty requests', () => {
 
   it('rejects customer-charged parts for billing-exempt warranty work', async () => {
     const partIssueRepository = { createPartIssue: jest.fn() };
-    const service = new PartIssueService({} as any, partIssueRepository as any, {} as any, {} as any,
-      { getWorkOrderByNo: jest.fn().mockResolvedValue({ _id: { toString: () => 'work-order-id' }, workOrderNo: 'WO2026000001', status: 'IN_PROGRESS', billingExempt: true }) } as any,
-      { getTaskByNo: jest.fn().mockResolvedValue({ taskNo: 'WO2026000001-T001', workOrderNo: 'WO2026000001' }) } as any,
-      {} as any, {} as any, {} as any);
+    const service = new PartIssueService(
+      {} as any,
+      partIssueRepository as any,
+      {} as any,
+      {} as any,
+      {
+        getWorkOrderByNo: jest.fn().mockResolvedValue({
+          _id: { toString: () => 'work-order-id' },
+          workOrderNo: 'WO2026000001',
+          status: 'IN_PROGRESS',
+          billingExempt: true,
+        }),
+      } as any,
+      {
+        getTaskByNo: jest.fn().mockResolvedValue({
+          taskNo: 'WO2026000001-T001',
+          workOrderNo: 'WO2026000001',
+        }),
+      } as any,
+      {} as any,
+      {} as any,
+      {} as any,
+    );
 
-    await expect(service.createIssue({ workOrderNo: 'WO2026000001', taskNo: 'WO2026000001-T001', items: [{
-      productId: '507f1f77bcf86cd799439011', sku: 'BP-1', productName: 'Brake pad', requestedQty: 1,
-      reason: EPartIssueReason.ADDITIONAL, isAdditionalCharge: true, unitPrice: 2500,
-    }] } as any, { publicId: 'staff-1' } as any)).rejects.toMatchObject({ resultCode: '4001' });
+    await expect(
+      service.createIssue(
+        {
+          workOrderNo: 'WO2026000001',
+          taskNo: 'WO2026000001-T001',
+          items: [
+            {
+              productId: '507f1f77bcf86cd799439011',
+              sku: 'BP-1',
+              productName: 'Brake pad',
+              requestedQty: 1,
+              reason: EPartIssueReason.ADDITIONAL,
+              isAdditionalCharge: true,
+              unitPrice: 2500,
+            },
+          ],
+        } as any,
+        { publicId: 'staff-1' } as any,
+      ),
+    ).rejects.toMatchObject({ resultCode: '4001' });
     expect(partIssueRepository.createPartIssue).not.toHaveBeenCalled();
   });
 });
 
-
 describe('PartIssueService returns', () => {
   const buildService = (invoice: unknown) => {
-    const session = { withTransaction: jest.fn(async (callback: () => Promise<void>) => callback()),
-      endSession: jest.fn().mockResolvedValue(undefined) };
+    const session = {
+      withTransaction: jest.fn(async (callback: () => Promise<void>) =>
+        callback(),
+      ),
+      endSession: jest.fn().mockResolvedValue(undefined),
+    };
     const partIssueRepository = {
       getPartIssueByIssueNo: jest.fn().mockResolvedValue({
-        issueNo: 'PI-1', workOrderNo: 'WO2026000001', taskNo: 'WO2026000001-T001',
+        issueNo: 'PI-1',
+        workOrderNo: 'WO2026000001',
+        taskNo: 'WO2026000001-T001',
         status: EPartIssueStatus.ISSUED,
-        items: [{ productId: 'part-1', sku: 'BP-1', productName: 'Brake pad',
-          requestedQty: 2, reservedQty: 0, issuedQty: 2, returnedQty: 0,
-          reason: EPartIssueReason.NORMAL, isAdditionalCharge: false, unitPrice: 100 }],
+        items: [
+          {
+            productId: 'part-1',
+            sku: 'BP-1',
+            productName: 'Brake pad',
+            requestedQty: 2,
+            reservedQty: 0,
+            issuedQty: 2,
+            returnedQty: 0,
+            reason: EPartIssueReason.NORMAL,
+            isAdditionalCharge: false,
+            unitPrice: 100,
+          },
+        ],
       }),
       updateItems: jest.fn().mockResolvedValue({ issueNo: 'PI-1' }),
     };
-    const stockManagementService = { returnPartIssueStock: jest.fn().mockResolvedValue({}) };
-    const invoiceRepository = { findByWorkOrderNo: jest.fn().mockResolvedValue(invoice) };
+    const stockManagementService = {
+      returnPartIssueStock: jest.fn().mockResolvedValue({}),
+    };
+    const invoiceRepository = {
+      findByWorkOrderNo: jest.fn().mockResolvedValue(invoice),
+    };
     const service = new PartIssueService(
       { startSession: jest.fn().mockResolvedValue(session) } as any,
-      partIssueRepository as any, {} as any, stockManagementService as any,
-      {} as any, {} as any, {} as any, {} as any, invoiceRepository as any,
+      partIssueRepository as any,
+      {} as any,
+      stockManagementService as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      invoiceRepository as any,
     );
     return { service, stockManagementService, partIssueRepository };
   };
@@ -227,19 +421,27 @@ describe('PartIssueService returns', () => {
   const stockController = { publicId: 'stc-1', role: 'STC' } as any;
 
   it('rejects a return once the work order has an invoice', async () => {
-    const { service, stockManagementService } = buildService({ invoiceNo: 'INV-1' });
+    const { service, stockManagementService } = buildService({
+      invoiceNo: 'INV-1',
+    });
 
-    await expect(service.returnIssuedParts('PI-1', payload, stockController))
-      .rejects.toMatchObject({ resultCode: '4001' });
+    await expect(
+      service.returnIssuedParts('PI-1', payload, stockController),
+    ).rejects.toMatchObject({ resultCode: '4001' });
     expect(stockManagementService.returnPartIssueStock).not.toHaveBeenCalled();
   });
 
   it('returns stock and records the returned quantity before invoicing', async () => {
-    const { service, stockManagementService, partIssueRepository } = buildService(null);
+    const { service, stockManagementService, partIssueRepository } =
+      buildService(null);
 
     await service.returnIssuedParts('PI-1', payload, stockController);
 
-    expect(stockManagementService.returnPartIssueStock).toHaveBeenCalledTimes(1);
-    expect(partIssueRepository.updateItems.mock.calls[0][1].items[0].returnedQty).toBe(1);
+    expect(stockManagementService.returnPartIssueStock).toHaveBeenCalledTimes(
+      1,
+    );
+    expect(
+      partIssueRepository.updateItems.mock.calls[0][1].items[0].returnedQty,
+    ).toBe(1);
   });
 });

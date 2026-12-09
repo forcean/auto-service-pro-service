@@ -18,7 +18,7 @@ import {
 } from '../enums/billing.enum';
 
 export class CreateInvoiceDto {
-  @IsMongoId() 
+  @IsMongoId()
   workOrderId!: string;
 }
 

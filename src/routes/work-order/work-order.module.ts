@@ -7,7 +7,7 @@ import { DocumentNoService } from 'src/common/services/document-no.service';
 @Module({
   imports: [RepositoryModule],
   controllers: [WorkOrderController],
-  providers: [WorkOrderService,DocumentNoService],
-  exports:[WorkOrderService]
+  providers: [WorkOrderService, DocumentNoService],
+  exports: [WorkOrderService],
 })
 export class WorkOrderModule {}

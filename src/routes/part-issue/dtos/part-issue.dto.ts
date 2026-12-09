@@ -17,10 +17,7 @@ import {
 import { Type } from 'class-transformer';
 
 import { PaginationQuery } from 'src/common/dto/pagination.dto';
-import {
-  EPartIssueReason,
-  EPartIssueStatus,
-} from '../enums/part-issue.enum';
+import { EPartIssueReason, EPartIssueStatus } from '../enums/part-issue.enum';
 
 /**
  * ============================================================

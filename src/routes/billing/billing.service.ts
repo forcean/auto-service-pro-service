@@ -2,7 +2,11 @@ import { Inject, Injectable } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
 import { ClientSession, Connection } from 'mongoose';
 import { BusinessException } from 'src/common/exceptions/business.exception';
-import { roundMoney, sumMoney, toMinorUnits } from 'src/common/utils/money.util';
+import {
+  roundMoney,
+  sumMoney,
+  toMinorUnits,
+} from 'src/common/utils/money.util';
 import { DocumentNoService } from 'src/common/services/document-no.service';
 import { EDocumentType } from 'src/common/enums/document-type.enum';
 import { InvoiceRepository } from 'src/repository/invoice/invoice.repository';
@@ -17,7 +21,10 @@ import { QuotationService } from '../quotation/services/quotation.service';
 import { WorkOrderService } from '../work-order/services/work-order.service';
 import { TaskService } from '../task/task.service';
 import { ETaskStatus } from '../task/enums/task.enum';
-import { EQuotationItemType, EQuotationStatus } from '../quotation/enums/quotation.enum';
+import {
+  EQuotationItemType,
+  EQuotationStatus,
+} from '../quotation/enums/quotation.enum';
 import {
   EInvoiceItemType,
   EInvoiceStatus,
@@ -113,9 +120,7 @@ export class BillingService {
           );
         }
         const laborFactor = calculateLaborFactor(billingTasks);
-        if (
-          await this.findInvoiceForWorkOrder(workOrder, session)
-        ) {
+        if (await this.findInvoiceForWorkOrder(workOrder, session)) {
           throw new BusinessException(
             '4090',
             'Invoice already exists for this work order',
@@ -147,7 +152,10 @@ export class BillingService {
         }
         const issuedParts = aggregateBillableIssuedParts(issues);
         const remainingIssuedQuantity = new Map(
-          Array.from(issuedParts, ([productId, part]) => [productId, part.quantity]),
+          Array.from(issuedParts, ([productId, part]) => [
+            productId,
+            part.quantity,
+          ]),
         );
 
         const items: any[] = [];
@@ -212,23 +220,35 @@ export class BillingService {
             });
           }
         }
-        if (Array.from(remainingIssuedQuantity.values()).some((quantity) => quantity > 0.005))
+        if (
+          Array.from(remainingIssuedQuantity.values()).some(
+            (quantity) => quantity > 0.005,
+          )
+        )
           throw new BusinessException(
             '4001',
             'Issued parts do not match the approved quotation',
           );
 
-        const partTotal = sumMoney(items
-          .filter((i) => i.itemType === EInvoiceItemType.PART)
-          .map((i) => i.totalAmount));
-        const laborTotal = sumMoney(items
-          .filter((i) => i.itemType === EInvoiceItemType.LABOR)
-          .map((i) => i.totalAmount));
-        const serviceTotal = sumMoney(items
-          .filter((i) => i.itemType === EInvoiceItemType.SERVICE)
-          .map((i) => i.totalAmount));
+        const partTotal = sumMoney(
+          items
+            .filter((i) => i.itemType === EInvoiceItemType.PART)
+            .map((i) => i.totalAmount),
+        );
+        const laborTotal = sumMoney(
+          items
+            .filter((i) => i.itemType === EInvoiceItemType.LABOR)
+            .map((i) => i.totalAmount),
+        );
+        const serviceTotal = sumMoney(
+          items
+            .filter((i) => i.itemType === EInvoiceItemType.SERVICE)
+            .map((i) => i.totalAmount),
+        );
         const subtotal = sumMoney([partTotal, laborTotal, serviceTotal]);
-        const discountAmount = this.money(Number(quotation.discountAmount ?? 0));
+        const discountAmount = this.money(
+          Number(quotation.discountAmount ?? 0),
+        );
         const beforeVat = this.money(subtotal - discountAmount);
         const vatAmount = quotation.includeVat
           ? this.money((beforeVat * Number(quotation.taxPercent ?? 7)) / 100)
@@ -266,7 +286,9 @@ export class BillingService {
           amount: number;
         }>;
         const prepaymentAppliedAmount = Number(
-          appliedPrepayments.reduce((sum, item) => sum + item.amount, 0).toFixed(2),
+          appliedPrepayments
+            .reduce((sum, item) => sum + item.amount, 0)
+            .toFixed(2),
         );
         const customerId = vehicle?.customerId
           ? String(vehicle.customerId)
@@ -296,69 +318,73 @@ export class BillingService {
           EDocumentType.INVOICE,
         );
         const invoicePayload: Record<string, unknown> = {
-            invoiceNo,
-            workOrderId,
-            quotationId: quotation.id,
-            workOrderNo: workOrder.workOrderNo,
-            items,
-            partTotal,
-            laborTotal,
-            serviceTotal,
-            discountAmount,
-            vatAmount,
-            includeVat: quotation.includeVat,
-            taxPercent: Number(quotation.taxPercent ?? 7),
-            taxExemptReason: quotation.taxExemptReason,
-            grandTotal,
-            paidAmount: totalAppliedAmount,
-            prepaymentAppliedAmount,
-            appliedPrepayments: appliedPrepayments.map(({ paymentNo, type, amount }) => ({ paymentNo, type, amount })),
-            customerCreditAppliedAmount,
-            appliedCustomerCredits: customerCreditAllocation.allocations.map(
-              ({ creditNo, amount }) => ({ creditNo, amount }),
-            ),
-            status: initialStatus,
-            billingParty: {
-              name:
-                vehicle?.billingName ||
-                [vehicle?.firstname, vehicle?.lastname]
-                  .filter(Boolean)
-                  .join(' ') ||
-                undefined,
-              phone: vehicle?.phoneNumber,
-              taxId: vehicle?.taxId,
-              address: vehicle?.billingAddress,
-              branchNo: vehicle?.branchNo,
+          invoiceNo,
+          workOrderId,
+          quotationId: quotation.id,
+          workOrderNo: workOrder.workOrderNo,
+          items,
+          partTotal,
+          laborTotal,
+          serviceTotal,
+          discountAmount,
+          vatAmount,
+          includeVat: quotation.includeVat,
+          taxPercent: Number(quotation.taxPercent ?? 7),
+          taxExemptReason: quotation.taxExemptReason,
+          grandTotal,
+          paidAmount: totalAppliedAmount,
+          prepaymentAppliedAmount,
+          appliedPrepayments: appliedPrepayments.map(
+            ({ paymentNo, type, amount }) => ({ paymentNo, type, amount }),
+          ),
+          customerCreditAppliedAmount,
+          appliedCustomerCredits: customerCreditAllocation.allocations.map(
+            ({ creditNo, amount }) => ({ creditNo, amount }),
+          ),
+          status: initialStatus,
+          billingParty: {
+            name:
+              vehicle?.billingName ||
+              [vehicle?.firstname, vehicle?.lastname]
+                .filter(Boolean)
+                .join(' ') ||
+              undefined,
+            phone: vehicle?.phoneNumber,
+            taxId: vehicle?.taxId,
+            address: vehicle?.billingAddress,
+            branchNo: vehicle?.branchNo,
+          },
+          vehicleSnapshot: {
+            licensePlate: vehicle?.licensePlate,
+            province: vehicle?.province,
+            brand: vehicle?.vehicle?.brand,
+            model: vehicle?.vehicle?.model,
+          },
+          auditEvents: [
+            {
+              action: 'ISSUED',
+              referenceNo: invoiceNo,
+              performedBy: user.publicId,
+              occurredAt: new Date(),
             },
-            vehicleSnapshot: {
-              licensePlate: vehicle?.licensePlate,
-              province: vehicle?.province,
-              brand: vehicle?.vehicle?.brand,
-              model: vehicle?.vehicle?.model,
-            },
-            auditEvents: [
-              {
-                action: 'ISSUED',
-                referenceNo: invoiceNo,
-                performedBy: user.publicId,
-                occurredAt: new Date(),
-              },
-              ...appliedPrepayments.map(({ paymentNo, amount }) => ({
-                action: 'PREPAYMENT_APPLIED' as const,
-                referenceNo: paymentNo,
-                note: `Applied credit ${amount.toFixed(2)}`,
-                performedBy: user.publicId,
-                occurredAt: new Date(),
-              })),
-              ...customerCreditAllocation.allocations.map(({ creditNo, amount }) => ({
+            ...appliedPrepayments.map(({ paymentNo, amount }) => ({
+              action: 'PREPAYMENT_APPLIED' as const,
+              referenceNo: paymentNo,
+              note: `Applied credit ${amount.toFixed(2)}`,
+              performedBy: user.publicId,
+              occurredAt: new Date(),
+            })),
+            ...customerCreditAllocation.allocations.map(
+              ({ creditNo, amount }) => ({
                 action: 'CUSTOMER_CREDIT_APPLIED' as const,
                 referenceNo: creditNo,
                 note: `Applied customer credit ${amount.toFixed(2)}`,
                 performedBy: user.publicId,
                 occurredAt: new Date(),
-              })),
-            ],
-          };
+              }),
+            ),
+          ],
+        };
         const voidedInvoice = await this.findVoidedInvoiceForWorkOrder(
           workOrder,
           session,
@@ -375,13 +401,17 @@ export class BillingService {
         if (!result)
           throw new BusinessException('5001', 'Failed to create invoice');
         for (const payment of appliedPrepayments) {
-          const allocated = await this.workOrderPaymentRepository.allocateAmount(
-            payment.paymentId,
-            payment.amount,
-            session,
-          );
+          const allocated =
+            await this.workOrderPaymentRepository.allocateAmount(
+              payment.paymentId,
+              payment.amount,
+              session,
+            );
           if (!allocated)
-            throw new BusinessException('4090', 'Prepayment balance changed; please retry');
+            throw new BusinessException(
+              '4090',
+              'Prepayment balance changed; please retry',
+            );
         }
         for (const credit of customerCreditAllocation.allocations) {
           const allocated = await this.customerCreditRepository.allocateAmount(
@@ -407,29 +437,92 @@ export class BillingService {
           user,
           session,
         );
-        await this.accountingService.postSource({
-          date: new Date(),
-          description: `Invoice ${invoiceNo}`,
-          sourceType: 'INVOICE',
-          sourceId: invoiceNo,
-          createdBy: user.publicId,
-          lines: this.balanceInvoiceJournal([
-            { accountCode: '1200', debit: this.money(grandTotal), credit: 0 },
-            ...(discountAmount > 0 ? [{ accountCode: '4900', debit: this.money(discountAmount), credit: 0 }] : []),
-            ...(partTotal > 0 ? [{ accountCode: '4100', debit: 0, credit: this.money(partTotal) }] : []),
-            ...(laborTotal > 0 ? [{ accountCode: '4200', debit: 0, credit: this.money(laborTotal) }] : []),
-            ...(serviceTotal > 0 ? [{ accountCode: '4300', debit: 0, credit: this.money(serviceTotal) }] : []),
-            ...(vatAmount > 0 ? [{ accountCode: '2300', debit: 0, credit: this.money(vatAmount) }] : []),
-            ...(prepaymentAppliedAmount > 0 ? [
-              { accountCode: '2200', debit: this.money(prepaymentAppliedAmount), credit: 0 },
-              { accountCode: '1200', debit: 0, credit: this.money(prepaymentAppliedAmount) },
-            ] : []),
-            ...(customerCreditAppliedAmount > 0 ? [
-              { accountCode: '2210', debit: this.money(customerCreditAppliedAmount), credit: 0 },
-              { accountCode: '1200', debit: 0, credit: this.money(customerCreditAppliedAmount) },
-            ] : []),
-          ]),
-        }, session);
+        await this.accountingService.postSource(
+          {
+            date: new Date(),
+            description: `Invoice ${invoiceNo}`,
+            sourceType: 'INVOICE',
+            sourceId: invoiceNo,
+            createdBy: user.publicId,
+            lines: this.balanceInvoiceJournal([
+              { accountCode: '1200', debit: this.money(grandTotal), credit: 0 },
+              ...(discountAmount > 0
+                ? [
+                    {
+                      accountCode: '4900',
+                      debit: this.money(discountAmount),
+                      credit: 0,
+                    },
+                  ]
+                : []),
+              ...(partTotal > 0
+                ? [
+                    {
+                      accountCode: '4100',
+                      debit: 0,
+                      credit: this.money(partTotal),
+                    },
+                  ]
+                : []),
+              ...(laborTotal > 0
+                ? [
+                    {
+                      accountCode: '4200',
+                      debit: 0,
+                      credit: this.money(laborTotal),
+                    },
+                  ]
+                : []),
+              ...(serviceTotal > 0
+                ? [
+                    {
+                      accountCode: '4300',
+                      debit: 0,
+                      credit: this.money(serviceTotal),
+                    },
+                  ]
+                : []),
+              ...(vatAmount > 0
+                ? [
+                    {
+                      accountCode: '2300',
+                      debit: 0,
+                      credit: this.money(vatAmount),
+                    },
+                  ]
+                : []),
+              ...(prepaymentAppliedAmount > 0
+                ? [
+                    {
+                      accountCode: '2200',
+                      debit: this.money(prepaymentAppliedAmount),
+                      credit: 0,
+                    },
+                    {
+                      accountCode: '1200',
+                      debit: 0,
+                      credit: this.money(prepaymentAppliedAmount),
+                    },
+                  ]
+                : []),
+              ...(customerCreditAppliedAmount > 0
+                ? [
+                    {
+                      accountCode: '2210',
+                      debit: this.money(customerCreditAppliedAmount),
+                      credit: 0,
+                    },
+                    {
+                      accountCode: '1200',
+                      debit: 0,
+                      credit: this.money(customerCreditAppliedAmount),
+                    },
+                  ]
+                : []),
+            ]),
+          },
+          session,
+        );
       });
       return result;
     } finally {
@@ -449,15 +542,17 @@ export class BillingService {
     user: AuthUser,
   ) {
     if (dto.idempotencyKey) {
-      const existing = await this.workOrderPaymentRepository.findByIdempotencyKey(
-        dto.idempotencyKey,
-      );
+      const existing =
+        await this.workOrderPaymentRepository.findByIdempotencyKey(
+          dto.idempotencyKey,
+        );
       if (existing) {
         this.assertPrepaymentReplayMatches(existing, workOrderNo, dto);
         return existing;
       }
     }
-    const workOrder: any = await this.workOrderService.getWorkOrderByNo(workOrderNo);
+    const workOrder: any =
+      await this.workOrderService.getWorkOrderByNo(workOrderNo);
     if (!workOrder) throw new BusinessException('4040', 'Work order not found');
     if (workOrder.billingExempt === true) {
       throw new BusinessException(
@@ -485,7 +580,9 @@ export class BillingService {
         'Prepayment is available after quotation approval and before the work order is ready for delivery',
       );
     }
-    const paymentNo = await this.documentNoService.generate(EDocumentType.PAYMENT);
+    const paymentNo = await this.documentNoService.generate(
+      EDocumentType.PAYMENT,
+    );
     const session = await this.connection.startSession();
     try {
       let result: unknown;
@@ -500,24 +597,32 @@ export class BillingService {
           user,
           session,
         );
-        await this.accountingService.postSource({
-          date: new Date(),
-          description: `Customer prepayment ${paymentNo}`,
-          sourceType: 'PREPAYMENT',
-          sourceId: paymentNo,
-          createdBy: user.publicId,
-          lines: [
-            { accountCode: this.cashAccount(dto.method), debit: dto.amount, credit: 0 },
-            { accountCode: '2200', debit: 0, credit: dto.amount },
-          ],
-        }, session);
+        await this.accountingService.postSource(
+          {
+            date: new Date(),
+            description: `Customer prepayment ${paymentNo}`,
+            sourceType: 'PREPAYMENT',
+            sourceId: paymentNo,
+            createdBy: user.publicId,
+            lines: [
+              {
+                accountCode: this.cashAccount(dto.method),
+                debit: dto.amount,
+                credit: 0,
+              },
+              { accountCode: '2200', debit: 0, credit: dto.amount },
+            ],
+          },
+          session,
+        );
       });
       return result;
     } catch (error: unknown) {
       if (dto.idempotencyKey && this.isDuplicateKey(error)) {
-        const existing = await this.workOrderPaymentRepository.findByIdempotencyKey(
-          dto.idempotencyKey,
-        );
+        const existing =
+          await this.workOrderPaymentRepository.findByIdempotencyKey(
+            dto.idempotencyKey,
+          );
         if (existing) {
           this.assertPrepaymentReplayMatches(existing, workOrderNo, dto);
           return existing;
@@ -540,11 +645,17 @@ export class BillingService {
     user: AuthUser,
   ) {
     if (dto.idempotencyKey) {
-      const existing = await this.workOrderPaymentRepository.findByRefundIdempotencyKey(
-        dto.idempotencyKey,
-      );
+      const existing =
+        await this.workOrderPaymentRepository.findByRefundIdempotencyKey(
+          dto.idempotencyKey,
+        );
       if (existing) {
-        this.assertPrepaymentRefundReplayMatches(existing, workOrderNo, paymentNo, dto);
+        this.assertPrepaymentRefundReplayMatches(
+          existing,
+          workOrderNo,
+          paymentNo,
+          dto,
+        );
         return existing;
       }
     }
@@ -556,22 +667,29 @@ export class BillingService {
           workOrderNo,
           session,
         );
-        if (!workOrder) throw new BusinessException('4040', 'Work order not found');
-        const invoice: any = await this.findInvoiceForWorkOrder(workOrder, session);
+        if (!workOrder)
+          throw new BusinessException('4040', 'Work order not found');
+        const invoice: any = await this.findInvoiceForWorkOrder(
+          workOrder,
+          session,
+        );
         if (!invoice) {
           throw new BusinessException(
             '4001',
             'Prepayment surplus can only be refunded after the final invoice is issued',
           );
         }
-        const payment: any = await this.workOrderPaymentRepository.findByPaymentNo(
-          paymentNo,
-          workOrderNo,
-          session,
-        );
-        if (!payment) throw new BusinessException('4040', 'Work order payment not found');
+        const payment: any =
+          await this.workOrderPaymentRepository.findByPaymentNo(
+            paymentNo,
+            workOrderNo,
+            session,
+          );
+        if (!payment)
+          throw new BusinessException('4040', 'Work order payment not found');
 
-        const refundable = Number(payment.amount ?? 0) -
+        const refundable =
+          Number(payment.amount ?? 0) -
           Number(payment.allocatedAmount ?? 0) -
           Number(payment.refundedAmount ?? 0) -
           Number(payment.creditedAmount ?? 0);
@@ -603,26 +721,39 @@ export class BillingService {
             'Prepayment surplus changed; refresh and retry the refund',
           );
         }
-        await this.accountingService.postSource({
-          date: new Date(),
-          description: `Prepayment refund ${refundNo}`,
-          sourceType: 'PREPAYMENT_REFUND',
-          sourceId: refundNo,
-          createdBy: user.publicId,
-          lines: [
-            { accountCode: '2200', debit: dto.amount, credit: 0 },
-            { accountCode: this.cashAccount(dto.method ?? payment.method), debit: 0, credit: dto.amount },
-          ],
-        }, session);
+        await this.accountingService.postSource(
+          {
+            date: new Date(),
+            description: `Prepayment refund ${refundNo}`,
+            sourceType: 'PREPAYMENT_REFUND',
+            sourceId: refundNo,
+            createdBy: user.publicId,
+            lines: [
+              { accountCode: '2200', debit: dto.amount, credit: 0 },
+              {
+                accountCode: this.cashAccount(dto.method ?? payment.method),
+                debit: 0,
+                credit: dto.amount,
+              },
+            ],
+          },
+          session,
+        );
       });
       return result;
     } catch (error: unknown) {
       if (dto.idempotencyKey && this.isDuplicateKey(error)) {
-        const existing = await this.workOrderPaymentRepository.findByRefundIdempotencyKey(
-          dto.idempotencyKey,
-        );
+        const existing =
+          await this.workOrderPaymentRepository.findByRefundIdempotencyKey(
+            dto.idempotencyKey,
+          );
         if (existing) {
-          this.assertPrepaymentRefundReplayMatches(existing, workOrderNo, paymentNo, dto);
+          this.assertPrepaymentRefundReplayMatches(
+            existing,
+            workOrderNo,
+            paymentNo,
+            dto,
+          );
           return existing;
         }
       }
@@ -639,11 +770,17 @@ export class BillingService {
     user: AuthUser,
   ) {
     if (dto.idempotencyKey) {
-      const existing = await this.workOrderPaymentRepository.findByCreditTransferIdempotencyKey(
-        dto.idempotencyKey,
-      );
+      const existing =
+        await this.workOrderPaymentRepository.findByCreditTransferIdempotencyKey(
+          dto.idempotencyKey,
+        );
       if (existing) {
-        this.assertCreditTransferReplayMatches(existing, workOrderNo, paymentNo, dto);
+        this.assertCreditTransferReplayMatches(
+          existing,
+          workOrderNo,
+          paymentNo,
+          dto,
+        );
         return existing;
       }
     }
@@ -656,8 +793,12 @@ export class BillingService {
           workOrderNo,
           session,
         );
-        if (!workOrder) throw new BusinessException('4040', 'Work order not found');
-        const invoice: any = await this.findInvoiceForWorkOrder(workOrder, session);
+        if (!workOrder)
+          throw new BusinessException('4040', 'Work order not found');
+        const invoice: any = await this.findInvoiceForWorkOrder(
+          workOrder,
+          session,
+        );
         if (!invoice) {
           throw new BusinessException(
             '4001',
@@ -679,12 +820,14 @@ export class BillingService {
           );
         }
 
-        const payment: any = await this.workOrderPaymentRepository.findByPaymentNo(
-          paymentNo,
-          workOrderNo,
-          session,
-        );
-        if (!payment) throw new BusinessException('4040', 'Work order payment not found');
+        const payment: any =
+          await this.workOrderPaymentRepository.findByPaymentNo(
+            paymentNo,
+            workOrderNo,
+            session,
+          );
+        if (!payment)
+          throw new BusinessException('4040', 'Work order payment not found');
         const availableSurplus =
           Number(payment.amount ?? 0) -
           Number(payment.allocatedAmount ?? 0) -
@@ -714,7 +857,10 @@ export class BillingService {
           session,
         );
         if (!credit) {
-          throw new BusinessException('5003', 'Failed to create customer credit');
+          throw new BusinessException(
+            '5003',
+            'Failed to create customer credit',
+          );
         }
 
         result = await this.workOrderPaymentRepository.addCreditTransfer(
@@ -736,26 +882,35 @@ export class BillingService {
             'Prepayment surplus changed; refresh and retry the credit transfer',
           );
         }
-        await this.accountingService.postSource({
-          date: new Date(),
-          description: `Customer credit transfer ${creditNo}`,
-          sourceType: 'CUSTOMER_CREDIT_TRANSFER',
-          sourceId: creditNo,
-          createdBy: user.publicId,
-          lines: [
-            { accountCode: '2200', debit: dto.amount, credit: 0 },
-            { accountCode: '2210', debit: 0, credit: dto.amount },
-          ],
-        }, session);
+        await this.accountingService.postSource(
+          {
+            date: new Date(),
+            description: `Customer credit transfer ${creditNo}`,
+            sourceType: 'CUSTOMER_CREDIT_TRANSFER',
+            sourceId: creditNo,
+            createdBy: user.publicId,
+            lines: [
+              { accountCode: '2200', debit: dto.amount, credit: 0 },
+              { accountCode: '2210', debit: 0, credit: dto.amount },
+            ],
+          },
+          session,
+        );
       });
       return result;
     } catch (error: unknown) {
       if (dto.idempotencyKey && this.isDuplicateKey(error)) {
-        const existing = await this.workOrderPaymentRepository.findByCreditTransferIdempotencyKey(
-          dto.idempotencyKey,
-        );
+        const existing =
+          await this.workOrderPaymentRepository.findByCreditTransferIdempotencyKey(
+            dto.idempotencyKey,
+          );
         if (existing) {
-          this.assertCreditTransferReplayMatches(existing, workOrderNo, paymentNo, dto);
+          this.assertCreditTransferReplayMatches(
+            existing,
+            workOrderNo,
+            paymentNo,
+            dto,
+          );
           return existing;
         }
       }
@@ -765,7 +920,10 @@ export class BillingService {
     }
   }
 
-  async listInvoices(query: InvoiceListQueryDto, sortBy?: SortCriterial | null) {
+  async listInvoices(
+    query: InvoiceListQueryDto,
+    sortBy?: SortCriterial | null,
+  ) {
     return this.invoiceRepository.findAllPaginated(
       getPagination(query),
       query,
@@ -778,7 +936,8 @@ export class BillingService {
   }
 
   async getReadyToInvoiceWorkOrders() {
-    const workOrders: any[] = await this.workOrderRepository.findBillingCandidates();
+    const workOrders: any[] =
+      await this.workOrderRepository.findBillingCandidates();
     return Promise.all(
       workOrders.map(async (workOrder) => {
         const blockers: string[] = [];
@@ -836,13 +995,19 @@ export class BillingService {
     try {
       let result: any;
       await session.withTransaction(async () => {
-        const invoice: any = await this.invoiceRepository.findById(invoiceId, session);
+        const invoice: any = await this.invoiceRepository.findById(
+          invoiceId,
+          session,
+        );
         if (!invoice) throw new BusinessException('4040', 'Invoice not found');
         const directPaymentAmount = (invoice.payments ?? []).reduce(
           (sum: number, payment: any) => sum + Number(payment.amount ?? 0),
           0,
         );
-        if (directPaymentAmount > 0.005 || Number(invoice.refundedAmount ?? 0) > 0.005) {
+        if (
+          directPaymentAmount > 0.005 ||
+          Number(invoice.refundedAmount ?? 0) > 0.005
+        ) {
           throw new BusinessException(
             '4001',
             'Invoice with direct payment or refund cannot be voided; use refund flow',
@@ -850,24 +1015,32 @@ export class BillingService {
         }
 
         for (const allocation of invoice.appliedPrepayments ?? []) {
-          const released = await this.workOrderPaymentRepository.releaseAllocatedAmount(
-            allocation.paymentNo,
-            Number(allocation.amount),
-            session,
-          );
+          const released =
+            await this.workOrderPaymentRepository.releaseAllocatedAmount(
+              allocation.paymentNo,
+              Number(allocation.amount),
+              session,
+            );
           if (!released) {
-            throw new BusinessException('4090', 'Prepayment allocation changed; refresh and retry voiding');
+            throw new BusinessException(
+              '4090',
+              'Prepayment allocation changed; refresh and retry voiding',
+            );
           }
         }
         for (const allocation of invoice.appliedCustomerCredits ?? []) {
-          const released = await this.customerCreditRepository.releaseAllocation(
-            allocation.creditNo,
-            invoice._id.toString(),
-            Number(allocation.amount),
-            session,
-          );
+          const released =
+            await this.customerCreditRepository.releaseAllocation(
+              allocation.creditNo,
+              invoice._id.toString(),
+              Number(allocation.amount),
+              session,
+            );
           if (!released) {
-            throw new BusinessException('4090', 'Customer credit allocation changed; refresh and retry voiding');
+            throw new BusinessException(
+              '4090',
+              'Customer credit allocation changed; refresh and retry voiding',
+            );
           }
         }
 
@@ -879,10 +1052,17 @@ export class BillingService {
           session,
         );
         if (!result) {
-          throw new BusinessException('4001', 'Invoice cannot be voided in its current status');
+          throw new BusinessException(
+            '4001',
+            'Invoice cannot be voided in its current status',
+          );
         }
         await this.accountingService.reverseSource(
-          'INVOICE', String(invoice.invoiceNo), new Date(), user, session,
+          'INVOICE',
+          String(invoice.invoiceNo),
+          new Date(),
+          user,
+          session,
           invoice.createdAt,
         );
       });
@@ -894,7 +1074,9 @@ export class BillingService {
 
   async refundPayment(invoiceId: string, dto: CreateRefundDto, user: AuthUser) {
     if (dto.idempotencyKey) {
-      const existing = await this.invoiceRepository.findRefundByIdempotencyKey(dto.idempotencyKey);
+      const existing = await this.invoiceRepository.findRefundByIdempotencyKey(
+        dto.idempotencyKey,
+      );
       if (existing) {
         this.assertInvoiceRefundReplayMatches(existing, invoiceId, dto);
         return existing;
@@ -943,22 +1125,34 @@ export class BillingService {
         );
         if (!result)
           throw new BusinessException('5003', 'Failed to record refund');
-        await this.accountingService.postSource({
-          date: new Date(),
-          description: `Invoice refund ${refundNo}`,
-          sourceType: 'INVOICE_REFUND',
-          sourceId: refundNo,
-          createdBy: user.publicId,
-          lines: [
-            { accountCode: '1200', debit: dto.amount, credit: 0 },
-            { accountCode: this.cashAccount(dto.method ?? EPaymentMethod.CASH), debit: 0, credit: dto.amount },
-          ],
-        }, session);
+        await this.accountingService.postSource(
+          {
+            date: new Date(),
+            description: `Invoice refund ${refundNo}`,
+            sourceType: 'INVOICE_REFUND',
+            sourceId: refundNo,
+            createdBy: user.publicId,
+            lines: [
+              { accountCode: '1200', debit: dto.amount, credit: 0 },
+              {
+                accountCode: this.cashAccount(
+                  dto.method ?? EPaymentMethod.CASH,
+                ),
+                debit: 0,
+                credit: dto.amount,
+              },
+            ],
+          },
+          session,
+        );
       });
       return result;
     } catch (error: unknown) {
       if (dto.idempotencyKey && this.isDuplicateKey(error)) {
-        const existing = await this.invoiceRepository.findRefundByIdempotencyKey(dto.idempotencyKey);
+        const existing =
+          await this.invoiceRepository.findRefundByIdempotencyKey(
+            dto.idempotencyKey,
+          );
         if (existing) {
           this.assertInvoiceRefundReplayMatches(existing, invoiceId, dto);
           return existing;
@@ -974,7 +1168,8 @@ export class BillingService {
     const invoice: any = await this.getInvoice(invoiceId);
     if (Number(invoice.paidAmount ?? 0) <= 0)
       throw new BusinessException('4001', 'Receipt is available after payment');
-    const paymentNo = invoice.payments?.[invoice.payments.length - 1]?.paymentNo;
+    const paymentNo =
+      invoice.payments?.[invoice.payments.length - 1]?.paymentNo;
     if (!paymentNo) {
       throw new BusinessException(
         '4001',
@@ -991,10 +1186,13 @@ export class BillingService {
 
   async getPrintableInvoice(invoiceId: string) {
     const invoice: any = await this.getInvoice(invoiceId);
-    const sellerProfile: any = await this.accountingService.getTaxInvoiceProfileForDocument();
+    const sellerProfile: any =
+      await this.accountingService.getTaxInvoiceProfileForDocument();
     const hasSellerTaxProfile = Boolean(
-      sellerProfile?.sellerName && sellerProfile?.taxId &&
-      sellerProfile?.branchNo && sellerProfile?.address,
+      sellerProfile?.sellerName &&
+        sellerProfile?.taxId &&
+        sellerProfile?.branchNo &&
+        sellerProfile?.address,
     );
     const hasCustomerTaxDetails = Boolean(
       invoice.billingParty?.name && invoice.billingParty?.address,
@@ -1046,15 +1244,20 @@ export class BillingService {
     ]
       .filter(Boolean)
       .join(' · ');
-    const sellerBranchLabel = sellerProfile?.branchNo === '00000'
-      ? 'สำนักงานใหญ่'
-      : `สาขา ${sellerProfile?.branchNo ?? '-'}`;
+    const sellerBranchLabel =
+      sellerProfile?.branchNo === '00000'
+        ? 'สำนักงานใหญ่'
+        : `สาขา ${sellerProfile?.branchNo ?? '-'}`;
     const subtotal =
       Number(invoice.partTotal ?? 0) +
       Number(invoice.laborTotal ?? 0) +
       Number(invoice.serviceTotal ?? 0);
-    const prepaymentAppliedAmount = Number(invoice.prepaymentAppliedAmount ?? 0);
-    const customerCreditAppliedAmount = Number(invoice.customerCreditAppliedAmount ?? 0);
+    const prepaymentAppliedAmount = Number(
+      invoice.prepaymentAppliedAmount ?? 0,
+    );
+    const customerCreditAppliedAmount = Number(
+      invoice.customerCreditAppliedAmount ?? 0,
+    );
     const outstandingAmount = Math.max(
       0,
       Number(invoice.grandTotal ?? 0) - Number(invoice.paidAmount ?? 0),
@@ -1177,14 +1380,21 @@ export class BillingService {
     };
     const [invoicePayments, prepayments] = await Promise.all([
       this.invoiceRepository.findPaymentsPaginated(sourcePagination, query),
-      this.workOrderPaymentRepository.findPaymentsPaginated(sourcePagination, query),
+      this.workOrderPaymentRepository.findPaymentsPaginated(
+        sourcePagination,
+        query,
+      ),
     ]);
     const data = [...invoicePayments.data, ...prepayments.data]
       .map((payment: any) => ({ source: 'INVOICE', ...payment }))
       .sort((left: any, right: any) => {
         const dateDifference =
-          new Date(right.paidAt ?? 0).getTime() - new Date(left.paidAt ?? 0).getTime();
-        return dateDifference || String(right.paymentNo).localeCompare(String(left.paymentNo));
+          new Date(right.paidAt ?? 0).getTime() -
+          new Date(left.paidAt ?? 0).getTime();
+        return (
+          dateDifference ||
+          String(right.paymentNo).localeCompare(String(left.paymentNo))
+        );
       })
       .slice(pagination.skip, pagination.skip + pagination.limit);
     const total = invoicePayments.total + prepayments.total;
@@ -1203,18 +1413,27 @@ export class BillingService {
       this.workOrderPaymentRepository.getPaymentsSummary(query),
     ]);
     const summaries = [invoiceSummary, prepaymentSummary];
-    const seriesByPeriod = new Map<string, { amount: number; transactions: number }>();
+    const seriesByPeriod = new Map<
+      string,
+      { amount: number; transactions: number }
+    >();
     const methods = new Map<string, { amount: number; transactions: number }>();
     for (const summary of summaries) {
       for (const item of summary.series) {
-        const current = seriesByPeriod.get(item.period) ?? { amount: 0, transactions: 0 };
+        const current = seriesByPeriod.get(item.period) ?? {
+          amount: 0,
+          transactions: 0,
+        };
         seriesByPeriod.set(item.period, {
           amount: current.amount + Number(item.amount ?? 0),
           transactions: current.transactions + Number(item.transactions ?? 0),
         });
       }
       for (const item of summary.byMethod) {
-        const current = methods.get(item.method) ?? { amount: 0, transactions: 0 };
+        const current = methods.get(item.method) ?? {
+          amount: 0,
+          transactions: 0,
+        };
         methods.set(item.method, {
           amount: current.amount + Number(item.amount ?? 0),
           transactions: current.transactions + Number(item.transactions ?? 0),
@@ -1227,13 +1446,18 @@ export class BillingService {
       .map(([period, values]) => ({ period, ...values }))
       .sort((left, right) => left.period.localeCompare(right.period))
       .slice(-intervalLimit);
-    const totalAmount = summaries.reduce((sum, item) => sum + Number(item.totalAmount ?? 0), 0);
+    const totalAmount = summaries.reduce(
+      (sum, item) => sum + Number(item.totalAmount ?? 0),
+      0,
+    );
     const latestPaymentAt = summaries
       .map((item) => item.latestPaymentAt)
       .filter((value): value is string | Date => Boolean(value))
       .sort((left, right) => {
-        const leftTime = left instanceof Date ? left.getTime() : new Date(left).getTime();
-        const rightTime = right instanceof Date ? right.getTime() : new Date(right).getTime();
+        const leftTime =
+          left instanceof Date ? left.getTime() : new Date(left).getTime();
+        const rightTime =
+          right instanceof Date ? right.getTime() : new Date(right).getTime();
         return rightTime - leftTime;
       })[0];
     return {
@@ -1244,7 +1468,11 @@ export class BillingService {
         0,
       ),
       averagePeriodAmount: series.length
-        ? Number((series.reduce((sum, item) => sum + item.amount, 0) / series.length).toFixed(2))
+        ? Number(
+            (
+              series.reduce((sum, item) => sum + item.amount, 0) / series.length
+            ).toFixed(2),
+          )
         : 0,
       latestPaymentAt,
       series,
@@ -1255,7 +1483,8 @@ export class BillingService {
   }
 
   async getPaymentReceipt(paymentNo: string) {
-    const invoice: any = await this.invoiceRepository.findPaymentByNo(paymentNo);
+    const invoice: any =
+      await this.invoiceRepository.findPaymentByNo(paymentNo);
     if (invoice) {
       const payment = invoice.payments?.find(
         (item: any) => item.paymentNo === paymentNo,
@@ -1273,9 +1502,12 @@ export class BillingService {
       };
     }
 
-    const payment: any = await this.workOrderPaymentRepository.findByPaymentNo(paymentNo);
+    const payment: any =
+      await this.workOrderPaymentRepository.findByPaymentNo(paymentNo);
     if (!payment) throw new BusinessException('4040', 'Payment not found');
-    const workOrder: any = await this.workOrderService.getWorkOrderByNo(payment.workOrderNo);
+    const workOrder: any = await this.workOrderService.getWorkOrderByNo(
+      payment.workOrderNo,
+    );
     const linkedInvoice: any = await this.findInvoiceForWorkOrder(workOrder);
     const vehicle = workOrder.vehicleId;
     return {
@@ -1319,10 +1551,11 @@ export class BillingService {
       let result: any;
       await session.withTransaction(async () => {
         if (dto.idempotencyKey) {
-          const existing = await this.invoiceRepository.findPaymentByIdempotencyKey(
-            dto.idempotencyKey,
-            session,
-          );
+          const existing =
+            await this.invoiceRepository.findPaymentByIdempotencyKey(
+              dto.idempotencyKey,
+              session,
+            );
           if (existing) {
             this.assertInvoicePaymentReplayMatches(existing, invoiceId, dto);
             result = existing;
@@ -1374,24 +1607,32 @@ export class BillingService {
         );
         if (!result)
           throw new BusinessException('5002', 'Failed to record payment');
-        await this.accountingService.postSource({
-          date: new Date(),
-          description: `Invoice payment ${paymentNo}`,
-          sourceType: 'INVOICE_PAYMENT',
-          sourceId: paymentNo,
-          createdBy: user.publicId,
-          lines: [
-            { accountCode: this.cashAccount(dto.method), debit: dto.amount, credit: 0 },
-            { accountCode: '1200', debit: 0, credit: dto.amount },
-          ],
-        }, session);
+        await this.accountingService.postSource(
+          {
+            date: new Date(),
+            description: `Invoice payment ${paymentNo}`,
+            sourceType: 'INVOICE_PAYMENT',
+            sourceId: paymentNo,
+            createdBy: user.publicId,
+            lines: [
+              {
+                accountCode: this.cashAccount(dto.method),
+                debit: dto.amount,
+                credit: 0,
+              },
+              { accountCode: '1200', debit: 0, credit: dto.amount },
+            ],
+          },
+          session,
+        );
       });
       return result;
     } catch (error: unknown) {
       if (dto.idempotencyKey && this.isDuplicateKey(error)) {
-        const existing = await this.invoiceRepository.findPaymentByIdempotencyKey(
-          dto.idempotencyKey,
-        );
+        const existing =
+          await this.invoiceRepository.findPaymentByIdempotencyKey(
+            dto.idempotencyKey,
+          );
         if (existing) {
           this.assertInvoicePaymentReplayMatches(existing, invoiceId, dto);
           return existing;
@@ -1409,14 +1650,18 @@ export class BillingService {
     dto: CreatePaymentDto,
   ): void {
     const payment = invoice.payments?.find(
-      (item: { idempotencyKey?: string }) => item.idempotencyKey === dto.idempotencyKey,
+      (item: { idempotencyKey?: string }) =>
+        item.idempotencyKey === dto.idempotencyKey,
     );
     if (
       String(invoice._id) !== String(invoiceId) ||
       !payment ||
       !this.paymentRequestMatches(payment, dto)
     ) {
-      throw new BusinessException('4090', 'Idempotency key was already used for a different payment');
+      throw new BusinessException(
+        '4090',
+        'Idempotency key was already used for a different payment',
+      );
     }
   }
 
@@ -1431,7 +1676,10 @@ export class BillingService {
       payment.type !== dto.type ||
       !this.paymentRequestMatches(payment, dto)
     ) {
-      throw new BusinessException('4090', 'Idempotency key was already used for a different payment');
+      throw new BusinessException(
+        '4090',
+        'Idempotency key was already used for a different payment',
+      );
     }
   }
 
@@ -1442,27 +1690,44 @@ export class BillingService {
     dto: CreateRefundDto,
   ): void {
     const refund = payment.refunds?.find(
-      (item: { idempotencyKey?: string }) => item.idempotencyKey === dto.idempotencyKey,
+      (item: { idempotencyKey?: string }) =>
+        item.idempotencyKey === dto.idempotencyKey,
     );
     if (
-      payment.workOrderNo !== workOrderNo || payment.paymentNo !== paymentNo || !refund ||
+      payment.workOrderNo !== workOrderNo ||
+      payment.paymentNo !== paymentNo ||
+      !refund ||
       toMinorUnits(refund.amount) !== toMinorUnits(dto.amount) ||
-      refund.reason !== dto.reason || refund.method !== (dto.method ?? payment.method)
+      refund.reason !== dto.reason ||
+      refund.method !== (dto.method ?? payment.method)
     ) {
-      throw new BusinessException('4090', 'Idempotency key was already used for a different refund');
+      throw new BusinessException(
+        '4090',
+        'Idempotency key was already used for a different refund',
+      );
     }
   }
 
-  private assertInvoiceRefundReplayMatches(invoice: any, invoiceId: string, dto: CreateRefundDto): void {
+  private assertInvoiceRefundReplayMatches(
+    invoice: any,
+    invoiceId: string,
+    dto: CreateRefundDto,
+  ): void {
     const refund = invoice.refunds?.find(
-      (item: { idempotencyKey?: string }) => item.idempotencyKey === dto.idempotencyKey,
+      (item: { idempotencyKey?: string }) =>
+        item.idempotencyKey === dto.idempotencyKey,
     );
     if (
-      String(invoice._id) !== String(invoiceId) || !refund ||
+      String(invoice._id) !== String(invoiceId) ||
+      !refund ||
       toMinorUnits(refund.amount) !== toMinorUnits(dto.amount) ||
-      refund.reason !== dto.reason || refund.method !== (dto.method ?? EPaymentMethod.CASH)
+      refund.reason !== dto.reason ||
+      refund.method !== (dto.method ?? EPaymentMethod.CASH)
     ) {
-      throw new BusinessException('4090', 'Idempotency key was already used for a different refund');
+      throw new BusinessException(
+        '4090',
+        'Idempotency key was already used for a different refund',
+      );
     }
   }
 
@@ -1473,18 +1738,29 @@ export class BillingService {
     dto: CreateCustomerCreditTransferDto,
   ): void {
     const transfer = payment.creditTransfers?.find(
-      (item: { idempotencyKey?: string }) => item.idempotencyKey === dto.idempotencyKey,
+      (item: { idempotencyKey?: string }) =>
+        item.idempotencyKey === dto.idempotencyKey,
     );
     if (
-      payment.workOrderNo !== workOrderNo || payment.paymentNo !== paymentNo || !transfer ||
+      payment.workOrderNo !== workOrderNo ||
+      payment.paymentNo !== paymentNo ||
+      !transfer ||
       toMinorUnits(transfer.amount) !== toMinorUnits(dto.amount)
     ) {
-      throw new BusinessException('4090', 'Idempotency key was already used for a different credit transfer');
+      throw new BusinessException(
+        '4090',
+        'Idempotency key was already used for a different credit transfer',
+      );
     }
   }
 
   private paymentRequestMatches(
-    existing: { amount: number; method: EPaymentMethod; reference?: string; note?: string },
+    existing: {
+      amount: number;
+      method: EPaymentMethod;
+      reference?: string;
+      note?: string;
+    },
     dto: CreatePaymentDto,
   ): boolean {
     return (
@@ -1496,7 +1772,12 @@ export class BillingService {
   }
 
   private isDuplicateKey(error: unknown): boolean {
-    return typeof error === 'object' && error !== null && 'code' in error && error.code === 11000;
+    return (
+      typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      error.code === 11000
+    );
   }
 
   private cashAccount(method: EPaymentMethod): string {
@@ -1508,11 +1789,20 @@ export class BillingService {
   }
 
   private balanceInvoiceJournal(lines: JournalLine[]): JournalLine[] {
-    const debitCents = lines.reduce((sum, line) => sum + toMinorUnits(line.debit), 0);
-    const creditCents = lines.reduce((sum, line) => sum + toMinorUnits(line.credit), 0);
+    const debitCents = lines.reduce(
+      (sum, line) => sum + toMinorUnits(line.debit),
+      0,
+    );
+    const creditCents = lines.reduce(
+      (sum, line) => sum + toMinorUnits(line.credit),
+      0,
+    );
     const difference = creditCents - debitCents;
     if (Math.abs(difference) > 2) {
-      throw new BusinessException('4001', 'Invoice amounts do not balance for accounting');
+      throw new BusinessException(
+        '4001',
+        'Invoice amounts do not balance for accounting',
+      );
     }
     if (difference !== 0) {
       lines.push({
@@ -1534,7 +1824,10 @@ export class BillingService {
     );
     if (invoiceById) return invoiceById;
 
-    return this.invoiceRepository.findByWorkOrderNo(workOrder.workOrderNo, session);
+    return this.invoiceRepository.findByWorkOrderNo(
+      workOrder.workOrderNo,
+      session,
+    );
   }
 
   private async findVoidedInvoiceForWorkOrder(
@@ -1566,7 +1859,10 @@ export class BillingService {
     }
     for (const [productId, quotedQuantity] of quotedQuantityByProduct) {
       const issuedQuantity = issuedParts.get(productId)?.quantity;
-      if (issuedQuantity === undefined || issuedQuantity > quotedQuantity + 0.005) {
+      if (
+        issuedQuantity === undefined ||
+        issuedQuantity > quotedQuantity + 0.005
+      ) {
         return false;
       }
       issuedParts.delete(productId);

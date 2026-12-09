@@ -5,7 +5,13 @@ import { BusinessException } from 'src/common/exceptions/business.exception';
 import { VehiclesRepository } from 'src/repository/vehicles/vehicles.repository';
 import { VehicleBrandsRepository } from 'src/repository/vehicle-brands/vehicle-brands.repository';
 import { VehicleModelsRepository } from 'src/repository/vehicle-models/vehicle-models.repository';
-import { createVehicleCatalogBrandDto, getVehiclesDto, getVehiclesWithPaginationDto, updateVehicleCatalogBrandDto, vehiclesDto } from '../dtos/vehicles.dto';
+import {
+  createVehicleCatalogBrandDto,
+  getVehiclesDto,
+  getVehiclesWithPaginationDto,
+  updateVehicleCatalogBrandDto,
+  vehiclesDto,
+} from '../dtos/vehicles.dto';
 import { AuthUser } from 'src/types/user.type';
 
 @Injectable()
@@ -60,8 +66,11 @@ export class VehiclesService {
       this.vehiclesRepository.getAllVehicles(),
     ]);
 
-    const vehicleKey = (brandCode: string, modelCode: string, generation: string) =>
-      JSON.stringify([brandCode, modelCode, generation]);
+    const vehicleKey = (
+      brandCode: string,
+      modelCode: string,
+      generation: string,
+    ) => JSON.stringify([brandCode, modelCode, generation]);
     const vehiclesByKey = new Map<string, (typeof vehicles)[number]>();
     for (const vehicle of vehicles) {
       vehiclesByKey.set(
@@ -70,7 +79,7 @@ export class VehiclesService {
       );
     }
 
-    const modelsByBrand = new Map<string, (typeof models)>();
+    const modelsByBrand = new Map<string, typeof models>();
     for (const model of models) {
       const brandModels = modelsByBrand.get(model.brandCode) ?? [];
       brandModels.push(model);
@@ -91,8 +100,9 @@ export class VehiclesService {
           generation: model.generation,
           isActive: model.isActive,
           vehicle:
-            vehiclesByKey.get(vehicleKey(model.brandCode, model.modelCode, model.generation)) ??
-            null,
+            vehiclesByKey.get(
+              vehicleKey(model.brandCode, model.modelCode, model.generation),
+            ) ?? null,
         })),
       })),
     };
@@ -109,13 +119,21 @@ export class VehiclesService {
     if (!brand) {
       throw new BusinessException('4000', 'brand cannot be empty');
     }
-    const existingByCode = await this.vehicleBrandsRepository.getVehicleBrandByCode(brandCode);
-    const existingByName = await this.vehicleBrandsRepository.getVehicleBrandByName(brand);
+    const existingByCode =
+      await this.vehicleBrandsRepository.getVehicleBrandByCode(brandCode);
+    const existingByName =
+      await this.vehicleBrandsRepository.getVehicleBrandByName(brand);
     if (existingByCode || existingByName) {
-      throw new BusinessException('4091', 'Vehicle brand or code already exists');
+      throw new BusinessException(
+        '4091',
+        'Vehicle brand or code already exists',
+      );
     }
 
-    const created = await this.vehicleBrandsRepository.createVehicleBrand({ brand, brandCode });
+    const created = await this.vehicleBrandsRepository.createVehicleBrand({
+      brand,
+      brandCode,
+    });
     return { id: created._id.toString() };
   }
 
@@ -126,7 +144,8 @@ export class VehiclesService {
   ) {
     this.ensureVehicleCatalogAccess(user);
 
-    const currentBrand = await this.vehicleBrandsRepository.getVehicleBrandByCode(brandCode);
+    const currentBrand =
+      await this.vehicleBrandsRepository.getVehicleBrandByCode(brandCode);
     if (!currentBrand) {
       throw new BusinessException('4041', 'Vehicle brand not found');
     }
@@ -135,7 +154,8 @@ export class VehiclesService {
     if (!brand) {
       throw new BusinessException('4000', 'brand cannot be empty');
     }
-    const duplicateName = await this.vehicleBrandsRepository.getVehicleBrandByName(brand);
+    const duplicateName =
+      await this.vehicleBrandsRepository.getVehicleBrandByName(brand);
     if (duplicateName && duplicateName.brandCode !== currentBrand.brandCode) {
       throw new BusinessException('4091', 'Vehicle brand name already exists');
     }
@@ -143,11 +163,12 @@ export class VehiclesService {
     const session = await this.connection.startSession();
     try {
       session.startTransaction();
-      const updated = await this.vehicleBrandsRepository.updateVehicleBrandByCode(
-        currentBrand.brandCode,
-        brand,
-        session,
-      );
+      const updated =
+        await this.vehicleBrandsRepository.updateVehicleBrandByCode(
+          currentBrand.brandCode,
+          brand,
+          session,
+        );
       if (!updated) {
         throw new BusinessException('4041', 'Vehicle brand not found');
       }
@@ -172,15 +193,22 @@ export class VehiclesService {
     this.ensureVehicleCatalogAccess(user);
 
     const brandCode = data.brandCode.trim().toUpperCase();
-    const brand = await this.vehicleBrandsRepository.getVehicleBrandByCode(brandCode);
+    const brand =
+      await this.vehicleBrandsRepository.getVehicleBrandByCode(brandCode);
     if (!brand || !brand.isActive) {
       throw new BusinessException('4041', 'Active vehicle brand not found');
     }
     if (data.yearFrom > data.yearTo) {
-      throw new BusinessException('4000', 'yearFrom cannot be greater than yearTo');
+      throw new BusinessException(
+        '4000',
+        'yearFrom cannot be greater than yearTo',
+      );
     }
     if (!Array.isArray(data.engines) || data.engines.length === 0) {
-      throw new BusinessException('4000', 'At least one engine specification is required');
+      throw new BusinessException(
+        '4000',
+        'At least one engine specification is required',
+      );
     }
 
     const normalized = {
@@ -204,7 +232,10 @@ export class VehiclesService {
       !normalized.platform ||
       normalized.engines.some((engine) => !engine.code || !engine.fuel)
     ) {
-      throw new BusinessException('4000', 'Vehicle model and engine fields cannot be empty');
+      throw new BusinessException(
+        '4000',
+        'Vehicle model and engine fields cannot be empty',
+      );
     }
 
     const session: ClientSession = await this.connection.startSession();
@@ -225,19 +256,26 @@ export class VehiclesService {
         session,
       );
       if (existingModel || existingVehicle) {
-        throw new BusinessException('4091', 'Vehicle model and generation already exist');
+        throw new BusinessException(
+          '4091',
+          'Vehicle model and generation already exist',
+        );
       }
 
-      const createdModel = await this.vehicleModelsRepository.createVehicleModel(
-        {
-          brandCode,
-          model: normalized.model,
-          modelCode: normalized.modelCode,
-          generation: normalized.generation,
-        },
+      const createdModel =
+        await this.vehicleModelsRepository.createVehicleModel(
+          {
+            brandCode,
+            model: normalized.model,
+            modelCode: normalized.modelCode,
+            generation: normalized.generation,
+          },
+          session,
+        );
+      const createdVehicle = await this.vehiclesRepository.createVehicle(
+        normalized,
         session,
       );
-      const createdVehicle = await this.vehiclesRepository.createVehicle(normalized, session);
 
       await session.commitTransaction();
       return {
@@ -254,7 +292,10 @@ export class VehiclesService {
         'code' in error &&
         (error as { code?: unknown }).code === 11000
       ) {
-        throw new BusinessException('4091', 'Vehicle model and generation already exist');
+        throw new BusinessException(
+          '4091',
+          'Vehicle model and generation already exist',
+        );
       }
       throw error;
     } finally {
@@ -262,22 +303,33 @@ export class VehiclesService {
     }
   }
 
-  async updateVehicleCatalogModel(modelId: string, data: vehiclesDto, user: AuthUser) {
+  async updateVehicleCatalogModel(
+    modelId: string,
+    data: vehiclesDto,
+    user: AuthUser,
+  ) {
     this.ensureVehicleCatalogAccess(user);
     if (!Types.ObjectId.isValid(modelId)) {
       throw new BusinessException('4000', 'Invalid vehicle model id');
     }
 
     const brandCode = data.brandCode.trim().toUpperCase();
-    const brand = await this.vehicleBrandsRepository.getVehicleBrandByCode(brandCode);
+    const brand =
+      await this.vehicleBrandsRepository.getVehicleBrandByCode(brandCode);
     if (!brand || !brand.isActive) {
       throw new BusinessException('4041', 'Active vehicle brand not found');
     }
     if (data.yearFrom > data.yearTo) {
-      throw new BusinessException('4000', 'yearFrom cannot be greater than yearTo');
+      throw new BusinessException(
+        '4000',
+        'yearFrom cannot be greater than yearTo',
+      );
     }
     if (!Array.isArray(data.engines) || data.engines.length === 0) {
-      throw new BusinessException('4000', 'At least one engine specification is required');
+      throw new BusinessException(
+        '4000',
+        'At least one engine specification is required',
+      );
     }
 
     const normalized = {
@@ -302,16 +354,20 @@ export class VehiclesService {
       !normalized.platform ||
       normalized.engines.some((engine) => !engine.code || !engine.fuel)
     ) {
-      throw new BusinessException('4000', 'Vehicle model and engine fields cannot be empty');
+      throw new BusinessException(
+        '4000',
+        'Vehicle model and engine fields cannot be empty',
+      );
     }
 
     const session: ClientSession = await this.connection.startSession();
     try {
       session.startTransaction();
-      const currentModel = await this.vehicleModelsRepository.getVehicleModelById(
-        modelId,
-        session,
-      );
+      const currentModel =
+        await this.vehicleModelsRepository.getVehicleModelById(
+          modelId,
+          session,
+        );
       if (!currentModel) {
         throw new BusinessException('4041', 'Vehicle model not found');
       }
@@ -337,7 +393,10 @@ export class VehiclesService {
         targetModel &&
         targetModel._id.toString() !== currentModel._id.toString()
       ) {
-        throw new BusinessException('4091', 'Vehicle model and generation already exist');
+        throw new BusinessException(
+          '4091',
+          'Vehicle model and generation already exist',
+        );
       }
 
       const targetVehicle = await this.vehiclesRepository.getVehicles(
@@ -351,28 +410,33 @@ export class VehiclesService {
         targetVehicle &&
         targetVehicle._id.toString() !== currentVehicle._id.toString()
       ) {
-        throw new BusinessException('4091', 'Vehicle specification already exists');
+        throw new BusinessException(
+          '4091',
+          'Vehicle specification already exists',
+        );
       }
 
-      const updatedModel = await this.vehicleModelsRepository.updateVehicleModelById(
-        modelId,
-        {
-          brandCode: normalized.brandCode,
-          model: normalized.model,
-          modelCode: normalized.modelCode,
-          generation: normalized.generation,
-        },
-        session,
-      );
-      const updatedVehicles = await this.vehiclesRepository.updateVehiclesByCatalogKey(
-        {
-          brandCode: currentModel.brandCode,
-          modelCode: currentModel.modelCode,
-          generation: currentModel.generation,
-        },
-        normalized,
-        session,
-      );
+      const updatedModel =
+        await this.vehicleModelsRepository.updateVehicleModelById(
+          modelId,
+          {
+            brandCode: normalized.brandCode,
+            model: normalized.model,
+            modelCode: normalized.modelCode,
+            generation: normalized.generation,
+          },
+          session,
+        );
+      const updatedVehicles =
+        await this.vehiclesRepository.updateVehiclesByCatalogKey(
+          {
+            brandCode: currentModel.brandCode,
+            modelCode: currentModel.modelCode,
+            generation: currentModel.generation,
+          },
+          normalized,
+          session,
+        );
       if (!updatedModel || updatedVehicles.matchedCount === 0) {
         throw new BusinessException('5001', 'Update vehicle catalog failed');
       }
@@ -392,7 +456,10 @@ export class VehiclesService {
         'code' in error &&
         (error as { code?: unknown }).code === 11000
       ) {
-        throw new BusinessException('4091', 'Vehicle model and generation already exist');
+        throw new BusinessException(
+          '4091',
+          'Vehicle model and generation already exist',
+        );
       }
       throw error;
     } finally {

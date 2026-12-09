@@ -86,7 +86,11 @@ export class VehiclesController {
     if (!authUser) {
       throw new BusinessException('4013', 'No auth user found');
     }
-    return this.vehiclesService.updateVehicleCatalogBrand(brandCode, dto, authUser);
+    return this.vehiclesService.updateVehicleCatalogBrand(
+      brandCode,
+      dto,
+      authUser,
+    );
   }
 
   @Post('catalog/models')
@@ -119,7 +123,11 @@ export class VehiclesController {
     if (!authUser) {
       throw new BusinessException('4013', 'No auth user found');
     }
-    return this.vehiclesService.updateVehicleCatalogModel(modelId, dto, authUser);
+    return this.vehiclesService.updateVehicleCatalogModel(
+      modelId,
+      dto,
+      authUser,
+    );
   }
 
   @Post()
@@ -185,10 +193,11 @@ export class VehiclesController {
       throw new BusinessException('4013', 'No auth user found');
     }
 
-    const result = await this.customersVehicleService.getCustomerVehicleByLicensePlate(
-      licensePlate,
-      province,
-    );
+    const result =
+      await this.customersVehicleService.getCustomerVehicleByLicensePlate(
+        licensePlate,
+        province,
+      );
     return this.sanitizeMechanicCustomerData(result, authUser.role);
   }
 
@@ -368,12 +377,13 @@ export class VehiclesController {
       throw new BusinessException('4013', 'No auth user found');
     }
 
-    const result = await this.customersVehicleService.updateCustomerVehicleByLicensePlate(
-      authUser,
-      dto,
-      licensePlate,
-      province,
-    );
+    const result =
+      await this.customersVehicleService.updateCustomerVehicleByLicensePlate(
+        authUser,
+        dto,
+        licensePlate,
+        province,
+      );
     return this.sanitizeMechanicCustomerData(result, authUser.role);
   }
 
@@ -395,7 +405,7 @@ export class VehiclesController {
     return await this.customersVehicleService.deleteCustomerVehicleByLicensePlate(
       authUser,
       licensePlate,
-      province
+      province,
     );
   }
 

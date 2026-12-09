@@ -28,7 +28,9 @@ import { QuotationPresetService } from './quotation-preset.service';
 
 @Controller('quotation-presets')
 export class QuotationPresetController {
-  constructor(private readonly quotationPresetService: QuotationPresetService) {}
+  constructor(
+    private readonly quotationPresetService: QuotationPresetService,
+  ) {}
 
   @Get()
   @UseGuards(PermissionsGuard)

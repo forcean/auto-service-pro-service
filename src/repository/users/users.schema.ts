@@ -1,4 +1,4 @@
-import { Prop, Schema, SchemaFactory } from "@nestjs/mongoose";
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Types } from 'mongoose';
 
 @Schema({ collection: 'users' })
@@ -10,10 +10,10 @@ export class UsersEntity {
   @Prop({ type: String })
   id!: string;
 
-  @Prop({ type: String})
+  @Prop({ type: String })
   publicId!: string;
 
-  @Prop({ type: String})
+  @Prop({ type: String })
   credentialId!: string;
 
   @Prop({ type: String })

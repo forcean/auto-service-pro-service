@@ -3,7 +3,10 @@ import { HydratedDocument, Types } from 'mongoose';
 
 import { WorkOrderEntity } from 'src/repository/work-order/work-order.schema';
 import { CustomersVehicleEntity } from 'src/repository/customers-vehicle/customers-vehicle.schema';
-import { DEFAULT_WARRANTY_PERIOD_DAYS, WARRANTY_PERIOD_DAYS_OPTIONS } from 'src/common/constants/warranty-policy.constant';
+import {
+  DEFAULT_WARRANTY_PERIOD_DAYS,
+  WARRANTY_PERIOD_DAYS_OPTIONS,
+} from 'src/common/constants/warranty-policy.constant';
 
 export type WarrantyClaimDocument = HydratedDocument<WarrantyClaimEntity>;
 export type WarrantyClaimStatus = 'OPEN' | 'APPROVED' | 'REJECTED' | 'CLOSED';
@@ -17,19 +20,33 @@ export class WarrantyClaimEntity {
   @Prop({ required: true, unique: true, index: true })
   claimNo!: string;
 
-  @Prop({ type: Types.ObjectId, ref: WorkOrderEntity.name, required: true, index: true })
+  @Prop({
+    type: Types.ObjectId,
+    ref: WorkOrderEntity.name,
+    required: true,
+    index: true,
+  })
   originalWorkOrderId!: Types.ObjectId;
 
   @Prop({ required: true, index: true })
   originalWorkOrderNo!: string;
 
-  @Prop({ type: Types.ObjectId, ref: CustomersVehicleEntity.name, required: true, index: true })
+  @Prop({
+    type: Types.ObjectId,
+    ref: CustomersVehicleEntity.name,
+    required: true,
+    index: true,
+  })
   vehicleId!: Types.ObjectId;
 
   @Prop({ required: true, trim: true })
   description!: string;
 
-  @Prop({ required: true, enum: [...WARRANTY_PERIOD_DAYS_OPTIONS], default: DEFAULT_WARRANTY_PERIOD_DAYS })
+  @Prop({
+    required: true,
+    enum: [...WARRANTY_PERIOD_DAYS_OPTIONS],
+    default: DEFAULT_WARRANTY_PERIOD_DAYS,
+  })
   warrantyDays!: number;
 
   @Prop({ required: true })
@@ -38,7 +55,12 @@ export class WarrantyClaimEntity {
   @Prop({ required: true, default: true })
   isWithinWarranty!: boolean;
 
-  @Prop({ type: String, enum: ['OPEN', 'APPROVED', 'REJECTED', 'CLOSED'], default: 'OPEN', index: true })
+  @Prop({
+    type: String,
+    enum: ['OPEN', 'APPROVED', 'REJECTED', 'CLOSED'],
+    default: 'OPEN',
+    index: true,
+  })
   status!: WarrantyClaimStatus;
 
   @Prop()
@@ -69,5 +91,6 @@ export class WarrantyClaimEntity {
   updatedAt!: Date;
 }
 
-export const WarrantyClaimSchema = SchemaFactory.createForClass(WarrantyClaimEntity);
+export const WarrantyClaimSchema =
+  SchemaFactory.createForClass(WarrantyClaimEntity);
 WarrantyClaimSchema.index({ status: 1, createdAt: -1 });

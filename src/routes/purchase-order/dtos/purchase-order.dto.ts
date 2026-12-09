@@ -1,7 +1,22 @@
 import { Type } from 'class-transformer';
 import {
-  ArrayMaxSize, ArrayMinSize, IsArray, IsDateString, IsEmail, IsEnum, IsIn, IsInt, IsMongoId,
-  IsNotEmpty, IsNumber, IsOptional, IsString, IsUUID, MaxLength, Min, ValidateNested,
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsDateString,
+  IsEmail,
+  IsEnum,
+  IsIn,
+  IsInt,
+  IsMongoId,
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsString,
+  IsUUID,
+  MaxLength,
+  Min,
+  ValidateNested,
 } from 'class-validator';
 import { EPaymentMethod } from 'src/routes/billing/enums/billing.enum';
 import { PaginationQuery } from 'src/common/dto/pagination.dto';
@@ -23,7 +38,9 @@ export class PurchaseOrderItemDto {
 
 export class CreatePurchaseOrderDto {
   @IsMongoId() supplierId!: string;
-  @IsArray() @ArrayMinSize(1) @ValidateNested({ each: true })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ValidateNested({ each: true })
   @Type(() => PurchaseOrderItemDto)
   items!: PurchaseOrderItemDto[];
   @IsOptional() @IsDateString() expectedDate?: string;
@@ -43,7 +60,10 @@ export class ReceivePurchaseOrderDto {
   @IsOptional() @IsUUID() idempotencyKey?: string;
   @IsMongoId() productId!: string;
   @IsInt() @Min(1) quantity!: number;
-  @IsOptional() @IsArray() @ArrayMaxSize(100) @ValidateNested({ each: true })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ValidateNested({ each: true })
   @Type(() => PurchaseOrderReceiptAllocationDto)
   allocations?: PurchaseOrderReceiptAllocationDto[];
 }
@@ -63,7 +83,13 @@ export class PurchaseOrderListQueryDto extends PaginationQuery {
   @IsOptional() @IsString() @MaxLength(100) search?: string;
 
   @IsOptional()
-  @IsIn(['PENDING_APPROVAL', 'APPROVED', 'REJECTED', 'PARTIALLY_RECEIVED', 'RECEIVED'])
+  @IsIn([
+    'PENDING_APPROVAL',
+    'APPROVED',
+    'REJECTED',
+    'PARTIALLY_RECEIVED',
+    'RECEIVED',
+  ])
   status?: string;
 
   @IsOptional() @IsMongoId() supplierId?: string;

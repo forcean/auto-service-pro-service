@@ -35,21 +35,31 @@ const buildService = (target: StoredUser) => {
   return { service, usersRepository };
 };
 
-const actor = (role: string, publicId = `${role.toLowerCase()}-actor`): AuthUser =>
-  ({ publicId, role } as AuthUser);
-const user = (role: string, publicId = `${role.toLowerCase()}-target`): StoredUser =>
-  ({ _id: `${publicId}-id`, publicId, role, activeFlag: true });
+const actor = (
+  role: string,
+  publicId = `${role.toLowerCase()}-actor`,
+): AuthUser => ({ publicId, role }) as AuthUser;
+const user = (
+  role: string,
+  publicId = `${role.toLowerCase()}-target`,
+): StoredUser => ({ _id: `${publicId}-id`, publicId, role, activeFlag: true });
 
 describe('UserManageService target-role rule (D11)', () => {
-  beforeAll(() => jest.spyOn(console, 'log').mockImplementation(() => undefined));
+  beforeAll(() =>
+    jest.spyOn(console, 'log').mockImplementation(() => undefined),
+  );
 
-  it.each(['SO', 'ADM'])('rejects ADM resetting the password of %s', async (targetRole) => {
-    const { service, usersRepository } = buildService(user(targetRole));
+  it.each(['SO', 'ADM'])(
+    'rejects ADM resetting the password of %s',
+    async (targetRole) => {
+      const { service, usersRepository } = buildService(user(targetRole));
 
-    await expect(service.resetPassword('id', 'NewPass#1', actor('ADM')))
-      .rejects.toMatchObject({ resultCode: '4030' });
-    expect(usersRepository.resetPassword).not.toHaveBeenCalled();
-  });
+      await expect(
+        service.resetPassword('id', 'NewPass#1', actor('ADM')),
+      ).rejects.toMatchObject({ resultCode: '4030' });
+      expect(usersRepository.resetPassword).not.toHaveBeenCalled();
+    },
+  );
 
   it('lets ADM reset the password of a mechanic', async () => {
     const { service, usersRepository } = buildService(user('MEC'));
@@ -70,42 +80,70 @@ describe('UserManageService target-role rule (D11)', () => {
   it('rejects ADM deactivating a system owner', async () => {
     const { service, usersRepository } = buildService(user('SO'));
 
-    await expect(service.setUserActiveStatus('id', false, actor('ADM')))
-      .rejects.toMatchObject({ resultCode: '4030' });
+    await expect(
+      service.setUserActiveStatus('id', false, actor('ADM')),
+    ).rejects.toMatchObject({ resultCode: '4030' });
     expect(usersRepository.setActiveFlagById).not.toHaveBeenCalled();
   });
 
   it('rejects ADM promoting a user to ADM', async () => {
     const { service, usersRepository } = buildService(user('SAL'));
 
-    await expect(service.updateUserByUserId({ role: 'ADM' } as never, 'adm-actor', 'id', actor('ADM')))
-      .rejects.toMatchObject({ resultCode: '4030' });
+    await expect(
+      service.updateUserByUserId(
+        { role: 'ADM' } as never,
+        'adm-actor',
+        'id',
+        actor('ADM'),
+      ),
+    ).rejects.toMatchObject({ resultCode: '4030' });
     expect(usersRepository.updateUserByUserId).not.toHaveBeenCalled();
   });
 
   it('rejects ADM editing another admin', async () => {
     const { service } = buildService(user('ADM'));
 
-    await expect(service.updateUserByUserId({ firstname: 'X' } as never, 'adm-actor', 'id', actor('ADM')))
-      .rejects.toMatchObject({ resultCode: '4030' });
+    await expect(
+      service.updateUserByUserId(
+        { firstname: 'X' } as never,
+        'adm-actor',
+        'id',
+        actor('ADM'),
+      ),
+    ).rejects.toMatchObject({ resultCode: '4030' });
   });
 
   it('lets ADM edit their own profile details but not their own role', async () => {
     const self = user('ADM', 'adm-actor');
     const { service, usersRepository } = buildService(self);
 
-    await service.updateUserByUserId({ firstname: 'X' } as never, 'adm-actor', 'id', actor('ADM'));
+    await service.updateUserByUserId(
+      { firstname: 'X' } as never,
+      'adm-actor',
+      'id',
+      actor('ADM'),
+    );
     expect(usersRepository.updateUserByUserId).toHaveBeenCalled();
 
-    await expect(service.updateUserByUserId({ role: 'MNG' } as never, 'adm-actor', 'id', actor('ADM')))
-      .rejects.toMatchObject({ resultCode: '4030' });
+    await expect(
+      service.updateUserByUserId(
+        { role: 'MNG' } as never,
+        'adm-actor',
+        'id',
+        actor('ADM'),
+      ),
+    ).rejects.toMatchObject({ resultCode: '4030' });
   });
 
   it('rejects ADM creating another admin', async () => {
     const { service, usersRepository } = buildService(user('MEC'));
 
-    await expect(service.register({ role: 'ADM', publicId: 'new', painTextPassword: 'x' } as never, actor('ADM')))
-      .rejects.toMatchObject({ resultCode: '4030' });
+    await expect(
+      service.register(
+        { role: 'ADM', publicId: 'new', painTextPassword: 'x' } as never,
+        actor('ADM'),
+      ),
+    ).rejects.toMatchObject({ resultCode: '4030' });
     expect(usersRepository.createUser).not.toHaveBeenCalled();
   });
 });

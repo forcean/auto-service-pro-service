@@ -45,8 +45,11 @@ export class AuditLogRepository {
     }
 
     return Promise.all([
-      this.model.find(filter)
-        .select('actorPublicId actorRole method action resource resourceId requestId outcome statusCode durationMs createdAt')
+      this.model
+        .find(filter)
+        .select(
+          'actorPublicId actorRole method action resource resourceId requestId outcome statusCode durationMs createdAt',
+        )
         .sort({ createdAt: -1 })
         .skip(query.skip)
         .limit(query.limit)

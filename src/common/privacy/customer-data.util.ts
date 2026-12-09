@@ -1,5 +1,9 @@
 const PHONE_VISIBLE_ROLES = new Set(['SO', 'ADM', 'MNG', 'SAL']);
-const MECHANIC_PRIVATE_FIELDS = new Set(['customerId', 'taxId', 'billingAddress']);
+const MECHANIC_PRIVATE_FIELDS = new Set([
+  'customerId',
+  'taxId',
+  'billingAddress',
+]);
 const MECHANIC_FINANCIAL_FIELDS = new Set(['totalAmount', 'totalSpend']);
 const CUSTOMER_PHONE_FIELDS = new Set([
   'phoneNumber',
@@ -27,10 +31,12 @@ export function sanitizeCustomerDataForRole<T>(value: T, role: string): T {
 
   const sanitize = (input: unknown): unknown => {
     if (Array.isArray(input)) return input.map(sanitize);
-    if (!input || typeof input !== 'object' || input instanceof Date) return input;
+    if (!input || typeof input !== 'object' || input instanceof Date)
+      return input;
 
     const document = input as { toObject?: () => unknown };
-    if (typeof document.toObject === 'function') return sanitize(document.toObject());
+    if (typeof document.toObject === 'function')
+      return sanitize(document.toObject());
 
     const prototype = Object.getPrototypeOf(input);
     if (prototype !== Object.prototype && prototype !== null) return input;

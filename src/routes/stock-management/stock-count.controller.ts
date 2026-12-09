@@ -1,12 +1,29 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, Req, UseGuards, UseInterceptors } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+  UseInterceptors,
+} from '@nestjs/common';
 import type { Request } from 'express';
 import { PaginationQuery } from 'src/common/dto/pagination.dto';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { Permissions } from 'src/common/permission/permission.decorator';
 import { PermissionsGuard } from 'src/common/permission/permission.guard';
-import { ResponseMessage, ResponseResultCode } from 'src/common/response/response.decorator';
+import {
+  ResponseMessage,
+  ResponseResultCode,
+} from 'src/common/response/response.decorator';
 import { ResponseInterceptor } from 'src/common/response/response.interceptor';
-import { SaveStockCountLineDto, StartStockCountDto } from './dtos/stock-count.dto';
+import {
+  SaveStockCountLineDto,
+  StartStockCountDto,
+} from './dtos/stock-count.dto';
 import { StockCountService } from './stock-count.service';
 
 @Controller('stock-management/stock-counts')
@@ -57,7 +74,12 @@ export class StockCountController {
     @Body() dto: SaveStockCountLineDto,
     @Req() req: Request,
   ) {
-    return this.service.saveLine(countNo, productId, dto, this.requireUser(req));
+    return this.service.saveLine(
+      countNo,
+      productId,
+      dto,
+      this.requireUser(req),
+    );
   }
 
   @Post(':countNo/complete')
@@ -77,7 +99,8 @@ export class StockCountController {
   }
 
   private requireUser(req: Request) {
-    if (!req.authUser) throw new BusinessException('4013', 'No auth user found');
+    if (!req.authUser)
+      throw new BusinessException('4013', 'No auth user found');
     return req.authUser;
   }
 }

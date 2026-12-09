@@ -8,7 +8,10 @@ import { PaginationQuery } from 'src/common/dto/pagination.dto';
 import { getPagination } from 'src/common/utils/pagination.util';
 import { AuthUser } from 'src/types/user.type';
 import { BusinessException } from 'src/common/exceptions/business.exception';
-import { IGetUser, IGetUserWithPagination } from './interfaces/user-management.interface';
+import {
+  IGetUser,
+  IGetUserWithPagination,
+} from './interfaces/user-management.interface';
 import { EUserRole } from 'src/common/dto/roles.enum';
 
 /** Accounts that only a system owner may create, change, reset or deactivate. */
@@ -20,72 +23,119 @@ const OWNER_MANAGED_ROLES: ReadonlySet<string> = new Set([
 @Injectable()
 export class UserManageService {
   constructor(
-    @Inject(PoliciesRepository) private readonly policiesRepository: PoliciesRepository,
+    @Inject(PoliciesRepository)
+    private readonly policiesRepository: PoliciesRepository,
     @Inject(UsersRepository) private readonly usersRepository: UsersRepository,
-  ) { }
+  ) {}
 
   async register(registerDto: registerDto, authUser: AuthUser) {
     try {
       if (registerDto.role === 'SO') {
-        throw new BusinessException('4030', 'System owner must use the dedicated creation flow');
+        throw new BusinessException(
+          '4030',
+          'System owner must use the dedicated creation flow',
+        );
       }
-      
+
       this.assertCanManageRole(authUser, registerDto.role);
 
-      const isUserExist = await this.usersRepository.getUserByPublicId(registerDto.publicId);
+      const isUserExist = await this.usersRepository.getUserByPublicId(
+        registerDto.publicId,
+      );
       if (isUserExist) {
         throw new BusinessException('4090', 'User already exists');
       }
 
-      const hashedPassword = await bcrypt.hash(registerDto.painTextPassword, 10);
+      const hashedPassword = await bcrypt.hash(
+        registerDto.painTextPassword,
+        10,
+      );
 
-      const getPermissions = await this.policiesRepository.getPermissionsByRole(registerDto.role);
+      const getPermissions = await this.policiesRepository.getPermissionsByRole(
+        registerDto.role,
+      );
       if (!getPermissions?.length) {
-        throw new BusinessException('4031', 'Permission does not exist on role in policies');
+        throw new BusinessException(
+          '4031',
+          'Permission does not exist on role in policies',
+        );
       }
 
       if (authUser.role == 'ADM' || authUser.role == 'SO') {
-        const createUser = await this.usersRepository.createUser(registerDto, hashedPassword, authUser.publicId, getPermissions);
+        const createUser = await this.usersRepository.createUser(
+          registerDto,
+          hashedPassword,
+          authUser.publicId,
+          getPermissions,
+        );
         if (!createUser) {
           throw new BusinessException('4011', 'Failed to create user');
         }
       } else {
-        throw new BusinessException('4030', 'Only system owner or admin can create user');
+        throw new BusinessException(
+          '4030',
+          'Only system owner or admin can create user',
+        );
       }
-
     } catch (error) {
-      console.log(`Error creating user: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      console.log(
+        `Error creating user: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      );
       throw error;
     }
   }
 
   async createSysOwner(registerDto: registerDto, privateKey: string) {
     try {
-      const isUserExist = await this.usersRepository.getUserByPublicId(registerDto.publicId);
+      const isUserExist = await this.usersRepository.getUserByPublicId(
+        registerDto.publicId,
+      );
       if (isUserExist) {
         throw new BusinessException('4090', 'User already exists');
       }
 
-      if (!process.env.SYS_OWNER_CREATE_KEY || privateKey !== process.env.SYS_OWNER_CREATE_KEY) {
-        throw new BusinessException('4032', 'Invalid private key for sys owner creation');
+      if (
+        !process.env.SYS_OWNER_CREATE_KEY ||
+        privateKey !== process.env.SYS_OWNER_CREATE_KEY
+      ) {
+        throw new BusinessException(
+          '4032',
+          'Invalid private key for sys owner creation',
+        );
       }
       if (registerDto.role !== 'SO') {
-        throw new BusinessException('4001', 'Dedicated flow creates system owners only');
+        throw new BusinessException(
+          '4001',
+          'Dedicated flow creates system owners only',
+        );
       }
 
-      const getPermissions = await this.policiesRepository.getPermissionsByRole(registerDto.role);
+      const getPermissions = await this.policiesRepository.getPermissionsByRole(
+        registerDto.role,
+      );
       if (!getPermissions?.length) {
-        throw new BusinessException('4031', 'Permission does not exist on role in policies');
+        throw new BusinessException(
+          '4031',
+          'Permission does not exist on role in policies',
+        );
       }
 
-      const hashedPassword = await bcrypt.hash(registerDto.painTextPassword, 10);
-      const createUserSysOwner = await this.usersRepository.createUserSysOwner(registerDto, hashedPassword, getPermissions);
+      const hashedPassword = await bcrypt.hash(
+        registerDto.painTextPassword,
+        10,
+      );
+      const createUserSysOwner = await this.usersRepository.createUserSysOwner(
+        registerDto,
+        hashedPassword,
+        getPermissions,
+      );
       if (!createUserSysOwner) {
         throw new BusinessException('4011', 'Failed to create user');
       }
-
     } catch (error) {
-      console.log(`Failed to create system owner: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      console.log(
+        `Failed to create system owner: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      );
       throw error;
     }
   }
@@ -94,9 +144,16 @@ export class UserManageService {
     await this.setUserActiveStatus(userId, false, authUser);
   }
 
-  async setUserActiveStatus(userId: string, activeFlag: boolean, authUser: AuthUser) {
+  async setUserActiveStatus(
+    userId: string,
+    activeFlag: boolean,
+    authUser: AuthUser,
+  ) {
     if (authUser.role !== 'ADM' && authUser.role !== 'SO') {
-      throw new BusinessException('4030', 'Only system owner or admin can change user access status');
+      throw new BusinessException(
+        '4030',
+        'Only system owner or admin can change user access status',
+      );
     }
     const user = await this.usersRepository.getUserById(userId);
     if (!user) throw new BusinessException('4040', 'User does not exist');
@@ -104,34 +161,64 @@ export class UserManageService {
     if (
       user.role === 'SO' &&
       !activeFlag &&
-      await this.usersRepository.countActiveSystemOwners() <= 1
+      (await this.usersRepository.countActiveSystemOwners()) <= 1
     ) {
-      throw new BusinessException('4001', 'The last active system owner cannot be deactivated');
+      throw new BusinessException(
+        '4001',
+        'The last active system owner cannot be deactivated',
+      );
     }
     const updated = await this.usersRepository.setActiveFlagById(
-      userId, activeFlag, authUser.publicId,
+      userId,
+      activeFlag,
+      authUser.publicId,
     );
-    if (!updated) throw new BusinessException('4011', 'Failed to update user access status');
+    if (!updated)
+      throw new BusinessException(
+        '4011',
+        'Failed to update user access status',
+      );
   }
 
-  async getUsersWithPagination(role: string, param: getUserWithPaginationDto):Promise<IGetUserWithPagination> {
+  async getUsersWithPagination(
+    role: string,
+    param: getUserWithPaginationDto,
+  ): Promise<IGetUserWithPagination> {
     try {
       if (role !== 'SO' && role !== 'ADM' && role !== 'MNG') {
-        throw new BusinessException('4030', 'Only admin or manager can get user list');
+        throw new BusinessException(
+          '4030',
+          'Only admin or manager can get user list',
+        );
       }
- 
-      const { page, limit, skip } = getPagination({page: param.page, limit: param.limit});
 
-      const result = await this.usersRepository.getUsersWithPaginated(param, { page, limit, skip });
-      const managerIds = result.data.map(user => user.managerId).filter(id => id !== undefined && id !== null);
-      const managerDetails = await this.usersRepository.getUsersByIds(managerIds);
+      const { page, limit, skip } = getPagination({
+        page: param.page,
+        limit: param.limit,
+      });
+
+      const result = await this.usersRepository.getUsersWithPaginated(param, {
+        page,
+        limit,
+        skip,
+      });
+      const managerIds = result.data
+        .map((user) => user.managerId)
+        .filter((id) => id !== undefined && id !== null);
+      const managerDetails =
+        await this.usersRepository.getUsersByIds(managerIds);
       const managerMap = new Map(
-        managerDetails.map(manager => [manager._id.toString(), `${manager.firstname} ${manager.lastname}`])
-      )
+        managerDetails.map((manager) => [
+          manager._id.toString(),
+          `${manager.firstname} ${manager.lastname}`,
+        ]),
+      );
       const mappedData = result.data.map((user) => ({
         ...user,
-        managerName: user.managerId ? managerMap.get(user.managerId.toString()) : null
-      }))
+        managerName: user.managerId
+          ? managerMap.get(user.managerId.toString())
+          : null,
+      }));
 
       return {
         page: result.page,
@@ -151,9 +238,10 @@ export class UserManageService {
           lastAccessDt: user.lastAccessDt,
         })),
       };
-
     } catch (error) {
-      console.log(`Get user failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      console.log(
+        `Get user failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      );
       throw error;
     }
   }
@@ -170,21 +258,36 @@ export class UserManageService {
         throw new BusinessException('4040', 'User does not exist');
       }
 
-      const changesRoleOrManager = data.role !== undefined || data.managerId !== undefined;
-      if (changesRoleOrManager && authUser.role !== 'SO' && authUser.role !== 'ADM') {
-        throw new BusinessException('4030', 'Only system owner or admin can change role or manager');
+      const changesRoleOrManager =
+        data.role !== undefined || data.managerId !== undefined;
+      if (
+        changesRoleOrManager &&
+        authUser.role !== 'SO' &&
+        authUser.role !== 'ADM'
+      ) {
+        throw new BusinessException(
+          '4030',
+          'Only system owner or admin can change role or manager',
+        );
       }
       if (data.role === 'SO') {
-        throw new BusinessException('4030', 'System owner role cannot be assigned through user update');
+        throw new BusinessException(
+          '4030',
+          'System owner role cannot be assigned through user update',
+        );
       }
       this.assertCanUpdateUser(authUser, isUserExist, changesRoleOrManager);
       if (data.role) this.assertCanManageRole(authUser, data.role);
 
       let permissions: string[] | undefined;
       if (data.role) {
-        const rolePermissions = await this.policiesRepository.getPermissionsByRole(data.role);
+        const rolePermissions =
+          await this.policiesRepository.getPermissionsByRole(data.role);
         if (!rolePermissions?.length) {
-          throw new BusinessException('4031', 'Permission does not exist on role in policies');
+          throw new BusinessException(
+            '4031',
+            'Permission does not exist on role in policies',
+          );
         }
         permissions = rolePermissions;
       }
@@ -200,7 +303,10 @@ export class UserManageService {
         throw new BusinessException('4011', 'Failed to update user');
       }
     } catch (error) {
-      console.log('Error updating user:', error instanceof Error ? error.message : 'Unknown error');
+      console.log(
+        'Error updating user:',
+        error instanceof Error ? error.message : 'Unknown error',
+      );
       throw error;
     }
   }
@@ -228,14 +334,18 @@ export class UserManageService {
         updatedBy: user.updatedBy,
       };
     } catch (error) {
-      console.log(`Get user failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      console.log(
+        `Get user failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      );
       throw error;
     }
   }
 
   async getCurrentUserProfile(authUser: AuthUser): Promise<IGetUser> {
     try {
-      const user = await this.usersRepository.getUserByPublicId(authUser.publicId);
+      const user = await this.usersRepository.getUserByPublicId(
+        authUser.publicId,
+      );
       if (!user) {
         throw new BusinessException('4040', 'User does not exist');
       }
@@ -257,7 +367,9 @@ export class UserManageService {
         updatedBy: user.updatedBy,
       };
     } catch (error) {
-      console.log(`Get current user profile failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      console.log(
+        `Get current user profile failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      );
       throw error;
     }
   }
@@ -269,7 +381,10 @@ export class UserManageService {
   ) {
     try {
       if (authUser.role !== 'SO' && authUser.role !== 'ADM') {
-        throw new BusinessException('4030', 'Only system owner, admin can reset password');
+        throw new BusinessException(
+          '4030',
+          'Only system owner, admin can reset password',
+        );
       }
 
       const user = await this.usersRepository.getUserById(userId);
@@ -279,42 +394,62 @@ export class UserManageService {
       this.assertCanManageRole(authUser, user.role);
 
       const hashedNewPassword = await bcrypt.hash(newPainTextPassword, 10);
-      const resetPassword = await this.usersRepository.resetPassword(hashedNewPassword, authUser.publicId, userId);
+      const resetPassword = await this.usersRepository.resetPassword(
+        hashedNewPassword,
+        authUser.publicId,
+        userId,
+      );
       if (!resetPassword) {
         throw new BusinessException('4011', 'Failed to reset password');
       }
-
     } catch (error) {
-      console.log(`Reset password failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      console.log(
+        `Reset password failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      );
       throw error;
     }
   }
 
   async updateUserPermissions(authUser: AuthUser) {
     try {
-      const getPermissions = await this.policiesRepository.getPermissionsByRole(authUser.role);
+      const getPermissions = await this.policiesRepository.getPermissionsByRole(
+        authUser.role,
+      );
       if (!getPermissions?.length) {
-        throw new BusinessException('4031', 'Permission does not exist on role in policies');
+        throw new BusinessException(
+          '4031',
+          'Permission does not exist on role in policies',
+        );
       }
-      const updatePermissions = await this.usersRepository.updateUserPermissions(authUser.publicId, getPermissions);
+      const updatePermissions =
+        await this.usersRepository.updateUserPermissions(
+          authUser.publicId,
+          getPermissions,
+        );
       if (!updatePermissions) {
         throw new BusinessException('4011', 'Failed to update user permission');
       }
     } catch (error) {
-      console.log(`Update user permission failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      console.log(
+        `Update user permission failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      );
       throw error;
     }
   }
 
   async getUserPermissions(authUser: AuthUser) {
     try {
-      const getPermissions = await this.usersRepository.getUserByPublicId(authUser.publicId);
+      const getPermissions = await this.usersRepository.getUserByPublicId(
+        authUser.publicId,
+      );
       if (!getPermissions) {
         throw new BusinessException('4040', 'User does not exist');
       }
       return { permissions: getPermissions.permissions };
     } catch (error) {
-      console.log(`Get user permission failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      console.log(
+        `Get user permission failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      );
       throw error;
     }
   }
@@ -324,8 +459,14 @@ export class UserManageService {
    * accounts. An admin manages MNG, ACC, SAL, STC and MEC only.
    */
   private assertCanManageRole(actor: AuthUser, targetRole: string): void {
-    if (OWNER_MANAGED_ROLES.has(targetRole) && actor.role !== EUserRole.SystemOwner) {
-      throw new BusinessException('4030', 'Only system owner can manage system owner or admin accounts');
+    if (
+      OWNER_MANAGED_ROLES.has(targetRole) &&
+      actor.role !== EUserRole.SystemOwner
+    ) {
+      throw new BusinessException(
+        '4030',
+        'Only system owner can manage system owner or admin accounts',
+      );
     }
   }
 
@@ -335,7 +476,8 @@ export class UserManageService {
     target: { publicId: string; role: string },
     changesRoleOrManager: boolean,
   ): void {
-    const isSelfProfileEdit = target.publicId === actor.publicId && !changesRoleOrManager;
+    const isSelfProfileEdit =
+      target.publicId === actor.publicId && !changesRoleOrManager;
     if (isSelfProfileEdit) return;
     this.assertCanManageRole(actor, target.role);
   }

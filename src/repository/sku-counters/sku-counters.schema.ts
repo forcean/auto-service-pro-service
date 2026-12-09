@@ -7,7 +7,7 @@ export class SkuCountersEntity {
 
   @Prop({ type: Number })
   seq!: number;
-
 }
 
-export const SkuCountersSchema = SchemaFactory.createForClass(SkuCountersEntity);
+export const SkuCountersSchema =
+  SchemaFactory.createForClass(SkuCountersEntity);

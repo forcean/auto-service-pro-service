@@ -49,8 +49,19 @@ describe('calculateWorkOrderProgress', () => {
     expect(
       calculateWorkOrderProgress([
         { taskType: ETaskType.GROUP, status: ETaskStatus.WAITING, progress: 0 },
-        { taskType: ETaskType.EXECUTION, status: ETaskStatus.FINISHED, progress: 100, estimateMinute: 30 },
-        { taskType: ETaskType.EXECUTION, status: ETaskStatus.WAITING, progress: 0, estimateMinute: 30, isRequired: false },
+        {
+          taskType: ETaskType.EXECUTION,
+          status: ETaskStatus.FINISHED,
+          progress: 100,
+          estimateMinute: 30,
+        },
+        {
+          taskType: ETaskType.EXECUTION,
+          status: ETaskStatus.WAITING,
+          progress: 0,
+          estimateMinute: 30,
+          isRequired: false,
+        },
       ]),
     ).toEqual({
       progress: 100,

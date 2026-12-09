@@ -6,7 +6,8 @@ export function toMinorUnits(amount: number): number {
     throw new RangeError('Money amount must be finite');
   }
 
-  const scaled = (amount + Math.sign(amount) * Number.EPSILON) * MINOR_UNITS_PER_MAJOR_UNIT;
+  const scaled =
+    (amount + Math.sign(amount) * Number.EPSILON) * MINOR_UNITS_PER_MAJOR_UNIT;
   const minorUnits = Math.round(scaled);
   if (!Number.isSafeInteger(minorUnits)) {
     throw new RangeError('Money amount exceeds the supported precision');

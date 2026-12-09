@@ -1,11 +1,27 @@
-import { Body, Controller, Get, Post, Query, Req, UseGuards, UseInterceptors } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+  UseInterceptors,
+} from '@nestjs/common';
 import type { Request } from 'express';
 
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { PermissionsGuard } from 'src/common/permission/permission.guard';
-import { ResponseMessage, ResponseResultCode } from 'src/common/response/response.decorator';
+import {
+  ResponseMessage,
+  ResponseResultCode,
+} from 'src/common/response/response.decorator';
 import { ResponseInterceptor } from 'src/common/response/response.interceptor';
-import { CloseDailyDto, DailyReportQueryDto, ManagementTrendQueryDto } from './dtos/operations.dto';
+import {
+  CloseDailyDto,
+  DailyReportQueryDto,
+  ManagementTrendQueryDto,
+} from './dtos/operations.dto';
 import { OperationsService } from './operations.service';
 
 @Controller('operations')
@@ -25,7 +41,10 @@ export class OperationsController {
   @Get('control-center')
   @ResponseResultCode('2000')
   @ResponseMessage('Get management control center successful')
-  getManagementOverview(@Query() query: DailyReportQueryDto, @Req() { authUser }: Request) {
+  getManagementOverview(
+    @Query() query: DailyReportQueryDto,
+    @Req() { authUser }: Request,
+  ) {
     this.ensureAuthenticated(authUser);
     this.operationsService.ensureLeadership(authUser!);
     return this.operationsService.getManagementOverview(query.date, authUser!);
@@ -34,10 +53,17 @@ export class OperationsController {
   @Get('trend')
   @ResponseResultCode('2000')
   @ResponseMessage('Get management trend successful')
-  getManagementTrend(@Query() query: ManagementTrendQueryDto, @Req() { authUser }: Request) {
+  getManagementTrend(
+    @Query() query: ManagementTrendQueryDto,
+    @Req() { authUser }: Request,
+  ) {
     this.ensureAuthenticated(authUser);
     this.operationsService.ensureLeadership(authUser!);
-    return this.operationsService.getManagementTrend(query.date, query.days, authUser!);
+    return this.operationsService.getManagementTrend(
+      query.date,
+      query.days,
+      authUser!,
+    );
   }
 
   @Get('reports/daily')

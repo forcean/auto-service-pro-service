@@ -4,7 +4,9 @@ import { EWorkOrderStatus } from '../enums/work-order.enum';
 describe('WorkOrderService advisor validation', () => {
   it('rejects an inactive or non-advisor user before creating a work order', async () => {
     const usersRepository = {
-      getUserById: jest.fn().mockResolvedValue({ role: 'MEC', activeFlag: true }),
+      getUserById: jest
+        .fn()
+        .mockResolvedValue({ role: 'MEC', activeFlag: true }),
     };
     const service = new WorkOrderService(
       {} as any,
@@ -18,10 +20,12 @@ describe('WorkOrderService advisor validation', () => {
       usersRepository as any,
     );
 
-    await expect(service.createWorkOrder(
-      { advisor: '507f1f77bcf86cd799439011' } as any,
-      { id: 'staff-id' } as any,
-    )).rejects.toThrow('Business Exception');
+    await expect(
+      service.createWorkOrder(
+        { advisor: '507f1f77bcf86cd799439011' } as any,
+        { id: 'staff-id' } as any,
+      ),
+    ).rejects.toThrow('Business Exception');
   });
 });
 
@@ -34,12 +38,23 @@ describe('WorkOrderService mechanic work order filter', () => {
       getAssignedWorkOrderNos: jest.fn().mockResolvedValue(['WO-1', 'WO-2']),
     };
     const service = new WorkOrderService(
-      orders as any, {} as any, tasks as any, {} as any, {} as any,
-      {} as any, {} as any, {} as any, {} as any,
+      orders as any,
+      {} as any,
+      tasks as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
     );
     const mechanic = { role: 'MEC', id: 'mechanic-id' } as any;
 
-    await service.getWorkOrdersWithPagination({ page: 2, limit: 10, myOnly: 'true' }, null as any, mechanic);
+    await service.getWorkOrdersWithPagination(
+      { page: 2, limit: 10, myOnly: 'true' },
+      null as any,
+      mechanic,
+    );
     expect(tasks.getAssignedWorkOrderNos).toHaveBeenCalledWith('mechanic-id');
     expect(orders.findAllWithPaginated).toHaveBeenLastCalledWith(
       { page: 2, limit: 10, skip: 10 },
@@ -50,7 +65,11 @@ describe('WorkOrderService mechanic work order filter', () => {
 
     // Without myOnly a mechanic is still scoped: mechanics must not browse
     // other customers' work orders.
-    await service.getWorkOrdersWithPagination({ page: 1, limit: 10 }, null as any, mechanic);
+    await service.getWorkOrdersWithPagination(
+      { page: 1, limit: 10 },
+      null as any,
+      mechanic,
+    );
     expect(orders.findAllWithPaginated).toHaveBeenLastCalledWith(
       { page: 1, limit: 10, skip: 0 },
       expect.anything(),
@@ -81,7 +100,10 @@ describe('WorkOrderService delivery refund guard', () => {
     const service = new WorkOrderService(
       workOrderRepository as any,
       {} as any,
-      { getByWorkOrderNo: jest.fn().mockResolvedValue([]), hasPendingAdditionalProblems: jest.fn().mockResolvedValue(false) } as any,
+      {
+        getByWorkOrderNo: jest.fn().mockResolvedValue([]),
+        hasPendingAdditionalProblems: jest.fn().mockResolvedValue(false),
+      } as any,
       invoiceRepository as any,
       {} as any,
       {} as any,
@@ -96,11 +118,13 @@ describe('WorkOrderService delivery refund guard', () => {
       billingExempt: false,
     } as any);
 
-    await expect(service.deliverWorkOrder(
-      'WO-1',
-      { publicId: 'staff-1' } as any,
-      'pickup-1',
-    )).rejects.toThrow('Business Exception');
+    await expect(
+      service.deliverWorkOrder(
+        'WO-1',
+        { publicId: 'staff-1' } as any,
+        'pickup-1',
+      ),
+    ).rejects.toThrow('Business Exception');
 
     expect(workOrderRepository.markDelivered).not.toHaveBeenCalled();
   });
@@ -132,7 +156,10 @@ describe('WorkOrderService delivery refund guard', () => {
     const service = new WorkOrderService(
       workOrderRepository as any,
       {} as any,
-      { getByWorkOrderNo: jest.fn().mockResolvedValue([]), hasPendingAdditionalProblems: jest.fn().mockResolvedValue(false) } as any,
+      {
+        getByWorkOrderNo: jest.fn().mockResolvedValue([]),
+        hasPendingAdditionalProblems: jest.fn().mockResolvedValue(false),
+      } as any,
       invoiceRepository as any,
       customersVehicleRepository as any,
       serviceHistoryRepository as any,
@@ -181,16 +208,25 @@ describe('WorkOrderService delivery refund guard', () => {
       {
         getByWorkOrderNo: jest.fn().mockResolvedValue([]),
         hasPendingAdditionalProblems: jest.fn().mockResolvedValue(false),
-        getServiceHistoryTasksByWorkOrderNos: jest.fn().mockResolvedValue([{
-          title: 'เปลี่ยนผ้าเบรก',
-          mechanics: [{ mechanicName: 'ช่างสมชาย' }],
-        }]),
+        getServiceHistoryTasksByWorkOrderNos: jest.fn().mockResolvedValue([
+          {
+            title: 'เปลี่ยนผ้าเบรก',
+            mechanics: [{ mechanicName: 'ช่างสมชาย' }],
+          },
+        ]),
       } as any,
       invoiceRepository as any,
       customersVehicleRepository as any,
       serviceHistoryRepository as any,
       workOrderPaymentRepository as any,
-      { getPartIssueByWorkOrderNo: jest.fn().mockResolvedValue([{ status: 'ISSUED', items: [{ productName: 'Warranty brake pad', issuedQty: 1 }] }]) } as any,
+      {
+        getPartIssueByWorkOrderNo: jest.fn().mockResolvedValue([
+          {
+            status: 'ISSUED',
+            items: [{ productName: 'Warranty brake pad', issuedQty: 1 }],
+          },
+        ]),
+      } as any,
       { getUserById: jest.fn() } as any,
     );
     const workOrderId = { toString: () => 'warranty-work-order-id' };
@@ -208,23 +244,27 @@ describe('WorkOrderService delivery refund guard', () => {
 
     expect(workOrderRepository.markDelivered).toHaveBeenCalled();
     const historyPayload = serviceHistoryRepository.create.mock.calls[0][0];
-    expect(historyPayload).toEqual(expect.objectContaining({
-      workOrderNo: 'WO-WARRANTY-1',
-      vehicleId: 'vehicle-id',
-      totalAmount: 0,
-      items: [
-        { description: 'เปลี่ยนผ้าเบรก', quantity: 1, amount: 0 },
-        { description: 'Warranty brake pad', quantity: 1, amount: 0 },
-      ],
-      mechanicNames: ['ช่างสมชาย'],
-    }));
+    expect(historyPayload).toEqual(
+      expect.objectContaining({
+        workOrderNo: 'WO-WARRANTY-1',
+        vehicleId: 'vehicle-id',
+        totalAmount: 0,
+        items: [
+          { description: 'เปลี่ยนผ้าเบรก', quantity: 1, amount: 0 },
+          { description: 'Warranty brake pad', quantity: 1, amount: 0 },
+        ],
+        mechanicNames: ['ช่างสมชาย'],
+      }),
+    );
     expect(historyPayload).not.toHaveProperty('invoiceId');
   });
 });
 
 describe('WorkOrderService additional-problem hold guard', () => {
   it('can return a resolved hold to QC rework', () => {
-    const service = Object.create(WorkOrderService.prototype) as WorkOrderService;
+    const service = Object.create(
+      WorkOrderService.prototype,
+    ) as WorkOrderService;
 
     expect(() =>
       (service as any).validateStatusTransition(
@@ -237,37 +277,47 @@ describe('WorkOrderService additional-problem hold guard', () => {
   it.each([
     [EWorkOrderStatus.HOLD, EWorkOrderStatus.IN_PROGRESS],
     [EWorkOrderStatus.HOLD, EWorkOrderStatus.REWORK],
-    [EWorkOrderStatus.WAITING_ADDITIONAL_APPROVAL, EWorkOrderStatus.IN_PROGRESS],
+    [
+      EWorkOrderStatus.WAITING_ADDITIONAL_APPROVAL,
+      EWorkOrderStatus.IN_PROGRESS,
+    ],
     [EWorkOrderStatus.WAITING_ADDITIONAL_APPROVAL, EWorkOrderStatus.REWORK],
-  ])('does not resume %s as %s while an additional problem is pending', async (currentStatus, nextStatus) => {
-    const workOrderRepository = { updateStatus: jest.fn() };
-    const taskRepository = {
-      hasPendingAdditionalProblems: jest.fn().mockResolvedValue(true),
-    };
-    const service = new WorkOrderService(
-      workOrderRepository as any,
-      {} as any,
-      taskRepository as any,
-      {} as any,
-      {} as any,
-      {} as any,
-      {} as any,
-      {} as any,
-      {} as any,
-    );
-    jest.spyOn(service, 'getWorkOrderByNo').mockResolvedValue({
-      workOrderNo: 'WO-1',
-      status: currentStatus,
-    } as any);
+  ])(
+    'does not resume %s as %s while an additional problem is pending',
+    async (currentStatus, nextStatus) => {
+      const workOrderRepository = { updateStatus: jest.fn() };
+      const taskRepository = {
+        hasPendingAdditionalProblems: jest.fn().mockResolvedValue(true),
+      };
+      const service = new WorkOrderService(
+        workOrderRepository as any,
+        {} as any,
+        taskRepository as any,
+        {} as any,
+        {} as any,
+        {} as any,
+        {} as any,
+        {} as any,
+        {} as any,
+      );
+      jest.spyOn(service, 'getWorkOrderByNo').mockResolvedValue({
+        workOrderNo: 'WO-1',
+        status: currentStatus,
+      } as any);
 
-    await expect(service.updateStatus(
-      'WO-1', nextStatus, { publicId: 'staff-1' } as any,
-    )).rejects.toThrow('Business Exception');
-    expect(taskRepository.hasPendingAdditionalProblems).toHaveBeenCalledWith('WO-1', undefined);
-    expect(workOrderRepository.updateStatus).not.toHaveBeenCalled();
-  });
+      await expect(
+        service.updateStatus('WO-1', nextStatus, {
+          publicId: 'staff-1',
+        } as any),
+      ).rejects.toThrow('Business Exception');
+      expect(taskRepository.hasPendingAdditionalProblems).toHaveBeenCalledWith(
+        'WO-1',
+        undefined,
+      );
+      expect(workOrderRepository.updateStatus).not.toHaveBeenCalled();
+    },
+  );
 });
-
 
 describe('WorkOrderService completed delivery recovery', () => {
   it('backfills service history when a completed pickup is retried', async () => {
@@ -283,7 +333,9 @@ describe('WorkOrderService completed delivery recovery', () => {
     const service = new WorkOrderService(
       {} as any,
       {} as any,
-      { getServiceHistoryTasksByWorkOrderNos: jest.fn().mockResolvedValue([]) } as any,
+      {
+        getServiceHistoryTasksByWorkOrderNos: jest.fn().mockResolvedValue([]),
+      } as any,
       {
         findByWorkOrderId: jest.fn().mockResolvedValue(invoice),
         findByWorkOrderNo: jest.fn().mockResolvedValue(null),
@@ -334,12 +386,19 @@ describe('WorkOrderService pending parts delivery guard', () => {
     const service = new WorkOrderService(
       workOrderRepository as any,
       {} as any,
-      { getByWorkOrderNo: jest.fn().mockResolvedValue([]), hasPendingAdditionalProblems: jest.fn().mockResolvedValue(false) } as any,
+      {
+        getByWorkOrderNo: jest.fn().mockResolvedValue([]),
+        hasPendingAdditionalProblems: jest.fn().mockResolvedValue(false),
+      } as any,
       invoiceRepository as any,
       {} as any,
       {} as any,
       { findByWorkOrderNo: jest.fn().mockResolvedValue([]) } as any,
-      { getPartIssueByWorkOrderNo: jest.fn().mockResolvedValue([{ status: 'REQUESTED' }]) } as any,
+      {
+        getPartIssueByWorkOrderNo: jest
+          .fn()
+          .mockResolvedValue([{ status: 'REQUESTED' }]),
+      } as any,
       { getUserById: jest.fn() } as any,
     );
     jest.spyOn(service, 'getWorkOrderByNo').mockResolvedValue({
@@ -349,12 +408,16 @@ describe('WorkOrderService pending parts delivery guard', () => {
       billingExempt: false,
     } as any);
 
-    await expect(service.deliverWorkOrder('WO-1', { publicId: 'staff-1' } as any, 'pickup-1'))
-      .rejects.toThrow('Business Exception');
+    await expect(
+      service.deliverWorkOrder(
+        'WO-1',
+        { publicId: 'staff-1' } as any,
+        'pickup-1',
+      ),
+    ).rejects.toThrow('Business Exception');
     expect(workOrderRepository.markDelivered).not.toHaveBeenCalled();
   });
 });
-
 
 describe('WorkOrderService QC task guard', () => {
   it('blocks QC while any additional problem remains pending', async () => {
@@ -380,20 +443,24 @@ describe('WorkOrderService QC task guard', () => {
       status: 'IN_PROGRESS',
     } as any);
 
-    await expect(service.updateStatus(
-      'WO-1',
-      'WAITING_QC' as any,
-      { publicId: 'staff-1' } as any,
-    )).rejects.toThrow('Business Exception');
+    await expect(
+      service.updateStatus(
+        'WO-1',
+        'WAITING_QC' as any,
+        { publicId: 'staff-1' } as any,
+      ),
+    ).rejects.toThrow('Business Exception');
     expect(workOrderRepository.updateStatus).not.toHaveBeenCalled();
   });
 
   it('blocks a direct transition to QC while required repair tasks remain unfinished', async () => {
     const workOrderRepository = { updateStatus: jest.fn() };
     const taskRepository = {
-      getByWorkOrderNo: jest.fn().mockResolvedValue([
-        { status: 'IN_PROGRESS', taskType: 'EXECUTION', isRequired: true },
-      ]),
+      getByWorkOrderNo: jest
+        .fn()
+        .mockResolvedValue([
+          { status: 'IN_PROGRESS', taskType: 'EXECUTION', isRequired: true },
+        ]),
       hasPendingAdditionalProblems: jest.fn().mockResolvedValue(false),
     };
     const service = new WorkOrderService(
@@ -414,11 +481,13 @@ describe('WorkOrderService QC task guard', () => {
       vehicleId: 'vehicle-id',
     } as any);
 
-    await expect(service.updateStatus(
-      'WO-1',
-      'WAITING_QC' as any,
-      { publicId: 'staff-1' } as any,
-    )).rejects.toThrow('Business Exception');
+    await expect(
+      service.updateStatus(
+        'WO-1',
+        'WAITING_QC' as any,
+        { publicId: 'staff-1' } as any,
+      ),
+    ).rejects.toThrow('Business Exception');
 
     expect(workOrderRepository.updateStatus).not.toHaveBeenCalled();
   });
@@ -426,16 +495,21 @@ describe('WorkOrderService QC task guard', () => {
   it('blocks warranty delivery while required repair tasks remain unfinished', async () => {
     const workOrderRepository = { markDelivered: jest.fn() };
     const taskRepository = {
-      getByWorkOrderNo: jest.fn().mockResolvedValue([
-        { status: 'WAITING', taskType: 'EXECUTION', isRequired: true },
-      ]),
+      getByWorkOrderNo: jest
+        .fn()
+        .mockResolvedValue([
+          { status: 'WAITING', taskType: 'EXECUTION', isRequired: true },
+        ]),
       hasPendingAdditionalProblems: jest.fn().mockResolvedValue(false),
     };
     const service = new WorkOrderService(
       workOrderRepository as any,
       {} as any,
       taskRepository as any,
-      { findByWorkOrderId: jest.fn().mockResolvedValue(null), findByWorkOrderNo: jest.fn().mockResolvedValue(null) } as any,
+      {
+        findByWorkOrderId: jest.fn().mockResolvedValue(null),
+        findByWorkOrderNo: jest.fn().mockResolvedValue(null),
+      } as any,
       {} as any,
       {} as any,
       { findByWorkOrderNo: jest.fn().mockResolvedValue([]) } as any,
@@ -450,11 +524,13 @@ describe('WorkOrderService QC task guard', () => {
       vehicleId: 'vehicle-id',
     } as any);
 
-    await expect(service.deliverWorkOrder(
-      'WO-WARRANTY-1',
-      { publicId: 'staff-1' } as any,
-      'pickup-1',
-    )).rejects.toThrow('Business Exception');
+    await expect(
+      service.deliverWorkOrder(
+        'WO-WARRANTY-1',
+        { publicId: 'staff-1' } as any,
+        'pickup-1',
+      ),
+    ).rejects.toThrow('Business Exception');
 
     expect(workOrderRepository.markDelivered).not.toHaveBeenCalled();
   });

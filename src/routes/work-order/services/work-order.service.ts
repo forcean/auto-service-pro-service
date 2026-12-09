@@ -125,8 +125,10 @@ export class WorkOrderService {
   // call work order with work order number
   async getWorkOrderByNo(workOrderNo: string, session?: ClientSession) {
     try {
-      const workOrder =
-        await this.workOrderRepository.getByWorkOrderNo(workOrderNo, session);
+      const workOrder = await this.workOrderRepository.getByWorkOrderNo(
+        workOrderNo,
+        session,
+      );
 
       if (!workOrder) {
         throw new BusinessException('4040', 'Work order not found');
@@ -140,8 +142,11 @@ export class WorkOrderService {
 
   async getWorkOrderForUser(workOrderNo: string, user: AuthUser) {
     if (user.role === 'MEC') {
-      const userId = String((user as AuthUser & { _id?: unknown })._id ?? user.id);
-      const assignedWorkOrderNos = await this.taskRepository.getAssignedWorkOrderNos(userId);
+      const userId = String(
+        (user as AuthUser & { _id?: unknown })._id ?? user.id,
+      );
+      const assignedWorkOrderNos =
+        await this.taskRepository.getAssignedWorkOrderNos(userId);
       if (!assignedWorkOrderNos.includes(workOrderNo)) {
         throw new BusinessException('4040', 'Work order not found');
       }
@@ -176,8 +181,16 @@ export class WorkOrderService {
     }
   }
 
-  async recordCustomerContact(workOrderNo: string, user: AuthUser, note?: string) {
-    const workOrder = await this.workOrderRepository.recordCustomerContact(workOrderNo, user, note);
+  async recordCustomerContact(
+    workOrderNo: string,
+    user: AuthUser,
+    note?: string,
+  ) {
+    const workOrder = await this.workOrderRepository.recordCustomerContact(
+      workOrderNo,
+      user,
+      note,
+    );
     if (!workOrder) {
       throw new BusinessException('4040', 'Work order not found');
     }
@@ -189,7 +202,11 @@ export class WorkOrderService {
 
     const advisor = await this.usersRepository.getUserById(advisorId);
     const allowedRoles = new Set(['ADM', 'MNG', 'SO']);
-    if (!advisor || advisor.activeFlag === false || !allowedRoles.has(advisor.role)) {
+    if (
+      !advisor ||
+      advisor.activeFlag === false ||
+      !allowedRoles.has(advisor.role)
+    ) {
       throw new BusinessException(
         '4001',
         'Advisor must be an active admin, manager, or service officer',
@@ -211,20 +228,33 @@ export class WorkOrderService {
         );
       }
       const foundWorkOrder = await this.getWorkOrderByNo(workOrderNo, session);
-      if (status === EWorkOrderStatus.QC_APPROVED &&
-          user.role !== 'ADM' && user.role !== 'MNG') {
-        throw new BusinessException('4030', 'Admin or manager approval is required');
+      if (
+        status === EWorkOrderStatus.QC_APPROVED &&
+        user.role !== 'ADM' &&
+        user.role !== 'MNG'
+      ) {
+        throw new BusinessException(
+          '4030',
+          'Admin or manager approval is required',
+        );
       }
       const isResumingAdditionalProblemWork =
         (foundWorkOrder.status === EWorkOrderStatus.HOLD ||
-          foundWorkOrder.status === EWorkOrderStatus.WAITING_ADDITIONAL_APPROVAL) &&
+          foundWorkOrder.status ===
+            EWorkOrderStatus.WAITING_ADDITIONAL_APPROVAL) &&
         (status === EWorkOrderStatus.IN_PROGRESS ||
           status === EWorkOrderStatus.REWORK);
       if (
         isResumingAdditionalProblemWork &&
-        await this.taskRepository.hasPendingAdditionalProblems(workOrderNo, session)
+        (await this.taskRepository.hasPendingAdditionalProblems(
+          workOrderNo,
+          session,
+        ))
       ) {
-        throw new BusinessException('4001', 'Resolve the pending additional problem before resuming this work order');
+        throw new BusinessException(
+          '4001',
+          'Resolve the pending additional problem before resuming this work order',
+        );
       }
       if (
         status === EWorkOrderStatus.WAITING_QC &&
@@ -268,7 +298,9 @@ export class WorkOrderService {
     }
   }
 
-  private async ensureRequiredTasksFinished(workOrderNo: string): Promise<void> {
+  private async ensureRequiredTasksFinished(
+    workOrderNo: string,
+  ): Promise<void> {
     if (await this.taskRepository.hasPendingAdditionalProblems(workOrderNo)) {
       throw new BusinessException(
         '4001',
@@ -287,7 +319,9 @@ export class WorkOrderService {
     }
   }
 
-  private async ensureRequiredTasksSubmittedForQc(workOrderNo: string): Promise<void> {
+  private async ensureRequiredTasksSubmittedForQc(
+    workOrderNo: string,
+  ): Promise<void> {
     if (await this.taskRepository.hasPendingAdditionalProblems(workOrderNo)) {
       throw new BusinessException(
         '4001',
@@ -296,7 +330,9 @@ export class WorkOrderService {
     }
     const tasks = await this.taskRepository.getByWorkOrderNo(workOrderNo);
     const notSubmitted = getActiveRequiredExecutionTasks(tasks).filter(
-      (task) => task.status !== ETaskStatus.QUALITY_CHECK && task.status !== ETaskStatus.FINISHED,
+      (task) =>
+        task.status !== ETaskStatus.QUALITY_CHECK &&
+        task.status !== ETaskStatus.FINISHED,
     );
     if (notSubmitted.length) {
       throw new BusinessException(
@@ -334,11 +370,12 @@ export class WorkOrderService {
     try {
       const { page, limit, skip } = getPagination(query);
 
-      const assignedWorkOrderNos = user?.role === 'MEC'
-        ? await this.taskRepository.getAssignedWorkOrderNos(
-            String((user as AuthUser & { _id?: unknown })._id ?? user.id),
-          )
-        : undefined;
+      const assignedWorkOrderNos =
+        user?.role === 'MEC'
+          ? await this.taskRepository.getAssignedWorkOrderNos(
+              String((user as AuthUser & { _id?: unknown })._id ?? user.id),
+            )
+          : undefined;
 
       const result = await this.workOrderRepository.findAllWithPaginated(
         { page, limit, skip },
@@ -380,10 +417,7 @@ export class WorkOrderService {
     currentStatus: EWorkOrderStatus,
     nextStatus: EWorkOrderStatus,
   ) {
-    const allowedTransitions: Record<
-      EWorkOrderStatus,
-      EWorkOrderStatus[]
-    > = {
+    const allowedTransitions: Record<EWorkOrderStatus, EWorkOrderStatus[]> = {
       [EWorkOrderStatus.OPEN]: [
         EWorkOrderStatus.INSPECTING,
         EWorkOrderStatus.WAITING_QUOTATION,
@@ -429,9 +463,7 @@ export class WorkOrderService {
         EWorkOrderStatus.HOLD,
         EWorkOrderStatus.CANCELLED,
       ],
-      [EWorkOrderStatus.QC_APPROVED]: [
-        EWorkOrderStatus.READY_DELIVERY,
-      ],
+      [EWorkOrderStatus.QC_APPROVED]: [EWorkOrderStatus.READY_DELIVERY],
       [EWorkOrderStatus.READY_DELIVERY]: [],
       [EWorkOrderStatus.COMPLETED]: [],
       [EWorkOrderStatus.CANCELLED]: [],
@@ -528,7 +560,10 @@ export class WorkOrderService {
       );
 
       if (!workOrder) {
-        throw new BusinessException('5006', 'Failed to update work order invoice');
+        throw new BusinessException(
+          '5006',
+          'Failed to update work order invoice',
+        );
       }
 
       return workOrder;
@@ -612,7 +647,8 @@ export class WorkOrderService {
         );
       }
 
-      const reservedPickupId = (workOrder as { pickupAppointmentId?: unknown }).pickupAppointmentId;
+      const reservedPickupId = (workOrder as { pickupAppointmentId?: unknown })
+        .pickupAppointmentId;
       if (reservedPickupId) {
         const reservedPickup = this.getVehicleId(reservedPickupId);
         if (reservedPickup !== pickupAppointmentId) {
@@ -625,11 +661,16 @@ export class WorkOrderService {
 
       await this.ensureRequiredTasksFinished(workOrderNo);
 
-      const partIssues = await this.partIssueRepository.getPartIssueByWorkOrderNo(
-        workOrder.workOrderNo,
-        session,
-      );
-      if (partIssues.some((issue) => issue.status !== 'ISSUED' && issue.status !== 'CANCELLED')) {
+      const partIssues =
+        await this.partIssueRepository.getPartIssueByWorkOrderNo(
+          workOrder.workOrderNo,
+          session,
+        );
+      if (
+        partIssues.some(
+          (issue) => issue.status !== 'ISSUED' && issue.status !== 'CANCELLED',
+        )
+      ) {
         throw new BusinessException(
           '4009',
           'All part issue requests must be issued or cancelled before vehicle delivery',
@@ -637,16 +678,26 @@ export class WorkOrderService {
       }
 
       const invoice =
-        (await this.invoiceRepository.findByWorkOrderId(workOrder._id.toString(), session)) ??
-        (await this.invoiceRepository.findByWorkOrderNo(workOrder.workOrderNo, session));
+        (await this.invoiceRepository.findByWorkOrderId(
+          workOrder._id.toString(),
+          session,
+        )) ??
+        (await this.invoiceRepository.findByWorkOrderNo(
+          workOrder.workOrderNo,
+          session,
+        ));
       if (!workOrder.billingExempt && (!invoice || invoice.status !== 'PAID')) {
-        throw new BusinessException('4009', 'Paid invoice is required before closing work order');
+        throw new BusinessException(
+          '4009',
+          'Paid invoice is required before closing work order',
+        );
       }
 
-      const prepayments = await this.workOrderPaymentRepository.findByWorkOrderNo(
-        workOrder.workOrderNo,
-        session,
-      );
+      const prepayments =
+        await this.workOrderPaymentRepository.findByWorkOrderNo(
+          workOrder.workOrderNo,
+          session,
+        );
       const dispositionDue = prepayments.some(
         (payment: any) =>
           Number(payment.amount ?? 0) -
@@ -704,15 +755,19 @@ export class WorkOrderService {
         workOrder._id.toString(),
         session,
       )) ??
-      (await this.invoiceRepository.findByWorkOrderNo(workOrder.workOrderNo, session));
+      (await this.invoiceRepository.findByWorkOrderNo(
+        workOrder.workOrderNo,
+        session,
+      ));
     const partIssues = await this.partIssueRepository.getPartIssueByWorkOrderNo(
       workOrder.workOrderNo,
       session,
     );
-    const finishedTasks = await this.taskRepository.getServiceHistoryTasksByWorkOrderNos(
-      [workOrder.workOrderNo],
-      session,
-    );
+    const finishedTasks =
+      await this.taskRepository.getServiceHistoryTasksByWorkOrderNos(
+        [workOrder.workOrderNo],
+        session,
+      );
     const mechanicNames = [
       ...new Set(
         finishedTasks.flatMap((task) =>
@@ -727,23 +782,23 @@ export class WorkOrderService {
       quantity: item.quantity,
       amount: item.totalAmount,
     })) ?? [
-        ...finishedTasks
-          .filter((task) => task.title?.trim())
-          .map((task) => ({
-            description: task.title.trim(),
-            quantity: 1,
+      ...finishedTasks
+        .filter((task) => task.title?.trim())
+        .map((task) => ({
+          description: task.title.trim(),
+          quantity: 1,
+          amount: 0,
+        })),
+      ...partIssues.flatMap((issue) =>
+        issue.items
+          .filter((item) => Number(item.issuedQty ?? 0) > 0)
+          .map((item) => ({
+            description: item.productName,
+            quantity: item.issuedQty,
             amount: 0,
           })),
-        ...partIssues.flatMap((issue) =>
-          issue.items
-            .filter((item) => Number(item.issuedQty ?? 0) > 0)
-            .map((item) => ({
-              description: item.productName,
-              quantity: item.issuedQty,
-              amount: 0,
-            })),
-        ),
-      ];
+      ),
+    ];
     return this.serviceHistoryRepository.create(
       {
         workOrderId: workOrder._id,
@@ -802,15 +857,19 @@ export class WorkOrderService {
     session?: ClientSession,
   ): Promise<void> {
     const vehicleStatus = this.getVehicleStatus(workOrderStatus);
-    const updatedVehicle = await this.customersVehicleRepository.updateStatusById(
-      vehicleId,
-      vehicleStatus,
-      user.publicId,
-      session,
-    );
+    const updatedVehicle =
+      await this.customersVehicleRepository.updateStatusById(
+        vehicleId,
+        vehicleStatus,
+        user.publicId,
+        session,
+      );
 
     if (!updatedVehicle) {
-      throw new BusinessException('5007', 'Failed to synchronize vehicle status');
+      throw new BusinessException(
+        '5007',
+        'Failed to synchronize vehicle status',
+      );
     }
   }
 

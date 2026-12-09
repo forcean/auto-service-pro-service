@@ -63,10 +63,17 @@ describe('OperationsRepository daily cash flow', () => {
   it('keeps scheduled appointments separate from vehicles that physically checked in', async () => {
     const appointmentCount = jest.fn((filter: Record<string, unknown>) => {
       if (filter['queueDate']) return Promise.resolve(4);
-      if (filter['appointmentType'] === 'CUSTOMER_APPOINTMENT') return Promise.resolve(2);
-      if (filter['appointmentType'] === 'VEHICLE_DROPOFF' && filter['status'] === 'BOOKED') return Promise.resolve(3);
-      if (filter['appointmentType'] === 'VEHICLE_DROPOFF') return Promise.resolve(5);
-      if (filter['appointmentType'] === 'VEHICLE_PICKUP') return Promise.resolve(1);
+      if (filter['appointmentType'] === 'CUSTOMER_APPOINTMENT')
+        return Promise.resolve(2);
+      if (
+        filter['appointmentType'] === 'VEHICLE_DROPOFF' &&
+        filter['status'] === 'BOOKED'
+      )
+        return Promise.resolve(3);
+      if (filter['appointmentType'] === 'VEHICLE_DROPOFF')
+        return Promise.resolve(5);
+      if (filter['appointmentType'] === 'VEHICLE_PICKUP')
+        return Promise.resolve(1);
       return Promise.resolve(8);
     });
     const appointmentModel = {
@@ -82,7 +89,10 @@ describe('OperationsRepository daily cash flow', () => {
     const workOrderModel = {
       countDocuments: jest.fn((filter: Record<string, unknown>) => {
         if (filter['expectedFinishDate']) return Promise.resolve(2);
-        const status = filter['status'] as { $nin?: string[] } | string | undefined;
+        const status = filter['status'] as
+          | { $nin?: string[] }
+          | string
+          | undefined;
         if (typeof status === 'string') return Promise.resolve(1);
         if (status?.$nin?.includes('READY_DELIVERY')) return Promise.resolve(6);
         return Promise.resolve(0);
@@ -114,14 +124,22 @@ describe('OperationsRepository daily cash flow', () => {
       new Date('2026-11-24T00:00:00.000+07:00'),
       '2026-11-23',
       {
-        id: 'admin-id', publicId: 'admin', email: 'admin@example.com', firstname: 'Admin', lastname: 'One',
-        role: 'ADM', activeFlag: true, permissions: [],
+        id: 'admin-id',
+        publicId: 'admin',
+        email: 'admin@example.com',
+        firstname: 'Admin',
+        lastname: 'One',
+        role: 'ADM',
+        activeFlag: true,
+        permissions: [],
       },
     );
 
     expect(dashboard.shared.appointments.scheduledTotal).toBe(8);
     expect(dashboard.shared.appointments.waitingForCheckIn).toBe(3);
     expect(dashboard.shared.arrivals.checkedInToday).toBe(4);
-    expect(appointmentCount).toHaveBeenCalledWith(expect.objectContaining({ queueDate: '2026-11-23' }));
+    expect(appointmentCount).toHaveBeenCalledWith(
+      expect.objectContaining({ queueDate: '2026-11-23' }),
+    );
   });
 });

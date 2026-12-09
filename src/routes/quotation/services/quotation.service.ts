@@ -26,7 +26,11 @@ import { QuotationMapper } from '../mapper/quotation.mapper';
 import { IQuotationItem } from '../interfaces/quotation.interface';
 import { mapMongoId } from 'src/common/helper/mongo.helper';
 import { EWorkOrderStatus } from 'src/routes/work-order/enums/work-order.enum';
-import { multiplyMoney, roundMoney, sumMoney } from 'src/common/utils/money.util';
+import {
+  multiplyMoney,
+  roundMoney,
+  sumMoney,
+} from 'src/common/utils/money.util';
 
 const CURRENT_VAT_RATE_PERCENT = 7;
 
@@ -59,9 +63,15 @@ export class QuotationService {
       ]);
       if (
         workOrder.status === EWorkOrderStatus.HOLD ||
-        await this.taskRepository.hasPendingAdditionalProblems(workOrder.workOrderNo, session)
+        (await this.taskRepository.hasPendingAdditionalProblems(
+          workOrder.workOrderNo,
+          session,
+        ))
       ) {
-        throw new BusinessException('4001', 'Create an additional repair quotation as a revision linked to its pending problem');
+        throw new BusinessException(
+          '4001',
+          'Create an additional repair quotation as a revision linked to its pending problem',
+        );
       }
       // เตรียมรายการ
       const quotationData = await this.prepareQuotation(payload, user);
@@ -153,18 +163,29 @@ export class QuotationService {
     const includeVat = payload.includeVat ?? true;
     const taxPercent = CURRENT_VAT_RATE_PERCENT;
     if (payload.taxPercent !== undefined && payload.taxPercent !== taxPercent) {
-      throw new BusinessException('4001', `VAT rate must be ${CURRENT_VAT_RATE_PERCENT}%`);
+      throw new BusinessException(
+        '4001',
+        `VAT rate must be ${CURRENT_VAT_RATE_PERCENT}%`,
+      );
     }
     const taxExemptReason = payload.taxExemptReason?.trim();
     if (!includeVat && user.role !== 'ACC') {
-      throw new BusinessException('4030', 'Only an accountant may mark a quotation as VAT-exempt');
+      throw new BusinessException(
+        '4030',
+        'Only an accountant may mark a quotation as VAT-exempt',
+      );
     }
     if (!includeVat && !taxExemptReason) {
-      throw new BusinessException('4001', 'A reason is required when a quotation is VAT-exempt');
+      throw new BusinessException(
+        '4001',
+        'A reason is required when a quotation is VAT-exempt',
+      );
     }
     const quotationDiscount = roundMoney(payload.discountAmount ?? 0);
     const beforeVat = roundMoney(subtotal - quotationDiscount);
-    const vatAmount = includeVat ? roundMoney((beforeVat * taxPercent) / 100) : 0;
+    const vatAmount = includeVat
+      ? roundMoney((beforeVat * taxPercent) / 100)
+      : 0;
     const grandTotal = sumMoney([beforeVat, vatAmount]);
     if (quotationDiscount > subtotal) {
       throw new BusinessException(
@@ -300,7 +321,10 @@ export class QuotationService {
     session?: ClientSession,
   ): Promise<IQuotationRecord> {
     try {
-      const quotation = await this.quotationRepository.getQuotationById(id, session);
+      const quotation = await this.quotationRepository.getQuotationById(
+        id,
+        session,
+      );
 
       if (!quotation) {
         throw new BusinessException('4040', 'Quotation not found');
@@ -397,7 +421,10 @@ export class QuotationService {
         session,
       );
       if (!result) {
-        throw new BusinessException('5003', 'Failed to send quotation for approval');
+        throw new BusinessException(
+          '5003',
+          'Failed to send quotation for approval',
+        );
       }
 
       if (workOrder.status === EWorkOrderStatus.WAITING_QUOTATION) {
@@ -428,13 +455,16 @@ export class QuotationService {
 
     try {
       session.startTransaction();
-      const quotation = await this.getQuotationByNo(quotationNo, session)
+      const quotation = await this.getQuotationByNo(quotationNo, session);
 
       if (
         quotation.status !== EQuotationStatus.PENDING_APPROVAL ||
         !quotation.isLatest
       ) {
-        throw new BusinessException('4001', 'Only the latest pending quotation can be approved');
+        throw new BusinessException(
+          '4001',
+          'Only the latest pending quotation can be approved',
+        );
       }
 
       const workOrderNo = quotation.workOrder.workOrderNo;
@@ -458,20 +488,28 @@ export class QuotationService {
         );
       }
 
-      const isActiveRepair = workOrder.status === EWorkOrderStatus.IN_PROGRESS ||
+      const isActiveRepair =
+        workOrder.status === EWorkOrderStatus.IN_PROGRESS ||
         workOrder.status === EWorkOrderStatus.REWORK;
       if (workOrder.status === EWorkOrderStatus.HOLD || isActiveRepair) {
         const additionalProblemId = quotation.additionalProblemId?.toString();
         if (!additionalProblemId) {
-          throw new BusinessException('4004', 'An additional repair quotation must be linked to a pending problem');
+          throw new BusinessException(
+            '4004',
+            'An additional repair quotation must be linked to a pending problem',
+          );
         }
-        const pendingProblem = await this.taskRepository.findPendingAdditionalProblem(
-          workOrder.workOrderNo,
-          additionalProblemId,
-          session,
-        );
+        const pendingProblem =
+          await this.taskRepository.findPendingAdditionalProblem(
+            workOrder.workOrderNo,
+            additionalProblemId,
+            session,
+          );
         if (!pendingProblem) {
-          throw new BusinessException('4004', 'The linked additional problem is no longer pending');
+          throw new BusinessException(
+            '4004',
+            'The linked additional problem is no longer pending',
+          );
         }
       }
 
@@ -569,7 +607,10 @@ export class QuotationService {
 
       if (payload.items !== undefined) {
         if (!payload.items.length) {
-          throw new BusinessException('4001', 'A quotation revision must contain at least one item');
+          throw new BusinessException(
+            '4001',
+            'A quotation revision must contain at least one item',
+          );
         }
         revisionItems = payload.items;
       }
@@ -598,7 +639,8 @@ export class QuotationService {
         validUntil: oldQuotation.validUntil,
         includeVat,
         taxPercent,
-        taxExemptReason: payload.taxExemptReason ?? oldQuotation.taxExemptReason,
+        taxExemptReason:
+          payload.taxExemptReason ?? oldQuotation.taxExemptReason,
         discountAmount,
         customerRemark: oldQuotation.customerRemark,
         internalRemark: oldQuotation.internalRemark,
@@ -629,12 +671,18 @@ export class QuotationService {
         (payload.additionalItems?.length ?? 0) > 0 &&
         payload.items === undefined;
       if (isAdditionalRepairRevision && !payload.additionalProblemId) {
-        throw new BusinessException('4001', 'Additional repair quotation requires the reported problem ID');
+        throw new BusinessException(
+          '4001',
+          'Additional repair quotation requires the reported problem ID',
+        );
       }
       if (
         oldQuotation.status !== EQuotationStatus.REJECTED &&
         !isAdditionalRepairRevision &&
-        !(oldQuotation.status === EQuotationStatus.PENDING_APPROVAL && payload.items !== undefined)
+        !(
+          oldQuotation.status === EQuotationStatus.PENDING_APPROVAL &&
+          payload.items !== undefined
+        )
       ) {
         throw new BusinessException(
           '4001',
@@ -642,28 +690,45 @@ export class QuotationService {
         );
       }
       const isPartialApprovalRevision =
-        oldQuotation.status === EQuotationStatus.PENDING_APPROVAL && payload.items !== undefined;
-      if (isPartialApprovalRevision && (!payload.customerName?.trim() || !payload.method)) {
-        throw new BusinessException('4001', 'Partial approval requires customer name and approval method');
+        oldQuotation.status === EQuotationStatus.PENDING_APPROVAL &&
+        payload.items !== undefined;
+      if (
+        isPartialApprovalRevision &&
+        (!payload.customerName?.trim() || !payload.method)
+      ) {
+        throw new BusinessException(
+          '4001',
+          'Partial approval requires customer name and approval method',
+        );
       }
       if (isPartialApprovalRevision) {
         if (payload.items!.length >= oldQuotation.items.length) {
-          throw new BusinessException('4001', 'Partial approval revision must contain fewer items than the original quotation');
+          throw new BusinessException(
+            '4001',
+            'Partial approval revision must contain fewer items than the original quotation',
+          );
         }
         const hasInvalidItem = payload.items!.some((item) => {
-          const original = oldQuotation.items.find((candidate) =>
-            candidate.itemType === item.itemType &&
-            (item.itemType === EQuotationItemType.PART
-              ? String(candidate.productId) === String(item.productId)
-              : candidate.description === item.description),
+          const original = oldQuotation.items.find(
+            (candidate) =>
+              candidate.itemType === item.itemType &&
+              (item.itemType === EQuotationItemType.PART
+                ? String(candidate.productId) === String(item.productId)
+                : candidate.description === item.description),
           );
-          return !original ||
+          return (
+            !original ||
             item.quantity > original.quantity ||
-            (item.itemType !== EQuotationItemType.PART && item.unitPrice !== original.unitPrice) ||
-            (item.discountAmount ?? 0) !== (original.discountAmount ?? 0);
+            (item.itemType !== EQuotationItemType.PART &&
+              item.unitPrice !== original.unitPrice) ||
+            (item.discountAmount ?? 0) !== (original.discountAmount ?? 0)
+          );
         });
         if (hasInvalidItem) {
-          throw new BusinessException('4001', 'Partial approval revision may only keep original quotation items');
+          throw new BusinessException(
+            '4001',
+            'Partial approval revision may only keep original quotation items',
+          );
         }
       }
       if (isPartialApprovalRevision) {
@@ -681,28 +746,48 @@ export class QuotationService {
         workOrder.currentQuotationId &&
         String(workOrder.currentQuotationId) !== oldQuotation.id
       ) {
-        throw new BusinessException('4001', 'Only the current quotation can add repair items');
+        throw new BusinessException(
+          '4001',
+          'Only the current quotation can add repair items',
+        );
       }
       const additionalProblemId = isAdditionalRepairRevision
         ? payload.additionalProblemId
-        : payload.additionalProblemId ?? oldQuotation.additionalProblemId?.toString();
-      const hasPendingAdditionalProblems = await this.taskRepository.hasPendingAdditionalProblems(
-        workOrder.workOrderNo,
-        session,
-      );
+        : (payload.additionalProblemId ??
+          oldQuotation.additionalProblemId?.toString());
+      const hasPendingAdditionalProblems =
+        await this.taskRepository.hasPendingAdditionalProblems(
+          workOrder.workOrderNo,
+          session,
+        );
       if (
-        (workOrder.status === EWorkOrderStatus.HOLD || hasPendingAdditionalProblems) &&
+        (workOrder.status === EWorkOrderStatus.HOLD ||
+          hasPendingAdditionalProblems) &&
         !additionalProblemId
       ) {
-        throw new BusinessException('4001', 'A quotation created while an additional problem is pending must be linked to that problem');
+        throw new BusinessException(
+          '4001',
+          'A quotation created while an additional problem is pending must be linked to that problem',
+        );
       }
-      if (!isAdditionalRepairRevision && oldQuotation.additionalProblemId && payload.additionalProblemId &&
-          payload.additionalProblemId !== oldQuotation.additionalProblemId.toString()) {
-        throw new BusinessException('4001', 'Quotation revision must remain linked to the same additional problem');
+      if (
+        !isAdditionalRepairRevision &&
+        oldQuotation.additionalProblemId &&
+        payload.additionalProblemId &&
+        payload.additionalProblemId !==
+          oldQuotation.additionalProblemId.toString()
+      ) {
+        throw new BusinessException(
+          '4001',
+          'Quotation revision must remain linked to the same additional problem',
+        );
       }
       if (additionalProblemId) {
         if (!Types.ObjectId.isValid(additionalProblemId)) {
-          throw new BusinessException('4001', 'Additional problem ID is invalid');
+          throw new BusinessException(
+            '4001',
+            'Additional problem ID is invalid',
+          );
         }
         const task = await this.taskRepository.findPendingAdditionalProblem(
           workOrder.workOrderNo,
@@ -713,13 +798,22 @@ export class QuotationService {
           (item) => item._id.toString() === additionalProblemId,
         );
         if (!problem) {
-          throw new BusinessException('4001', 'Additional problem is not pending on this work order');
+          throw new BusinessException(
+            '4001',
+            'Additional problem is not pending on this work order',
+          );
         }
         // Older pending problems have no base quotation ID; they are still
         // bound to this work order and require customer approval of the revision.
-        if (isAdditionalRepairRevision && problem.reportedAgainstQuotationId &&
-            problem.reportedAgainstQuotationId.toString() !== oldQuotation.id) {
-          throw new BusinessException('4001', 'Additional problem was reported against a different quotation');
+        if (
+          isAdditionalRepairRevision &&
+          problem.reportedAgainstQuotationId &&
+          problem.reportedAgainstQuotationId.toString() !== oldQuotation.id
+        ) {
+          throw new BusinessException(
+            '4001',
+            'Additional problem was reported against a different quotation',
+          );
         }
       }
       const quotationData = await this.prepareQuotation(revisionPayload, user);
@@ -759,7 +853,10 @@ export class QuotationService {
       );
 
       if (!quotation) {
-        throw new BusinessException('5001', 'Failed to create quotation revision');
+        throw new BusinessException(
+          '5001',
+          'Failed to create quotation revision',
+        );
       }
 
       await this.workOrderService.updateCurrentQuotation(
@@ -782,7 +879,11 @@ export class QuotationService {
     return await this.quotationRepository.expireQuotation();
   }
 
-  async rejectQuotation(quotationNo: string, decision: RejectQuotationDto, user: AuthUser) {
+  async rejectQuotation(
+    quotationNo: string,
+    decision: RejectQuotationDto,
+    user: AuthUser,
+  ) {
     const session = await this.connection.startSession();
 
     try {
@@ -837,19 +938,31 @@ export class QuotationService {
         throw new BusinessException('4001', 'Quotation cannot be updated');
       }
 
-      const workOrder = await this.workOrderService.getWorkOrderById(payload.workOrderId);
-      const hasPendingAdditionalProblems = await this.taskRepository.hasPendingAdditionalProblems(
-        workOrder.workOrderNo,
-        session,
+      const workOrder = await this.workOrderService.getWorkOrderById(
+        payload.workOrderId,
       );
-      if (workOrder.status === EWorkOrderStatus.HOLD || hasPendingAdditionalProblems) {
-        const additionalProblemId = quotation.additionalProblemId?.toString();
-        if (!additionalProblemId || !await this.taskRepository.findPendingAdditionalProblem(
+      const hasPendingAdditionalProblems =
+        await this.taskRepository.hasPendingAdditionalProblems(
           workOrder.workOrderNo,
-          additionalProblemId,
           session,
-        )) {
-          throw new BusinessException('4001', 'A quotation can only be updated while linked to a pending additional problem');
+        );
+      if (
+        workOrder.status === EWorkOrderStatus.HOLD ||
+        hasPendingAdditionalProblems
+      ) {
+        const additionalProblemId = quotation.additionalProblemId?.toString();
+        if (
+          !additionalProblemId ||
+          !(await this.taskRepository.findPendingAdditionalProblem(
+            workOrder.workOrderNo,
+            additionalProblemId,
+            session,
+          ))
+        ) {
+          throw new BusinessException(
+            '4001',
+            'A quotation can only be updated while linked to a pending additional problem',
+          );
         }
       }
 

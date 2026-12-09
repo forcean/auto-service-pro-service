@@ -29,7 +29,15 @@ import {
 } from './dtos/appointment.dto';
 import { CreateWorkOrderDto } from '../work-order/dtos/work-order.dto';
 
-const APPOINTMENT_VIEW_ROLES = new Set(['SO', 'ADM', 'MNG', 'ACC', 'SAL', 'STC', 'MEC']);
+const APPOINTMENT_VIEW_ROLES = new Set([
+  'SO',
+  'ADM',
+  'MNG',
+  'ACC',
+  'SAL',
+  'STC',
+  'MEC',
+]);
 const APPOINTMENT_OPERATION_ROLES = new Set(['SO', 'ADM', 'MNG', 'SAL']);
 
 @Controller('appointments')
@@ -58,7 +66,8 @@ export class AppointmentController {
     @Req() { authUser }: Request,
   ) {
     this.ensureAppointmentViewer(authUser);
-    const appointment = await this.appointmentService.getAppointmentById(appointmentId);
+    const appointment =
+      await this.appointmentService.getAppointmentById(appointmentId);
     return this.hideAppointmentPhones(appointment, authUser.role);
   }
 
@@ -106,7 +115,11 @@ export class AppointmentController {
     @Req() { authUser }: Request,
   ) {
     this.ensureAuthenticated(authUser);
-    return this.appointmentService.createWorkOrder(appointmentId, dto, authUser!);
+    return this.appointmentService.createWorkOrder(
+      appointmentId,
+      dto,
+      authUser!,
+    );
   }
 
   @Post(':appointmentId/complete-pickup')
@@ -121,12 +134,17 @@ export class AppointmentController {
     return this.appointmentService.completePickup(appointmentId, authUser!);
   }
 
-  private ensureAppointmentViewer(authUser: Request['authUser']): asserts authUser {
+  private ensureAppointmentViewer(
+    authUser: Request['authUser'],
+  ): asserts authUser {
     if (!authUser) {
       throw new BusinessException('4013', 'No auth user found');
     }
     if (!APPOINTMENT_VIEW_ROLES.has(authUser.role)) {
-      throw new BusinessException('4030', 'Role is not allowed to read appointments');
+      throw new BusinessException(
+        '4030',
+        'Role is not allowed to read appointments',
+      );
     }
   }
 
@@ -134,12 +152,17 @@ export class AppointmentController {
     return sanitizeCustomerDataForRole(value, role);
   }
 
-  private ensureAppointmentOperator(authUser: Request['authUser']): asserts authUser {
+  private ensureAppointmentOperator(
+    authUser: Request['authUser'],
+  ): asserts authUser {
     if (!authUser) {
       throw new BusinessException('4013', 'No auth user found');
     }
     if (!APPOINTMENT_OPERATION_ROLES.has(authUser.role)) {
-      throw new BusinessException('4030', 'Role is not allowed to manage appointments');
+      throw new BusinessException(
+        '4030',
+        'Role is not allowed to manage appointments',
+      );
     }
   }
 

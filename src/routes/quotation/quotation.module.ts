@@ -7,10 +7,9 @@ import { WorkOrderModule } from '../work-order/work-order.module';
 import { ProductsModule } from '../products/products.module';
 
 @Module({
-  imports: [RepositoryModule,WorkOrderModule,
-ProductsModule],
-  providers: [QuotationService,DocumentNoService],
+  imports: [RepositoryModule, WorkOrderModule, ProductsModule],
+  providers: [QuotationService, DocumentNoService],
   controllers: [QuotationController],
-  exports:[QuotationService]
+  exports: [QuotationService],
 })
 export class QuotationModule {}

@@ -34,7 +34,9 @@ export class createVehicleCatalogBrandDto {
   @IsString({ message: 'brandCode must be string' })
   @IsNotEmpty({ message: 'brandCode is required' })
   @IsUppercase({ message: 'brandCode must be uppercase' })
-  @Matches(/^[A-Z0-9_-]+$/, { message: 'brandCode contains invalid characters' })
+  @Matches(/^[A-Z0-9_-]+$/, {
+    message: 'brandCode contains invalid characters',
+  })
   brandCode!: string;
 }
 

@@ -100,7 +100,9 @@ export class CreateQuotationDto {
 //  update data for quotation
 export class UpdateQuotationDto extends CreateQuotationDto {}
 
-export class CreateQuotationRevisionDto extends PartialType(CreateQuotationDto) {
+export class CreateQuotationRevisionDto extends PartialType(
+  CreateQuotationDto,
+) {
   @IsOptional()
   @IsMongoId()
   additionalProblemId?: string;

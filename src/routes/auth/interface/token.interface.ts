@@ -5,7 +5,6 @@ export interface IAuthTokenResponse {
   refreshTokenExpiresDt: string;
 }
 
-
 export interface ITokenRecord {
   publicId: string;
   accessToken: string;

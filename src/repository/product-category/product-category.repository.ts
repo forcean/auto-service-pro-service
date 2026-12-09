@@ -1,15 +1,16 @@
-import { Injectable } from "@nestjs/common";
-import { FilterQuery, Model } from "mongoose";
-import { ProductCategoriesEntity } from "./product-category.schema";
-import { InjectModel } from "@nestjs/mongoose";
-import { getProductCategoriesDto } from "src/routes/products/products.dto";
-import { AuthUser } from "src/types/user.type";
+import { Injectable } from '@nestjs/common';
+import { FilterQuery, Model } from 'mongoose';
+import { ProductCategoriesEntity } from './product-category.schema';
+import { InjectModel } from '@nestjs/mongoose';
+import { getProductCategoriesDto } from 'src/routes/products/products.dto';
+import { AuthUser } from 'src/types/user.type';
 
 @Injectable()
 export class ProductCategoriesRepository {
   constructor(
-    @InjectModel(ProductCategoriesEntity.name, 'autoservice') private readonly productCategoriesEntity: Model<ProductCategoriesEntity>,
-  ) { }
+    @InjectModel(ProductCategoriesEntity.name, 'autoservice')
+    private readonly productCategoriesEntity: Model<ProductCategoriesEntity>,
+  ) {}
 
   async getProductCategories(dto: getProductCategoriesDto) {
     const query: FilterQuery<ProductCategoriesEntity> = {

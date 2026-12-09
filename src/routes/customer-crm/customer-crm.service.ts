@@ -16,7 +16,8 @@ export class CustomerCrmService {
   }
 
   async findCustomerDetail(phoneNumber: string) {
-    const detail = await this.customerCrmRepository.findCustomerDetail(phoneNumber);
+    const detail =
+      await this.customerCrmRepository.findCustomerDetail(phoneNumber);
     if (!detail) {
       throw new BusinessException('4040', 'Customer not found');
     }

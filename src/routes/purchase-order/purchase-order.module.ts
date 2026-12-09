@@ -8,7 +8,12 @@ import { AccountingModule } from '../accounting/accounting.module';
 import { PartIssueModule } from '../part-issue/part-issue.module';
 
 @Module({
-  imports: [RepositoryModule, StockManagementModule, AccountingModule, PartIssueModule],
+  imports: [
+    RepositoryModule,
+    StockManagementModule,
+    AccountingModule,
+    PartIssueModule,
+  ],
   controllers: [PurchaseOrderController],
   providers: [PurchaseOrderService, DocumentNoService],
   exports: [PurchaseOrderService],

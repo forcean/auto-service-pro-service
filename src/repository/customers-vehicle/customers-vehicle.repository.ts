@@ -225,11 +225,14 @@ export class CustomersVehicleRepository {
       return { registrationDt: 'desc' };
     }
 
-    const mappedSort = Object.entries(sortBy).reduce<SortCriterial>((result, [field, direction]) => {
-      const databaseField = fieldMap[field];
-      if (databaseField) result[databaseField] = direction;
-      return result;
-    }, {}) || { registrationDt: 'desc' };
+    const mappedSort = Object.entries(sortBy).reduce<SortCriterial>(
+      (result, [field, direction]) => {
+        const databaseField = fieldMap[field];
+        if (databaseField) result[databaseField] = direction;
+        return result;
+      },
+      {},
+    ) || { registrationDt: 'desc' };
 
     return Object.keys(mappedSort).length
       ? mappedSort

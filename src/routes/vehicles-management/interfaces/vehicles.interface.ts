@@ -20,8 +20,8 @@ export interface IVehicleModelsResponse {
   vehicleModels: IIVehicleModels[];
 }
 
-export interface IEngines{
-  code: string; 
+export interface IEngines {
+  code: string;
   fuel: string;
 }
 

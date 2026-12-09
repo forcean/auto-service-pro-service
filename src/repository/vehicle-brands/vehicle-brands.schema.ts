@@ -1,4 +1,4 @@
-import { Prop, Schema, SchemaFactory } from "@nestjs/mongoose";
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 
 @Schema({ collection: 'vehicleBrands' })
 export class VehicleBrandsEntity {
@@ -12,4 +12,5 @@ export class VehicleBrandsEntity {
   isActive!: boolean;
 }
 
-export const VehicleBrandsSchema = SchemaFactory.createForClass(VehicleBrandsEntity);
+export const VehicleBrandsSchema =
+  SchemaFactory.createForClass(VehicleBrandsEntity);

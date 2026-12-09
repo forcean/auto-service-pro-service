@@ -30,9 +30,11 @@ export class CustomerRepository {
 
   /** Idempotently adopts pre-master records. Safe to call before Phase 1 reads. */
   async ensureLegacyBackfill() {
-    const legacyVehicles = await this.vehicleModel.find({
-      $or: [{ customerId: { $exists: false } }, { customerId: null }],
-    }).lean();
+    const legacyVehicles = await this.vehicleModel
+      .find({
+        $or: [{ customerId: { $exists: false } }, { customerId: null }],
+      })
+      .lean();
     if (!legacyVehicles.length) return;
 
     const byPhone = new Map<string, any[]>();
@@ -47,20 +49,26 @@ export class CustomerRepository {
     for (const [phoneNumberNormalized, vehicles] of byPhone) {
       const first = vehicles[0];
       const names = new Set(
-        vehicles.map((vehicle) => `${this.clean(vehicle.firstname)} ${this.clean(vehicle.lastname)}`.trim().toLocaleLowerCase()),
+        vehicles.map((vehicle) =>
+          `${this.clean(vehicle.firstname)} ${this.clean(vehicle.lastname)}`
+            .trim()
+            .toLocaleLowerCase(),
+        ),
       );
-      const customer = await this.customerModel.findOneAndUpdate(
-        { phoneNumberNormalized },
-        {
-          $setOnInsert: {
-            ...this.cleanPayload(first),
-            phoneNumberNormalized,
-            createdBy: first.createdBy ?? 'LEGACY_BACKFILL',
+      const customer = await this.customerModel
+        .findOneAndUpdate(
+          { phoneNumberNormalized },
+          {
+            $setOnInsert: {
+              ...this.cleanPayload(first),
+              phoneNumberNormalized,
+              createdBy: first.createdBy ?? 'LEGACY_BACKFILL',
+            },
+            ...(names.size > 1 ? { $set: { needsReview: true } } : {}),
           },
-          ...(names.size > 1 ? { $set: { needsReview: true } } : {}),
-        },
-        { new: true, upsert: true },
-      ).lean();
+          { new: true, upsert: true },
+        )
+        .lean();
       if (!customer) continue;
       await this.vehicleModel.updateMany(
         { _id: { $in: vehicles.map((vehicle) => vehicle._id) } },
@@ -73,7 +81,12 @@ export class CustomerRepository {
     await this.ensureLegacyBackfill();
     const filter = this.buildSearchFilter(query.search);
     const [customers, total] = await Promise.all([
-      this.customerModel.find(filter).sort({ updatedAt: -1, firstname: 1 }).skip((query.page - 1) * query.limit).limit(query.limit).lean(),
+      this.customerModel
+        .find(filter)
+        .sort({ updatedAt: -1, firstname: 1 })
+        .skip((query.page - 1) * query.limit)
+        .limit(query.limit)
+        .lean(),
       this.customerModel.countDocuments(filter),
     ]);
     const ids = customers.map((customer) => customer._id);
@@ -90,15 +103,21 @@ export class CustomerRepository {
               vehicleCount: { $sum: 1 },
               vehicles: {
                 $push: {
-                  id: '$_id', licensePlate: '$licensePlate', province: '$province',
-                  brand: '$vehicle.brand', model: '$vehicle.model', mileage: '$mileage',
+                  id: '$_id',
+                  licensePlate: '$licensePlate',
+                  province: '$province',
+                  brand: '$vehicle.brand',
+                  model: '$vehicle.model',
+                  mileage: '$mileage',
                 },
               },
             },
           },
         ])
       : [];
-    const vehicleByCustomer = new Map(vehicleRows.map((row) => [String(row._id), row]));
+    const vehicleByCustomer = new Map(
+      vehicleRows.map((row) => [String(row._id), row]),
+    );
     return {
       page: query.page,
       limit: query.limit,
@@ -125,9 +144,14 @@ export class CustomerRepository {
   async create(payload: CustomerPayload, user: AuthUser) {
     const prepared = this.cleanPayload(payload);
     const normalized = this.normalizePhone(prepared.phoneNumber);
-    const existing = await this.customerModel.findOne({ phoneNumberNormalized: normalized }).lean();
+    const existing = await this.customerModel
+      .findOne({ phoneNumberNormalized: normalized })
+      .lean();
     if (existing) {
-      throw new BusinessException('4090', 'A customer with this phone number already exists');
+      throw new BusinessException(
+        '4090',
+        'A customer with this phone number already exists',
+      );
     }
     const customer = await this.customerModel.create({
       ...prepared,
@@ -142,19 +166,38 @@ export class CustomerRepository {
     if (!existing) throw new BusinessException('4040', 'Customer not found');
     const prepared = this.cleanPayload({ ...existing, ...payload });
     const phoneNumberNormalized = this.normalizePhone(prepared.phoneNumber);
-    const conflict = await this.customerModel.findOne({
-      phoneNumberNormalized,
-      _id: { $ne: existing._id },
-    }).lean();
-    if (conflict) throw new BusinessException('4090', 'A customer with this phone number already exists');
+    const conflict = await this.customerModel
+      .findOne({
+        phoneNumberNormalized,
+        _id: { $ne: existing._id },
+      })
+      .lean();
+    if (conflict)
+      throw new BusinessException(
+        '4090',
+        'A customer with this phone number already exists',
+      );
 
-    const customer = await this.customerModel.findByIdAndUpdate(
-      id,
-      { $set: { ...prepared, phoneNumberNormalized, updatedBy: user.publicId, needsReview: false } },
-      { new: true },
-    ).lean();
-    if (!customer) throw new BusinessException('5003', 'Failed to update customer');
-    await this.vehicleModel.updateMany({ customerId: customer._id }, { $set: this.vehicleSnapshot(customer) });
+    const customer = await this.customerModel
+      .findByIdAndUpdate(
+        id,
+        {
+          $set: {
+            ...prepared,
+            phoneNumberNormalized,
+            updatedBy: user.publicId,
+            needsReview: false,
+          },
+        },
+        { new: true },
+      )
+      .lean();
+    if (!customer)
+      throw new BusinessException('5003', 'Failed to update customer');
+    await this.vehicleModel.updateMany(
+      { customerId: customer._id },
+      { $set: this.vehicleSnapshot(customer) },
+    );
     return customer;
   }
 
@@ -165,7 +208,8 @@ export class CustomerRepository {
   ) {
     if (payload.customerId) {
       const selected = await this.findById(payload.customerId);
-      if (!selected) throw new BusinessException('4040', 'Selected customer not found');
+      if (!selected)
+        throw new BusinessException('4040', 'Selected customer not found');
       return selected;
     }
     if (currentVehicle?.customerId) {
@@ -177,25 +221,37 @@ export class CustomerRepository {
     const firstname = payload.firstname ?? currentVehicle?.firstname;
     const lastname = payload.lastname ?? currentVehicle?.lastname;
     if (!phoneNumber || !firstname || !lastname) {
-      throw new BusinessException('4001', 'Select an existing customer or provide a complete new customer profile');
+      throw new BusinessException(
+        '4001',
+        'Select an existing customer or provide a complete new customer profile',
+      );
     }
     const normalized = this.normalizePhone(phoneNumber);
-    const existing = await this.customerModel.findOne({ phoneNumberNormalized: normalized }).lean();
+    const existing = await this.customerModel
+      .findOne({ phoneNumberNormalized: normalized })
+      .lean();
     if (existing) {
       if (!this.sameName(existing, firstname, lastname)) {
-        throw new BusinessException('4090', 'This phone number belongs to an existing customer. Select that profile instead.');
+        throw new BusinessException(
+          '4090',
+          'This phone number belongs to an existing customer. Select that profile instead.',
+        );
       }
       return existing;
     }
-    return this.create({
-      firstname,
-      lastname,
-      phoneNumber,
-      billingName: payload.billingName ?? currentVehicle?.billingName,
-      taxId: payload.taxId ?? currentVehicle?.taxId,
-      billingAddress: payload.billingAddress ?? currentVehicle?.billingAddress,
-      branchNo: payload.branchNo ?? currentVehicle?.branchNo,
-    }, user);
+    return this.create(
+      {
+        firstname,
+        lastname,
+        phoneNumber,
+        billingName: payload.billingName ?? currentVehicle?.billingName,
+        taxId: payload.taxId ?? currentVehicle?.taxId,
+        billingAddress:
+          payload.billingAddress ?? currentVehicle?.billingAddress,
+        branchNo: payload.branchNo ?? currentVehicle?.branchNo,
+      },
+      user,
+    );
   }
 
   vehicleSnapshot(customer: any) {
@@ -213,7 +269,11 @@ export class CustomerRepository {
 
   toResponse(customer: any) {
     const { _id, ...rest } = customer;
-    return { ...rest, id: String(_id), customerName: `${customer.firstname} ${customer.lastname}`.trim() };
+    return {
+      ...rest,
+      id: String(_id),
+      customerName: `${customer.firstname} ${customer.lastname}`.trim(),
+    };
   }
 
   private buildSearchFilter(search?: string) {
@@ -223,8 +283,13 @@ export class CustomerRepository {
     const normalized = this.normalizePhone(value);
     return {
       $or: [
-        { firstname: pattern }, { lastname: pattern }, { billingName: pattern },
-        { phoneNumber: pattern }, ...(normalized ? [{ phoneNumberNormalized: { $regex: normalized } }] : []),
+        { firstname: pattern },
+        { lastname: pattern },
+        { billingName: pattern },
+        { phoneNumber: pattern },
+        ...(normalized
+          ? [{ phoneNumberNormalized: { $regex: normalized } }]
+          : []),
       ],
     };
   }
@@ -242,12 +307,24 @@ export class CustomerRepository {
   }
 
   private sameName(customer: any, firstname: string, lastname: string) {
-    return this.clean(customer.firstname).toLocaleLowerCase() === this.clean(firstname).toLocaleLowerCase()
-      && this.clean(customer.lastname).toLocaleLowerCase() === this.clean(lastname).toLocaleLowerCase();
+    return (
+      this.clean(customer.firstname).toLocaleLowerCase() ===
+        this.clean(firstname).toLocaleLowerCase() &&
+      this.clean(customer.lastname).toLocaleLowerCase() ===
+        this.clean(lastname).toLocaleLowerCase()
+    );
   }
 
-  private normalizePhone(value?: string) { return this.clean(value).replace(/\D/g, ''); }
-  private clean(value?: string) { return (value ?? '').trim().replace(/\s+/g, ' '); }
-  private optional(value?: string) { return this.clean(value) || undefined; }
-  private escapeRegex(value: string) { return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+  private normalizePhone(value?: string) {
+    return this.clean(value).replace(/\D/g, '');
+  }
+  private clean(value?: string) {
+    return (value ?? '').trim().replace(/\s+/g, ' ');
+  }
+  private optional(value?: string) {
+    return this.clean(value) || undefined;
+  }
+  private escapeRegex(value: string) {
+    return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
 }

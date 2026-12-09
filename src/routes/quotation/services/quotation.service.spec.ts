@@ -36,13 +36,15 @@ describe('QuotationService work-order status flow', () => {
     );
 
     const result = await (service as any).prepareQuotation({
-      items: [{
-        itemType: 'LABOR',
-        description: 'Labor',
-        quantity: 3,
-        unitPrice: 0.1,
-        discountAmount: 0.1,
-      }],
+      items: [
+        {
+          itemType: 'LABOR',
+          description: 'Labor',
+          quantity: 3,
+          unitPrice: 0.1,
+          discountAmount: 0.1,
+        },
+      ],
       includeVat: true,
       taxPercent: 7,
       discountAmount: 0.05,
@@ -65,20 +67,32 @@ describe('QuotationService work-order status flow', () => {
       {} as any,
     );
     const quotation = {
-      items: [{ itemType: 'LABOR', description: 'Labor', quantity: 1, unitPrice: 100 }],
+      items: [
+        {
+          itemType: 'LABOR',
+          description: 'Labor',
+          quantity: 1,
+          unitPrice: 100,
+        },
+      ],
       includeVat: false,
       taxPercent: 7,
       taxExemptReason: 'Tax-exempt transaction reference',
     };
 
-    await expect((service as any).prepareQuotation(quotation, { role: 'SAL' }))
-      .rejects.toThrow('Business Exception');
-    await expect((service as any).prepareQuotation(
-      { ...quotation, taxExemptReason: undefined },
-      { role: 'ACC' },
-    )).rejects.toThrow('Business Exception');
+    await expect(
+      (service as any).prepareQuotation(quotation, { role: 'SAL' }),
+    ).rejects.toThrow('Business Exception');
+    await expect(
+      (service as any).prepareQuotation(
+        { ...quotation, taxExemptReason: undefined },
+        { role: 'ACC' },
+      ),
+    ).rejects.toThrow('Business Exception');
 
-    const result = await (service as any).prepareQuotation(quotation, { role: 'ACC' });
+    const result = await (service as any).prepareQuotation(quotation, {
+      role: 'ACC',
+    });
     expect(result.includeVat).toBe(false);
     expect(result.taxPercent).toBe(7);
     expect(result.taxExemptReason).toBe(quotation.taxExemptReason);
@@ -95,17 +109,31 @@ describe('QuotationService work-order status flow', () => {
       {} as any,
     );
 
-    await expect((service as any).prepareQuotation({
-      items: [{ itemType: 'LABOR', description: 'Labor', quantity: 1, unitPrice: 100 }],
-      includeVat: true,
-      taxPercent: 10,
-    }, { role: 'SAL' })).rejects.toThrow('Business Exception');
+    await expect(
+      (service as any).prepareQuotation(
+        {
+          items: [
+            {
+              itemType: 'LABOR',
+              description: 'Labor',
+              quantity: 1,
+              unitPrice: 100,
+            },
+          ],
+          includeVat: true,
+          taxPercent: 10,
+        },
+        { role: 'SAL' },
+      ),
+    ).rejects.toThrow('Business Exception');
   });
 
   it('creates quotations as drafts so they can be explicitly submitted', async () => {
     const session = createSession();
     const quotationRepository = {
-      createQuotation: jest.fn().mockResolvedValue({ _id: { toString: () => 'quote-id' } }),
+      createQuotation: jest
+        .fn()
+        .mockResolvedValue({ _id: { toString: () => 'quote-id' } }),
     };
     const workOrderService = {
       getWorkOrderById: jest.fn().mockResolvedValue({}),
@@ -117,7 +145,9 @@ describe('QuotationService work-order status flow', () => {
       workOrderService as any,
       { generate: jest.fn().mockResolvedValue('QT-1') } as any,
       {} as any,
-      { hasPendingAdditionalProblems: jest.fn().mockResolvedValue(false) } as any,
+      {
+        hasPendingAdditionalProblems: jest.fn().mockResolvedValue(false),
+      } as any,
     );
     jest.spyOn(service as any, 'prepareQuotation').mockResolvedValue({
       includeVat: false,
@@ -131,7 +161,10 @@ describe('QuotationService work-order status flow', () => {
       items: [],
     });
 
-    await service.createQuotation({ workOrderId: 'work-order-id' } as any, user);
+    await service.createQuotation(
+      { workOrderId: 'work-order-id' } as any,
+      user,
+    );
 
     expect(quotationRepository.createQuotation).toHaveBeenCalledWith(
       expect.objectContaining({ status: EQuotationStatus.DRAFT }),
@@ -155,11 +188,14 @@ describe('QuotationService work-order status flow', () => {
       workOrderService as any,
       { generate: jest.fn().mockResolvedValue('QT-1') } as any,
       {} as any,
-      { hasPendingAdditionalProblems: jest.fn().mockResolvedValue(true) } as any,
+      {
+        hasPendingAdditionalProblems: jest.fn().mockResolvedValue(true),
+      } as any,
     );
 
-    await expect(service.createQuotation({ workOrderId: 'work-order-id' } as any, user))
-      .rejects.toThrow('Business Exception');
+    await expect(
+      service.createQuotation({ workOrderId: 'work-order-id' } as any, user),
+    ).rejects.toThrow('Business Exception');
     expect(quotationRepository.createQuotation).not.toHaveBeenCalled();
   });
 
@@ -171,7 +207,9 @@ describe('QuotationService work-order status flow', () => {
       }),
     };
     const workOrderService = {
-      getWorkOrderByNo: jest.fn().mockResolvedValue({ status: EWorkOrderStatus.WAITING_QUOTATION }),
+      getWorkOrderByNo: jest
+        .fn()
+        .mockResolvedValue({ status: EWorkOrderStatus.WAITING_QUOTATION }),
       updateStatus: jest.fn().mockResolvedValue({}),
     };
     const service = new QuotationService(
@@ -193,10 +231,16 @@ describe('QuotationService work-order status flow', () => {
     await service.submitForApproval('QT-1', user);
 
     expect(quotationRepository.updateStatus).toHaveBeenCalledWith(
-      'quote-id', EQuotationStatus.PENDING_APPROVAL, user, session,
+      'quote-id',
+      EQuotationStatus.PENDING_APPROVAL,
+      user,
+      session,
     );
     expect(workOrderService.updateStatus).toHaveBeenCalledWith(
-      'WO-1', EWorkOrderStatus.WAITING_APPROVAL, user, session,
+      'WO-1',
+      EWorkOrderStatus.WAITING_APPROVAL,
+      user,
+      session,
     );
     expect(session.commitTransaction).toHaveBeenCalled();
   });
@@ -234,10 +278,12 @@ describe('QuotationService work-order status flow', () => {
     const taskRepository = {
       hasPendingAdditionalProblems: jest.fn().mockResolvedValue(true),
       findPendingAdditionalProblem: jest.fn().mockResolvedValue({
-        additionalProblems: [{
-          _id: new Types.ObjectId(additionalProblemId),
-          reportedAgainstQuotationId: { toString: () => 'quote-id' },
-        }],
+        additionalProblems: [
+          {
+            _id: new Types.ObjectId(additionalProblemId),
+            reportedAgainstQuotationId: { toString: () => 'quote-id' },
+          },
+        ],
       }),
     };
     const service = new QuotationService(
@@ -261,7 +307,10 @@ describe('QuotationService work-order status flow', () => {
       items: [originalItem],
       workOrder: { id: 'work-order-id', workOrderNo: 'WO-1' },
     } as any);
-    const revisionItems = [originalItem, { itemType: 'PART', sku: 'NEW-1', quantity: 1 }];
+    const revisionItems = [
+      originalItem,
+      { itemType: 'PART', sku: 'NEW-1', quantity: 1 },
+    ];
     jest.spyOn(service as any, 'prepareQuotation').mockResolvedValue({
       includeVat: true,
       taxPercent: 7,
@@ -274,10 +323,21 @@ describe('QuotationService work-order status flow', () => {
       items: revisionItems,
     });
 
-    await service.createRevision('quote-id', {
-      additionalProblemId,
-      additionalItems: [{ itemType: 'PART', productId: 'new-product', sku: 'NEW-1', quantity: 1 }],
-    } as any, user);
+    await service.createRevision(
+      'quote-id',
+      {
+        additionalProblemId,
+        additionalItems: [
+          {
+            itemType: 'PART',
+            productId: 'new-product',
+            sku: 'NEW-1',
+            quantity: 1,
+          },
+        ],
+      } as any,
+      user,
+    );
 
     const preparedPayload = (service as any).prepareQuotation.mock.calls[0][0];
     expect(preparedPayload.items).toHaveLength(2);
@@ -285,7 +345,11 @@ describe('QuotationService work-order status flow', () => {
       expect.objectContaining({ productId: 'old-product', sku: 'OLD-1' }),
     );
     expect(preparedPayload.items[1]).toEqual(
-      expect.objectContaining({ productId: 'new-product', sku: 'NEW-1', quantity: 1 }),
+      expect.objectContaining({
+        productId: 'new-product',
+        sku: 'NEW-1',
+        quantity: 1,
+      }),
     );
     expect(quotationRepository.createQuotation).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -303,42 +367,87 @@ describe('QuotationService work-order status flow', () => {
       session,
     );
     expect(taskRepository.findPendingAdditionalProblem).toHaveBeenCalledWith(
-      'WO-1', additionalProblemId, session,
+      'WO-1',
+      additionalProblemId,
+      session,
     );
 
     taskRepository.findPendingAdditionalProblem.mockResolvedValue({
       additionalProblems: [{ _id: new Types.ObjectId(additionalProblemId) }],
     });
-    await expect(service.createRevision('quote-id', {
-      additionalProblemId,
-      additionalItems: [{ itemType: 'PART', productId: 'new-product', sku: 'NEW-1', quantity: 1 }],
-    } as any, user)).resolves.toBeDefined();
+    await expect(
+      service.createRevision(
+        'quote-id',
+        {
+          additionalProblemId,
+          additionalItems: [
+            {
+              itemType: 'PART',
+              productId: 'new-product',
+              sku: 'NEW-1',
+              quantity: 1,
+            },
+          ],
+        } as any,
+        user,
+      ),
+    ).resolves.toBeDefined();
 
     quotationRepository.markOldVersion.mockClear();
     taskRepository.findPendingAdditionalProblem.mockResolvedValue(null);
-    await expect(service.createRevision('quote-id', {
-      additionalProblemId,
-      additionalItems: [{ itemType: 'PART', productId: 'new-product', sku: 'NEW-1', quantity: 1 }],
-    } as any, user)).rejects.toThrow('Business Exception');
+    await expect(
+      service.createRevision(
+        'quote-id',
+        {
+          additionalProblemId,
+          additionalItems: [
+            {
+              itemType: 'PART',
+              productId: 'new-product',
+              sku: 'NEW-1',
+              quantity: 1,
+            },
+          ],
+        } as any,
+        user,
+      ),
+    ).rejects.toThrow('Business Exception');
     expect(quotationRepository.markOldVersion).not.toHaveBeenCalled();
 
     taskRepository.findPendingAdditionalProblem.mockResolvedValue({
-      additionalProblems: [{
-        _id: new Types.ObjectId(additionalProblemId),
-        reportedAgainstQuotationId: { toString: () => 'another-quote-id' },
-      }],
+      additionalProblems: [
+        {
+          _id: new Types.ObjectId(additionalProblemId),
+          reportedAgainstQuotationId: { toString: () => 'another-quote-id' },
+        },
+      ],
     });
-    await expect(service.createRevision('quote-id', {
-      additionalProblemId,
-      additionalItems: [{ itemType: 'PART', productId: 'new-product', sku: 'NEW-1', quantity: 1 }],
-    } as any, user)).rejects.toThrow('Business Exception');
+    await expect(
+      service.createRevision(
+        'quote-id',
+        {
+          additionalProblemId,
+          additionalItems: [
+            {
+              itemType: 'PART',
+              productId: 'new-product',
+              sku: 'NEW-1',
+              quantity: 1,
+            },
+          ],
+        } as any,
+        user,
+      ),
+    ).rejects.toThrow('Business Exception');
     expect(quotationRepository.markOldVersion).not.toHaveBeenCalled();
   });
 
   it('keeps an active work order in repair after customer approves an additional quotation', async () => {
     const session = createSession();
     const quotationRepository = {
-      approveQuotation: jest.fn().mockResolvedValue({ _id: { toString: () => 'quote-id' } }),
+      approveQuotation: jest
+        .fn()
+        .mockResolvedValue({ _id: { toString: () => 'quote-id' } }),
     };
     const workOrderService = {
       getWorkOrderByNo: jest.fn().mockResolvedValue({
@@ -348,7 +457,9 @@ describe('QuotationService work-order status flow', () => {
       updateStatus: jest.fn(),
     };
     const taskRepository = {
-      findPendingAdditionalProblem: jest.fn().mockResolvedValue({ additionalProblems: [] }),
+      findPendingAdditionalProblem: jest
+        .fn()
+        .mockResolvedValue({ additionalProblems: [] }),
     };
     const service = new QuotationService(
       { startSession: jest.fn().mockResolvedValue(session) } as any,
@@ -374,7 +485,9 @@ describe('QuotationService work-order status flow', () => {
 
     expect(workOrderService.updateStatus).not.toHaveBeenCalled();
     expect(taskRepository.findPendingAdditionalProblem).toHaveBeenCalledWith(
-      'WO-1', 'problem-id', session,
+      'WO-1',
+      'problem-id',
+      session,
     );
     expect(session.commitTransaction).toHaveBeenCalled();
   });
@@ -382,10 +495,14 @@ describe('QuotationService work-order status flow', () => {
   it('recovers legacy pending quotations by applying both valid transitions', async () => {
     const session = createSession();
     const quotationRepository = {
-      approveQuotation: jest.fn().mockResolvedValue({ _id: { toString: () => 'quote-id' } }),
+      approveQuotation: jest
+        .fn()
+        .mockResolvedValue({ _id: { toString: () => 'quote-id' } }),
     };
     const workOrderService = {
-      getWorkOrderByNo: jest.fn().mockResolvedValue({ status: EWorkOrderStatus.WAITING_QUOTATION }),
+      getWorkOrderByNo: jest
+        .fn()
+        .mockResolvedValue({ status: EWorkOrderStatus.WAITING_QUOTATION }),
       updateStatus: jest.fn().mockResolvedValue({}),
     };
     const service = new QuotationService(
@@ -404,7 +521,11 @@ describe('QuotationService work-order status flow', () => {
       workOrder: { workOrderNo: 'WO-1' },
     } as any);
 
-    await service.approveQuotation('QT-1', { customerName: 'Customer', method: 'PHONE' } as any, user);
+    await service.approveQuotation(
+      'QT-1',
+      { customerName: 'Customer', method: 'PHONE' } as any,
+      user,
+    );
 
     expect(workOrderService.updateStatus.mock.calls).toEqual([
       ['WO-1', EWorkOrderStatus.WAITING_APPROVAL, user, session],

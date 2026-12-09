@@ -70,9 +70,9 @@ export function getRequiredExecutionTasks<T extends WorkOrderProgressTask>(
   );
 }
 
-export function getActiveRequiredExecutionTasks<T extends WorkOrderProgressTask>(
-  tasks: readonly T[],
-): T[] {
+export function getActiveRequiredExecutionTasks<
+  T extends WorkOrderProgressTask,
+>(tasks: readonly T[]): T[] {
   return getRequiredExecutionTasks(tasks).filter(
     (task) => task.status !== ETaskStatus.CANCELLED,
   );

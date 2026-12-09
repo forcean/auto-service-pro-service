@@ -1,12 +1,14 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, Types } from 'mongoose';
-import { EFuelLevel, EWorkOrderStatus } from 'src/routes/work-order/enums/work-order.enum';
+import {
+  EFuelLevel,
+  EWorkOrderStatus,
+} from 'src/routes/work-order/enums/work-order.enum';
 import { VehiclesEntity } from '../vehicles/vehicles.schema';
 import { UsersEntity } from '../users/users.schema';
 import { CustomersVehicleEntity } from '../customers-vehicle/customers-vehicle.schema';
 
 export type WorkOrderDocument = HydratedDocument<WorkOrderEntity>;
-
 
 @Schema({ _id: false })
 export class Complaint {
@@ -76,7 +78,12 @@ export class WorkOrderEntity {
   @Prop({ type: Types.ObjectId, ref: 'AppointmentEntity', index: true })
   appointmentId?: Types.ObjectId;
 
-  @Prop({ type: String, enum: ['STANDARD', 'WARRANTY'], default: 'STANDARD', index: true })
+  @Prop({
+    type: String,
+    enum: ['STANDARD', 'WARRANTY'],
+    default: 'STANDARD',
+    index: true,
+  })
   workOrderType!: 'STANDARD' | 'WARRANTY';
 
   /** Warranty jobs are operational work but must never be invoiced to the customer. */

@@ -10,7 +10,13 @@ import { BillingPaymentController } from './billing-payment.controller';
 import { AccountingModule } from '../accounting/accounting.module';
 
 @Module({
-  imports: [RepositoryModule, WorkOrderModule, QuotationModule, TaskModule, AccountingModule],
+  imports: [
+    RepositoryModule,
+    WorkOrderModule,
+    QuotationModule,
+    TaskModule,
+    AccountingModule,
+  ],
   providers: [BillingService, DocumentNoService],
   controllers: [BillingController, BillingPaymentController],
   exports: [BillingService],

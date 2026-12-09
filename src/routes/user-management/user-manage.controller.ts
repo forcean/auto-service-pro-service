@@ -85,7 +85,11 @@ export class UserManageController {
     @Req() { authUser }: Request,
   ) {
     if (!authUser) throw new BusinessException('4013', 'No auth user found');
-    await this.userManageService.setUserActiveStatus(userId, dto.activeFlag, authUser);
+    await this.userManageService.setUserActiveStatus(
+      userId,
+      dto.activeFlag,
+      authUser,
+    );
   }
 
   @Get('getListUsers')

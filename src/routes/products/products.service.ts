@@ -120,7 +120,12 @@ export class ProductsService {
       }
 
       if (dto.stockInfo) {
-        const res = this.buildCreateStock(dto.stockInfo, createProduct.id, sku, dto.price?.cost);
+        const res = this.buildCreateStock(
+          dto.stockInfo,
+          createProduct.id,
+          sku,
+          dto.price?.cost,
+        );
         const stocked = await this.stockManagementService.createStock(
           res,
           authUser,
@@ -200,9 +205,13 @@ export class ProductsService {
     this.ensureCatalogAccess(authUser);
 
     const code = this.normalizeCode(dto.code);
-    const duplicate = await this.productCategoriesRepository.getCategoryByCode(code);
+    const duplicate =
+      await this.productCategoriesRepository.getCategoryByCode(code);
     if (duplicate) {
-      throw new BusinessException('4091', 'Product category code already exists');
+      throw new BusinessException(
+        '4091',
+        'Product category code already exists',
+      );
     }
 
     const parent = dto.parentId
@@ -213,7 +222,8 @@ export class ProductsService {
     }
 
     const parentId = parent?._id.toString() ?? null;
-    const sortOrder = await this.productCategoriesRepository.getNextSortOrder(parentId);
+    const sortOrder =
+      await this.productCategoriesRepository.getNextSortOrder(parentId);
 
     const category = await this.productCategoriesRepository.createCategory(
       {
@@ -242,16 +252,21 @@ export class ProductsService {
   ) {
     this.ensureCatalogAccess(authUser);
 
-    const category = await this.productCategoriesRepository.getCategoryById(categoryId);
+    const category =
+      await this.productCategoriesRepository.getCategoryById(categoryId);
     if (!category) {
       throw new BusinessException('4040', 'Product category not found');
     }
 
     const code = dto.code ? this.normalizeCode(dto.code) : undefined;
     if (code && code !== category.code) {
-      const duplicate = await this.productCategoriesRepository.getCategoryByCode(code);
+      const duplicate =
+        await this.productCategoriesRepository.getCategoryByCode(code);
       if (duplicate && duplicate._id.toString() !== categoryId) {
-        throw new BusinessException('4091', 'Product category code already exists');
+        throw new BusinessException(
+          '4091',
+          'Product category code already exists',
+        );
       }
     }
 
@@ -260,7 +275,9 @@ export class ProductsService {
       {
         ...(dto.name !== undefined && { name: dto.name.trim() }),
         ...(code && { code, slug: this.slugFromCode(code) }),
-        ...(dto.isSelectable !== undefined && { isSelectable: dto.isSelectable }),
+        ...(dto.isSelectable !== undefined && {
+          isSelectable: dto.isSelectable,
+        }),
         ...(dto.allowVehicleBinding !== undefined && {
           allowVehicleBinding: dto.allowVehicleBinding,
         }),
@@ -287,11 +304,15 @@ export class ProductsService {
       throw new BusinessException('4000', 'Category ids must be unique');
     }
 
-    const categories = await this.productCategoriesRepository.getCategoriesByIds(
-      dto.categoryIds,
-    );
+    const categories =
+      await this.productCategoriesRepository.getCategoriesByIds(
+        dto.categoryIds,
+      );
     if (categories.length !== dto.categoryIds.length) {
-      throw new BusinessException('4040', 'One or more product categories not found');
+      throw new BusinessException(
+        '4040',
+        'One or more product categories not found',
+      );
     }
 
     const parentIds = new Set(
@@ -380,7 +401,10 @@ export class ProductsService {
     if (code && code !== brand.code) {
       const duplicate = await this.productBrandsRepository.getBrandByCode(code);
       if (duplicate && duplicate._id.toString() !== brandId) {
-        throw new BusinessException('4091', 'Product brand code already exists');
+        throw new BusinessException(
+          '4091',
+          'Product brand code already exists',
+        );
       }
     }
 
@@ -467,7 +491,10 @@ export class ProductsService {
   }
 
   private slugFromCode(code: string) {
-    return code.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    return code
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '');
   }
 
   private async buildTree(categories: any[]) {
@@ -530,7 +557,11 @@ export class ProductsService {
     }
   }
 
-  async getListProducts(query: getProductListDto, sortBy: SortCriterial, user?: AuthUser) {
+  async getListProducts(
+    query: getProductListDto,
+    sortBy: SortCriterial,
+    user?: AuthUser,
+  ) {
     try {
       const { page, limit, skip } = getPagination(query);
       const result = await this.productsRepository.getListProducts(
@@ -543,7 +574,9 @@ export class ProductsService {
         ...result,
         products: await Promise.all(
           result.products.map((product) =>
-            this.enrichProduct(product).then((detail) => this.sanitizeProductPricing(detail, user)),
+            this.enrichProduct(product).then((detail) =>
+              this.sanitizeProductPricing(detail, user),
+            ),
           ),
         ),
       };
@@ -555,7 +588,10 @@ export class ProductsService {
     }
   }
 
-  async getProductDetail(sku: string, user?: AuthUser): Promise<IProductDetailResponse> {
+  async getProductDetail(
+    sku: string,
+    user?: AuthUser,
+  ): Promise<IProductDetailResponse> {
     try {
       const product = await this.productsRepository.getProductBySku(sku);
 
@@ -573,11 +609,12 @@ export class ProductsService {
         product: this.sanitizeProductPricing(productDetail, user),
         stockInfo: stock
           ? {
-              ...((user?.role === 'SAL' || user?.role === 'MEC')
+              ...(user?.role === 'SAL' || user?.role === 'MEC'
                 ? (() => {
-                    const { averageCost: _averageCost, ...safeStock } = stock as typeof stock & {
-                      averageCost?: number;
-                    };
+                    const { averageCost: _averageCost, ...safeStock } =
+                      stock as typeof stock & {
+                        averageCost?: number;
+                      };
                     return safeStock;
                   })()
                 : stock),
@@ -625,7 +662,10 @@ export class ProductsService {
     };
   }
 
-  private sanitizeProductPricing(product: IProductDetail, user?: AuthUser): IProductDetail {
+  private sanitizeProductPricing(
+    product: IProductDetail,
+    user?: AuthUser,
+  ): IProductDetail {
     if (user?.role === 'MEC') {
       const {
         price: _price,

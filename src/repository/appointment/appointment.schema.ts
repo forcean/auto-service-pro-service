@@ -70,7 +70,12 @@ export class AppointmentEntity {
   @Prop({ required: true, min: 15, default: 30 })
   durationMinutes!: number;
 
-  @Prop({ type: String, enum: APPOINTMENT_STATUSES, default: 'BOOKED', index: true })
+  @Prop({
+    type: String,
+    enum: APPOINTMENT_STATUSES,
+    default: 'BOOKED',
+    index: true,
+  })
   status!: AppointmentStatus;
 
   @Prop({
@@ -126,7 +131,8 @@ export class AppointmentEntity {
   updatedAt!: Date;
 }
 
-export const AppointmentSchema = SchemaFactory.createForClass(AppointmentEntity);
+export const AppointmentSchema =
+  SchemaFactory.createForClass(AppointmentEntity);
 
 AppointmentSchema.index({ appointmentAt: 1, appointmentType: 1, status: 1 });
 // Sparse keeps appointments that have not checked in out of this uniqueness rule.

@@ -18,9 +18,10 @@ async function bootstrap() {
   });
   app.use((request: Request, response: Response, next: NextFunction) => {
     const providedId = request.get('x-request-id')?.trim();
-    const requestId = providedId && /^[A-Za-z0-9._:-]{1,128}$/.test(providedId)
-      ? providedId
-      : randomUUID();
+    const requestId =
+      providedId && /^[A-Za-z0-9._:-]{1,128}$/.test(providedId)
+        ? providedId
+        : randomUUID();
     request.requestId = requestId;
     response.setHeader('x-request-id', requestId);
     next();

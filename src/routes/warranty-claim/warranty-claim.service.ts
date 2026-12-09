@@ -34,18 +34,35 @@ export class WarrantyClaimService {
   ) {}
 
   async create(dto: CreateWarrantyClaimDto, user: AuthUser) {
-    const original = await this.workOrderService.getWorkOrderByNo(dto.workOrderNo.trim());
+    const original = await this.workOrderService.getWorkOrderByNo(
+      dto.workOrderNo.trim(),
+    );
     if (original.status !== 'COMPLETED') {
-      throw new BusinessException('4001', 'Warranty claims can only be created from completed work orders');
+      throw new BusinessException(
+        '4001',
+        'Warranty claims can only be created from completed work orders',
+      );
     }
 
     const warrantyDays = dto.warrantyDays ?? DEFAULT_WARRANTY_PERIOD_DAYS;
-    if (!(WARRANTY_PERIOD_DAYS_OPTIONS as readonly number[]).includes(warrantyDays)) {
-      throw new BusinessException('4001', 'Warranty period must be 30, 60, or 90 days');
+    if (
+      !(WARRANTY_PERIOD_DAYS_OPTIONS as readonly number[]).includes(
+        warrantyDays,
+      )
+    ) {
+      throw new BusinessException(
+        '4001',
+        'Warranty period must be 30, 60, or 90 days',
+      );
     }
-    const warrantyStartAt = new Date(original.deliveredAt ?? original.checkInDate);
+    const warrantyStartAt = new Date(
+      original.deliveredAt ?? original.checkInDate,
+    );
     if (!Number.isFinite(warrantyStartAt.getTime())) {
-      throw new BusinessException('4001', 'The original work order has no valid delivery date');
+      throw new BusinessException(
+        '4001',
+        'The original work order has no valid delivery date',
+      );
     }
     const warrantyExpiresAt = new Date(
       warrantyStartAt.getTime() + warrantyDays * 24 * 60 * 60 * 1000,
@@ -54,23 +71,28 @@ export class WarrantyClaimService {
       throw new BusinessException('4001', 'Warranty period has expired');
     }
 
-    const claimNo = await this.documentNoService.generate(EDocumentType.WARRANTY_CLAIM);
+    const claimNo = await this.documentNoService.generate(
+      EDocumentType.WARRANTY_CLAIM,
+    );
     const createdAt = new Date();
     if (warrantyExpiresAt.getTime() < createdAt.getTime()) {
       throw new BusinessException('4001', 'Warranty period has expired');
     }
 
-    const claim = await this.warrantyClaimRepository.create({
-      claimNo,
-      originalWorkOrderId: original._id,
-      originalWorkOrderNo: original.workOrderNo,
-      vehicleId: this.getVehicleId(original.vehicleId),
-      description: dto.description.trim(),
-      warrantyDays,
-      warrantyExpiresAt,
-      createdAt,
-      isWithinWarranty: warrantyExpiresAt.getTime() >= createdAt.getTime(),
-    }, user);
+    const claim = await this.warrantyClaimRepository.create(
+      {
+        claimNo,
+        originalWorkOrderId: original._id,
+        originalWorkOrderNo: original.workOrderNo,
+        vehicleId: this.getVehicleId(original.vehicleId),
+        description: dto.description.trim(),
+        warrantyDays,
+        warrantyExpiresAt,
+        createdAt,
+        isWithinWarranty: warrantyExpiresAt.getTime() >= createdAt.getTime(),
+      },
+      user,
+    );
     return this.withCurrentWarrantyStatus(claim);
   }
 
@@ -86,17 +108,27 @@ export class WarrantyClaimService {
     try {
       const approved = await session.withTransaction(async () => {
         const claim = await this.getOpenClaim(id, session);
-        this.ensureClaimFiledWithinWarranty(claim.createdAt, claim.warrantyExpiresAt);
-        const workOrder = await this.workOrderService.createWarrantyWorkOrder({
-          vehicleId: this.getVehicleId(claim.vehicleId),
-          mileage: dto.mileage,
-          complaints: [{
-            title: `งานรับประกันจาก ${claim.originalWorkOrderNo}`,
-            description: claim.description,
-          }],
-          inspectionRequired: false,
-          internalRemark: `Warranty claim ${claim.claimNo}`,
-        }, id, user, session);
+        this.ensureClaimFiledWithinWarranty(
+          claim.createdAt,
+          claim.warrantyExpiresAt,
+        );
+        const workOrder = await this.workOrderService.createWarrantyWorkOrder(
+          {
+            vehicleId: this.getVehicleId(claim.vehicleId),
+            mileage: dto.mileage,
+            complaints: [
+              {
+                title: `งานรับประกันจาก ${claim.originalWorkOrderNo}`,
+                description: claim.description,
+              },
+            ],
+            inspectionRequired: false,
+            internalRemark: `Warranty claim ${claim.claimNo}`,
+          },
+          id,
+          user,
+          session,
+        );
         const updated = await this.warrantyClaimRepository.approve(
           id,
           workOrder.workOrderNo,
@@ -105,12 +137,16 @@ export class WarrantyClaimService {
           session,
         );
         if (!updated) {
-          throw new BusinessException('4090', 'Warranty claim status changed. Please refresh and try again');
+          throw new BusinessException(
+            '4090',
+            'Warranty claim status changed. Please refresh and try again',
+          );
         }
         return updated;
       });
 
-      if (!approved) throw new BusinessException('5001', 'Failed to approve warranty claim');
+      if (!approved)
+        throw new BusinessException('5001', 'Failed to approve warranty claim');
       return {
         ...this.withCurrentWarrantyStatus(approved),
         followUpWorkOrderStatus: 'WAITING_ASSIGNMENT',
@@ -123,50 +159,75 @@ export class WarrantyClaimService {
   async reject(id: string, dto: RejectWarrantyClaimDto, user: AuthUser) {
     this.ensureManager(user);
     await this.getOpenClaim(id);
-    const updated = await this.warrantyClaimRepository.reject(id, dto.reason.trim(), user);
-    if (!updated) throw new BusinessException('4090', 'Warranty claim status changed. Please refresh and try again');
+    const updated = await this.warrantyClaimRepository.reject(
+      id,
+      dto.reason.trim(),
+      user,
+    );
+    if (!updated)
+      throw new BusinessException(
+        '4090',
+        'Warranty claim status changed. Please refresh and try again',
+      );
     return this.withCurrentWarrantyStatus(updated);
   }
 
   async close(id: string, user: AuthUser) {
     this.ensureManager(user);
-    if (!Types.ObjectId.isValid(id)) throw new BusinessException('4040', 'Warranty claim not found');
+    if (!Types.ObjectId.isValid(id))
+      throw new BusinessException('4040', 'Warranty claim not found');
 
     const claim = await this.warrantyClaimRepository.findById(id);
     if (!claim) throw new BusinessException('4040', 'Warranty claim not found');
     if (claim.status !== 'APPROVED') {
-      throw new BusinessException('4001', 'Only approved warranty claims can be closed');
+      throw new BusinessException(
+        '4001',
+        'Only approved warranty claims can be closed',
+      );
     }
     if (!claim.followUpWorkOrderId) {
-      throw new BusinessException('4001', 'The warranty work order is not linked to this claim');
+      throw new BusinessException(
+        '4001',
+        'The warranty work order is not linked to this claim',
+      );
     }
 
     const followUpWorkOrder = await this.workOrderService.getWorkOrderById(
       String(claim.followUpWorkOrderId),
     );
     if (followUpWorkOrder.status !== 'COMPLETED') {
-      throw new BusinessException('4001', 'The warranty work order must be completed before closing the claim');
+      throw new BusinessException(
+        '4001',
+        'The warranty work order must be completed before closing the claim',
+      );
     }
 
     const updated = await this.warrantyClaimRepository.close(id, user);
     if (!updated) {
-      throw new BusinessException('4090', 'Warranty claim status changed. Please refresh and try again');
+      throw new BusinessException(
+        '4090',
+        'Warranty claim status changed. Please refresh and try again',
+      );
     }
     return this.withCurrentWarrantyStatus(updated);
   }
 
   private async getOpenClaim(id: string, session?: ClientSession) {
-    if (!Types.ObjectId.isValid(id)) throw new BusinessException('4040', 'Warranty claim not found');
+    if (!Types.ObjectId.isValid(id))
+      throw new BusinessException('4040', 'Warranty claim not found');
     const claim = await this.warrantyClaimRepository.findById(id, session);
     if (!claim) throw new BusinessException('4040', 'Warranty claim not found');
-    if (claim.status !== 'OPEN') throw new BusinessException('4001', 'Only open warranty claims can be reviewed');
+    if (claim.status !== 'OPEN')
+      throw new BusinessException(
+        '4001',
+        'Only open warranty claims can be reviewed',
+      );
     return claim;
   }
 
-  private withCurrentWarrantyStatus<T extends { warrantyExpiresAt: Date | string }>(
-    claim: T,
-    now = Date.now(),
-  ): T & { isWithinWarranty: boolean } {
+  private withCurrentWarrantyStatus<
+    T extends { warrantyExpiresAt: Date | string },
+  >(claim: T, now = Date.now()): T & { isWithinWarranty: boolean } {
     return {
       ...claim,
       isWithinWarranty: new Date(claim.warrantyExpiresAt).getTime() >= now,
@@ -180,11 +241,18 @@ export class WarrantyClaimService {
       return this.getVehicleId((value as { _id: unknown })._id);
     }
 
-    throw new BusinessException('4001', 'Warranty claim has an invalid vehicle reference');
+    throw new BusinessException(
+      '4001',
+      'Warranty claim has an invalid vehicle reference',
+    );
   }
 
   private ensureManager(user: AuthUser) {
-    if (![EUserRole.SystemOwner, EUserRole.Admin, EUserRole.Manager].includes(user.role as EUserRole)) {
+    if (
+      ![EUserRole.SystemOwner, EUserRole.Admin, EUserRole.Manager].includes(
+        user.role as EUserRole,
+      )
+    ) {
       throw new BusinessException('4030', 'Manager access is required');
     }
   }
@@ -200,7 +268,10 @@ export class WarrantyClaimService {
       !Number.isFinite(warrantyExpiry) ||
       claimCreatedAt > warrantyExpiry
     ) {
-      throw new BusinessException('4001', 'Warranty claim was created after the warranty period expired');
+      throw new BusinessException(
+        '4001',
+        'Warranty claim was created after the warranty period expired',
+      );
     }
   }
 }

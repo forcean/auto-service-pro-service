@@ -4,7 +4,11 @@ import { SupplierEntity } from '../supplier/supplier.schema';
 
 export type PurchaseOrderDocument = HydratedDocument<PurchaseOrderEntity>;
 export type PurchaseOrderStatus =
-  | 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'PARTIALLY_RECEIVED' | 'RECEIVED';
+  | 'PENDING_APPROVAL'
+  | 'APPROVED'
+  | 'REJECTED'
+  | 'PARTIALLY_RECEIVED'
+  | 'RECEIVED';
 
 @Schema({ _id: false })
 export class PurchaseOrderLine {
@@ -85,7 +89,12 @@ export class PurchaseOrderEntity {
   @Prop({ required: true, unique: true, index: true })
   poNo!: string;
 
-  @Prop({ type: Types.ObjectId, ref: SupplierEntity.name, required: true, index: true })
+  @Prop({
+    type: Types.ObjectId,
+    ref: SupplierEntity.name,
+    required: true,
+    index: true,
+  })
   supplierId!: Types.ObjectId;
 
   @Prop({ type: [PurchaseOrderLine], required: true })
@@ -131,12 +140,19 @@ export class PurchaseOrderEntity {
   payments!: PurchaseOrderPayment[];
 }
 
-export const PurchaseOrderSchema = SchemaFactory.createForClass(PurchaseOrderEntity);
+export const PurchaseOrderSchema =
+  SchemaFactory.createForClass(PurchaseOrderEntity);
 PurchaseOrderSchema.index(
   { 'receipts.idempotencyKey': 1 },
-  { unique: true, partialFilterExpression: { 'receipts.idempotencyKey': { $type: 'string' } } },
+  {
+    unique: true,
+    partialFilterExpression: { 'receipts.idempotencyKey': { $type: 'string' } },
+  },
 );
 PurchaseOrderSchema.index(
   { 'payments.idempotencyKey': 1 },
-  { unique: true, partialFilterExpression: { 'payments.idempotencyKey': { $type: 'string' } } },
+  {
+    unique: true,
+    partialFilterExpression: { 'payments.idempotencyKey': { $type: 'string' } },
+  },
 );

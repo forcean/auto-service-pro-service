@@ -6,15 +6,9 @@ import { DocumentNoService } from 'src/common/services/document-no.service';
 import { WorkOrderModule } from '../work-order/work-order.module';
 
 @Module({
-  imports: [
-    RepositoryModule,
-    WorkOrderModule,
-  ],
+  imports: [RepositoryModule, WorkOrderModule],
   controllers: [TaskController],
-  providers: [
-    TaskService,
-    DocumentNoService,
-  ],
-  exports:[TaskService]
+  providers: [TaskService, DocumentNoService],
+  exports: [TaskService],
 })
 export class TaskModule {}

@@ -95,37 +95,56 @@ import {
   AppointmentSchema,
 } from './appointment/appointment.schema';
 import { AppointmentRepository } from './appointment/appointment.repository';
-  import {WarrantyClaimEntity,
+import {
+  WarrantyClaimEntity,
   WarrantyClaimSchema,
 } from './warranty-claim/warranty-claim.schema';
 import { WarrantyClaimRepository } from './warranty-claim/warranty-claim.repository';
-  import {DailyClosingEntity,
+import {
+  DailyClosingEntity,
   DailyClosingSchema,
 } from './daily-closing/daily-closing.schema';
 import { DailyClosingRepository } from './daily-closing/daily-closing.repository';
 import { OperationsRepository } from './operations/operations.repository';
-import {  VehicleDocumentEntity,
+import {
+  VehicleDocumentEntity,
   VehicleDocumentSchema,
 } from './vehicle-document/vehicle-document.schema';
 import { VehicleDocumentRepository } from './vehicle-document/vehicle-document.repository';
 import { CustomerCrmRepository } from './customer-crm/customer-crm.repository';
 import { CustomerEntity, CustomerSchema } from './customer/customer.schema';
 import { CustomerRepository } from './customer/customer.repository';
-import { CustomerCreditEntity, CustomerCreditSchema } from './customer-credit/customer-credit.schema';
+import {
+  CustomerCreditEntity,
+  CustomerCreditSchema,
+} from './customer-credit/customer-credit.schema';
 import { CustomerCreditRepository } from './customer-credit/customer-credit.repository';
 import { SupplierEntity, SupplierSchema } from './supplier/supplier.schema';
 import { SupplierRepository } from './supplier/supplier.repository';
-import { PurchaseOrderEntity, PurchaseOrderSchema } from './purchase-order/purchase-order.schema';
+import {
+  PurchaseOrderEntity,
+  PurchaseOrderSchema,
+} from './purchase-order/purchase-order.schema';
 import { PurchaseOrderRepository } from './purchase-order/purchase-order.repository';
 import {
-  AccountEntity, AccountSchema, AccountingPeriodEntity, AccountingPeriodSchema,
-  JournalEntryEntity, JournalEntrySchema,
-  AccountingSettingsEntity, AccountingSettingsSchema,
-  TaxInvoiceProfileEntity, TaxInvoiceProfileSchema,
-  ExpenseVoucherEntity, ExpenseVoucherSchema,
+  AccountEntity,
+  AccountSchema,
+  AccountingPeriodEntity,
+  AccountingPeriodSchema,
+  JournalEntryEntity,
+  JournalEntrySchema,
+  AccountingSettingsEntity,
+  AccountingSettingsSchema,
+  TaxInvoiceProfileEntity,
+  TaxInvoiceProfileSchema,
+  ExpenseVoucherEntity,
+  ExpenseVoucherSchema,
 } from './accounting/accounting.schema';
 import { AccountingRepository } from './accounting/accounting.repository';
-import { StockCountEntity, StockCountSchema } from './stock-count/stock-count.schema';
+import {
+  StockCountEntity,
+  StockCountSchema,
+} from './stock-count/stock-count.schema';
 import { StockCountRepository } from './stock-count/stock-count.repository';
 import { AuditLogEntity, AuditLogSchema } from './audit-log/audit-log.schema';
 import { AuditLogRepository } from './audit-log/audit-log.repository';
@@ -191,7 +210,10 @@ import { AuditLogRepository } from './audit-log/audit-log.repository';
         { name: AccountEntity.name, schema: AccountSchema },
         { name: JournalEntryEntity.name, schema: JournalEntrySchema },
         { name: AccountingPeriodEntity.name, schema: AccountingPeriodSchema },
-        { name: AccountingSettingsEntity.name, schema: AccountingSettingsSchema },
+        {
+          name: AccountingSettingsEntity.name,
+          schema: AccountingSettingsSchema,
+        },
         { name: TaxInvoiceProfileEntity.name, schema: TaxInvoiceProfileSchema },
         { name: ExpenseVoucherEntity.name, schema: ExpenseVoucherSchema },
       ],

@@ -19,43 +19,51 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const status = isHttpException ? exception.getStatus() : 500;
     if (status === 401 || status === 403 || status >= 500) {
       const event = {
-        eventType: status === 401 || status === 403
-          ? 'security_access_denied'
-          : 'http_server_error',
+        eventType:
+          status === 401 || status === 403
+            ? 'security_access_denied'
+            : 'http_server_error',
         schemaVersion: 1,
         requestId: request.requestId,
         method: request.method,
-        route: typeof request.route?.path === 'string'
-          ? (request.baseUrl + request.route.path).replace(/\/+/g, '/')
-          : 'unmatched',
+        route:
+          typeof request.route?.path === 'string'
+            ? (request.baseUrl + request.route.path).replace(/\/+/g, '/')
+            : 'unmatched',
         statusCode: status,
         ...(status >= 500
-          ? { errorType: exception instanceof Error ? exception.name : typeof exception }
+          ? {
+              errorType:
+                exception instanceof Error ? exception.name : typeof exception,
+            }
           : {}),
         actorPublicId: request.authUser?.publicId ?? 'ANONYMOUS',
         actorRole: request.authUser?.role ?? 'ANONYMOUS',
       };
-      const log = status >= 500 ? this.logger.error.bind(this.logger) : this.logger.warn.bind(this.logger);
+      const log =
+        status >= 500
+          ? this.logger.error.bind(this.logger)
+          : this.logger.warn.bind(this.logger);
       log(JSON.stringify(event));
     }
 
-    const exceptionResponse = isHttpException ? exception.getResponse() as any : undefined;
+    const exceptionResponse = isHttpException
+      ? (exception.getResponse() as any)
+      : undefined;
     const developerMessage = !isHttpException
       ? 'Internal server error'
       : typeof exceptionResponse === 'string'
         ? exceptionResponse
-        : exceptionResponse?.developerMessage ??
+        : (exceptionResponse?.developerMessage ??
           (Array.isArray(exceptionResponse?.message)
             ? exceptionResponse.message.join(' | ')
-            : exceptionResponse?.message ?? exception.message);
+            : (exceptionResponse?.message ?? exception.message)));
 
     res.status(status).json({
       resultCode: exceptionResponse?.resultCode ?? status,
       resultStatus: 'Error',
       developerMessage,
-      ...(exceptionResponse?.data
-        ? { data: exceptionResponse.data }
-        : {}),
+      ...(exceptionResponse?.data ? { data: exceptionResponse.data } : {}),
     });
   }
 }

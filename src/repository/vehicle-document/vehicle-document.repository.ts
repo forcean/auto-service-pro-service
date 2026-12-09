@@ -56,7 +56,9 @@ export class VehicleDocumentRepository {
         isDeleted: false,
         $expr: { $eq: [{ $toString: '$vehicleId' }, vehicleId] },
       },
-      { $set: { isDeleted: true, deletedBy: updatedBy, deletedAt: new Date() } },
+      {
+        $set: { isDeleted: true, deletedBy: updatedBy, deletedAt: new Date() },
+      },
       { new: true },
     );
   }

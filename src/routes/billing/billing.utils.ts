@@ -98,8 +98,7 @@ export function hasUnresolvedPartIssues(
   issues: ReadonlyArray<{ status: string }>,
 ): boolean {
   return issues.some(
-    (issue) =>
-      issue.status !== 'ISSUED' && issue.status !== 'CANCELLED',
+    (issue) => issue.status !== 'ISSUED' && issue.status !== 'CANCELLED',
   );
 }
 
@@ -138,7 +137,9 @@ export function allocateCustomerCredits(
   }
 
   const appliedAmount = Number(
-    allocations.reduce((sum, allocation) => sum + allocation.amount, 0).toFixed(2),
+    allocations
+      .reduce((sum, allocation) => sum + allocation.amount, 0)
+      .toFixed(2),
   );
   return {
     allocations,

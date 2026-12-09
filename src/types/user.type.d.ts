@@ -10,4 +10,4 @@ export type AuthUser = {
   role: string;
   activeFlag: boolean;
   permissions: string[];
-}
+};

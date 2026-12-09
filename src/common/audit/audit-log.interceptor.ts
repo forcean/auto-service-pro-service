@@ -20,39 +20,46 @@ export class AuditLogInterceptor implements NestInterceptor {
     const http = context.switchToHttp();
     const request = http.getRequest<Request>();
     const response = http.getResponse<Response>();
-    if (!['POST', 'PATCH', 'PUT', 'DELETE'].includes(request.method.toUpperCase())) {
+    if (
+      !['POST', 'PATCH', 'PUT', 'DELETE'].includes(request.method.toUpperCase())
+    ) {
       return next.handle();
     }
 
     const startedAt = Date.now();
-    const routePath = typeof request.route?.path === 'string'
-      ? request.route.path
-      : request.path.split('?')[0];
+    const routePath =
+      typeof request.route?.path === 'string'
+        ? request.route.path
+        : request.path.split('?')[0];
     const route = (request.baseUrl + routePath).replace(/\/+/g, '/');
     const segments = route.split('/').filter(Boolean);
     const resource = segments[segments[0] === 'api' ? 1 : 0] ?? 'root';
     const resourceId = this.safeResourceId(request);
     const actor = request.authUser;
 
-    const record = (statusCode: number) => this.writeSafely({
-      actorId: actor?.id,
-      actorPublicId: actor?.publicId ?? 'ANONYMOUS',
-      actorRole: actor?.role ?? 'ANONYMOUS',
-      method: request.method.toUpperCase(),
-      action: request.method.toUpperCase() + ' ' + route,
-      resource,
-      ...(resourceId ? { resourceId } : {}),
-      requestId: request.requestId,
-      changedFields: this.changedFields(request.body),
-      durationMs: Date.now() - startedAt,
-      outcome: statusCode < 400 ? 'SUCCESS' : 'FAILURE',
-      statusCode,
-    });
+    const record = (statusCode: number) =>
+      this.writeSafely({
+        actorId: actor?.id,
+        actorPublicId: actor?.publicId ?? 'ANONYMOUS',
+        actorRole: actor?.role ?? 'ANONYMOUS',
+        method: request.method.toUpperCase(),
+        action: request.method.toUpperCase() + ' ' + route,
+        resource,
+        ...(resourceId ? { resourceId } : {}),
+        requestId: request.requestId,
+        changedFields: this.changedFields(request.body),
+        durationMs: Date.now() - startedAt,
+        outcome: statusCode < 400 ? 'SUCCESS' : 'FAILURE',
+        statusCode,
+      });
 
     return next.handle().pipe(
-      mergeMap((data) => from(record(response.statusCode)).pipe(mergeMap(() => [data]))),
+      mergeMap((data) =>
+        from(record(response.statusCode)).pipe(mergeMap(() => [data])),
+      ),
       catchError((error: unknown) => {
-        const statusCode = error instanceof HttpException ? error.getStatus() : 500;
+        const statusCode =
+          error instanceof HttpException ? error.getStatus() : 500;
         return from(record(statusCode)).pipe(
           mergeMap(() => throwError(() => error)),
         );
@@ -62,18 +69,21 @@ export class AuditLogInterceptor implements NestInterceptor {
 
   private changedFields(body: unknown): string[] {
     const fields = new Set<string>();
-    const sensitiveField = /(password|token|secret|authorization|phone|tax|billingaddress)/i;
+    const sensitiveField =
+      /(password|token|secret|authorization|phone|tax|billingaddress)/i;
 
     const visit = (value: unknown, prefix: string, depth: number): void => {
       if (fields.size >= 50 || depth > 4) return;
       if (Array.isArray(value)) {
         if (value.length === 0 && prefix) fields.add(prefix);
-        for (const item of value) visit(item, prefix ? prefix + '[]' : '', depth + 1);
+        for (const item of value)
+          visit(item, prefix ? prefix + '[]' : '', depth + 1);
         return;
       }
       if (value && typeof value === 'object') {
         const entries = Object.entries(value as Record<string, unknown>);
-        if (entries.length === 0 && prefix && !sensitiveField.test(prefix)) fields.add(prefix);
+        if (entries.length === 0 && prefix && !sensitiveField.test(prefix))
+          fields.add(prefix);
         for (const [key, child] of entries) {
           if (sensitiveField.test(key)) continue;
           const path = prefix ? prefix + '.' + key : key;
@@ -94,23 +104,28 @@ export class AuditLogInterceptor implements NestInterceptor {
     const candidates = Object.values(request.params ?? {}).filter(
       (value): value is string => typeof value === 'string',
     );
-    return candidates.find((value) =>
-      /^[a-fA-F0-9]{24}$/.test(value) || /^[A-Z]{2}\d{10,}$/.test(value),
+    return candidates.find(
+      (value) =>
+        /^[a-fA-F0-9]{24}$/.test(value) || /^[A-Z]{2}\d{10,}$/.test(value),
     );
   }
 
-  private async writeSafely(event: Parameters<AuditLogService['record']>[0]): Promise<void> {
+  private async writeSafely(
+    event: Parameters<AuditLogService['record']>[0],
+  ): Promise<void> {
     try {
       await this.auditLog.record(event);
     } catch {
-      this.logger.error(JSON.stringify({
-        eventType: 'audit_persistence_failure',
-        schemaVersion: 1,
-        requestId: event.requestId,
-        resource: event.resource,
-        action: event.action,
-        message: 'Unable to persist an audit event to MongoDB',
-      }));
+      this.logger.error(
+        JSON.stringify({
+          eventType: 'audit_persistence_failure',
+          schemaVersion: 1,
+          requestId: event.requestId,
+          resource: event.resource,
+          action: event.action,
+          message: 'Unable to persist an audit event to MongoDB',
+        }),
+      );
     }
   }
 }

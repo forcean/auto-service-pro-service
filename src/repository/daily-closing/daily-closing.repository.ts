@@ -3,7 +3,10 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 
 import { AuthUser } from 'src/types/user.type';
-import { DailyClosingDocument, DailyClosingEntity } from './daily-closing.schema';
+import {
+  DailyClosingDocument,
+  DailyClosingEntity,
+} from './daily-closing.schema';
 
 export type DailyClosingPayload = {
   businessDate: string;

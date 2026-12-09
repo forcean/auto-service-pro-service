@@ -54,7 +54,8 @@ export class VehicleDocumentEntity {
   isDeleted!: boolean;
 }
 
-export const VehicleDocumentSchema =
-  SchemaFactory.createForClass(VehicleDocumentEntity);
+export const VehicleDocumentSchema = SchemaFactory.createForClass(
+  VehicleDocumentEntity,
+);
 
 VehicleDocumentSchema.index({ vehicleId: 1, createdAt: -1 });

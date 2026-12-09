@@ -44,16 +44,26 @@ export class WorkOrderRepository {
         {
           ...payloadWithAdvisor,
           ...(payload.diagnosis?.trim()
-            ? { diagnosisUpdatedAt: new Date(), diagnosisUpdatedBy: user.publicId }
+            ? {
+                diagnosisUpdatedAt: new Date(),
+                diagnosisUpdatedBy: user.publicId,
+              }
             : {}),
           ...(payload.inspections?.length
-            ? { inspectionDataUpdatedAt: new Date(), inspectionDataUpdatedBy: user.publicId }
+            ? {
+                inspectionDataUpdatedAt: new Date(),
+                inspectionDataUpdatedBy: user.publicId,
+              }
             : {}),
           ...(systemFields?.appointmentId
             ? { appointmentId: new Types.ObjectId(systemFields.appointmentId) }
             : {}),
           ...(systemFields?.warrantyClaimId
-            ? { warrantyClaimId: new Types.ObjectId(systemFields.warrantyClaimId) }
+            ? {
+                warrantyClaimId: new Types.ObjectId(
+                  systemFields.warrantyClaimId,
+                ),
+              }
             : {}),
           ...(systemFields?.workOrderType
             ? { workOrderType: systemFields.workOrderType }
@@ -88,22 +98,20 @@ export class WorkOrderRepository {
   }
 
   async getByWorkOrderNo(workOrderNo: string, session?: ClientSession) {
-    return (
-      this.model
-        .findOne({
-          workOrderNo,
-          isDeleted: false,
-        })
-        .populate({
-          path: 'vehicleId',
-        })
-        .populate({
-          path: 'advisorId',
-          select: '_id firstname lastname publicId role activeFlag',
-        })
-        .session(session ?? null)
-        .lean()
-    );
+    return this.model
+      .findOne({
+        workOrderNo,
+        isDeleted: false,
+      })
+      .populate({
+        path: 'vehicleId',
+      })
+      .populate({
+        path: 'advisorId',
+        select: '_id firstname lastname publicId role activeFlag',
+      })
+      .session(session ?? null)
+      .lean();
   }
 
   async exists(workOrderNo: string) {
@@ -127,7 +135,10 @@ export class WorkOrderRepository {
         ? { diagnosisUpdatedAt: new Date(), diagnosisUpdatedBy: user.publicId }
         : {}),
       ...(payload.inspections !== undefined
-        ? { inspectionDataUpdatedAt: new Date(), inspectionDataUpdatedBy: user.publicId }
+        ? {
+            inspectionDataUpdatedAt: new Date(),
+            inspectionDataUpdatedBy: user.publicId,
+          }
         : {}),
     };
     const updateDocument: Record<string, unknown> = { $set: update };
@@ -152,21 +163,23 @@ export class WorkOrderRepository {
     user: AuthUser,
     note?: string,
   ) {
-    return this.model.findOneAndUpdate(
-      { workOrderNo, isDeleted: false },
-      {
-        $push: {
-          customerContactLogs: {
-            method: 'PHONE',
-            contactedAt: new Date(),
-            contactedBy: user.publicId,
-            ...(note?.trim() ? { note: note.trim() } : {}),
+    return this.model
+      .findOneAndUpdate(
+        { workOrderNo, isDeleted: false },
+        {
+          $push: {
+            customerContactLogs: {
+              method: 'PHONE',
+              contactedAt: new Date(),
+              contactedBy: user.publicId,
+              ...(note?.trim() ? { note: note.trim() } : {}),
+            },
           },
+          $set: { updatedBy: user.id },
         },
-        $set: { updatedBy: user.id },
-      },
-      { new: true },
-    ).lean();
+        { new: true },
+      )
+      .lean();
   }
 
   async updateStatus(
@@ -215,24 +228,26 @@ export class WorkOrderRepository {
     user: AuthUser,
     session?: ClientSession,
   ) {
-    return this.model.findOneAndUpdate(
-      {
-        workOrderNo,
-        isDeleted: false,
-        status: EWorkOrderStatus.READY_DELIVERY,
-        $or: [
-          { pickupAppointmentId: { $exists: false } },
-          { pickupAppointmentId: null },
-        ],
-      },
-      {
-        $set: {
-          pickupAppointmentId: new Types.ObjectId(pickupAppointmentId),
-          updatedBy: user.id,
+    return this.model
+      .findOneAndUpdate(
+        {
+          workOrderNo,
+          isDeleted: false,
+          status: EWorkOrderStatus.READY_DELIVERY,
+          $or: [
+            { pickupAppointmentId: { $exists: false } },
+            { pickupAppointmentId: null },
+          ],
         },
-      },
-      { new: true, session },
-    ).lean();
+        {
+          $set: {
+            pickupAppointmentId: new Types.ObjectId(pickupAppointmentId),
+            updatedBy: user.id,
+          },
+        },
+        { new: true, session },
+      )
+      .lean();
   }
 
   async releasePickupAppointment(
@@ -241,18 +256,20 @@ export class WorkOrderRepository {
     user: AuthUser,
     session?: ClientSession,
   ) {
-    return this.model.findOneAndUpdate(
-      {
-        workOrderNo,
-        isDeleted: false,
-        pickupAppointmentId: new Types.ObjectId(pickupAppointmentId),
-      },
-      {
-        $unset: { pickupAppointmentId: '' },
-        $set: { updatedBy: user.id },
-      },
-      { new: true, session },
-    ).lean();
+    return this.model
+      .findOneAndUpdate(
+        {
+          workOrderNo,
+          isDeleted: false,
+          pickupAppointmentId: new Types.ObjectId(pickupAppointmentId),
+        },
+        {
+          $unset: { pickupAppointmentId: '' },
+          $set: { updatedBy: user.id },
+        },
+        { new: true, session },
+      )
+      .lean();
   }
 
   async updateCurrentQuotation(
@@ -401,9 +418,10 @@ export class WorkOrderRepository {
     };
   }
 
-  private mapAdvisorPayload(
-    payload: CreateWorkOrderDto | UpdateWorkOrderDto,
-  ): { $set: Record<string, unknown>; $unset?: Record<string, ''> } {
+  private mapAdvisorPayload(payload: CreateWorkOrderDto | UpdateWorkOrderDto): {
+    $set: Record<string, unknown>;
+    $unset?: Record<string, ''>;
+  } {
     const { advisor, ...rest } = payload;
     if (advisor === undefined) return { $set: rest };
     if (!advisor) return { $set: rest, $unset: { advisorId: '' } };
@@ -422,10 +440,7 @@ export class WorkOrderRepository {
         isDeleted: false,
         billingExempt: { $ne: true },
         status: {
-          $in: [
-            EWorkOrderStatus.COMPLETED,
-            EWorkOrderStatus.READY_DELIVERY,
-          ],
+          $in: [EWorkOrderStatus.COMPLETED, EWorkOrderStatus.READY_DELIVERY],
         },
       })
       .populate({ path: 'vehicleId' })
@@ -446,7 +461,14 @@ export class WorkOrderRepository {
           {
             $expr: {
               $eq: [
-                { $convert: { input: '$vehicleId', to: 'string', onError: null, onNull: null } },
+                {
+                  $convert: {
+                    input: '$vehicleId',
+                    to: 'string',
+                    onError: null,
+                    onNull: null,
+                  },
+                },
                 vehicleId,
               ],
             },
@@ -454,7 +476,14 @@ export class WorkOrderRepository {
           {
             $expr: {
               $eq: [
-                { $convert: { input: '$vehicleId._id', to: 'string', onError: null, onNull: null } },
+                {
+                  $convert: {
+                    input: '$vehicleId._id',
+                    to: 'string',
+                    onError: null,
+                    onNull: null,
+                  },
+                },
                 vehicleId,
               ],
             },

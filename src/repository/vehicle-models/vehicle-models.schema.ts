@@ -1,4 +1,4 @@
-import { Prop, Schema, SchemaFactory } from "@nestjs/mongoose";
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 
 @Schema({ collection: 'vehicleModels' })
 export class VehicleModelsEntity {
@@ -18,7 +18,8 @@ export class VehicleModelsEntity {
   isActive!: boolean;
 }
 
-export const VehicleModelsSchema = SchemaFactory.createForClass(VehicleModelsEntity);
+export const VehicleModelsSchema =
+  SchemaFactory.createForClass(VehicleModelsEntity);
 VehicleModelsSchema.index(
   { brandCode: 1, modelCode: 1, generation: 1 },
   { unique: true, partialFilterExpression: { isActive: true } },

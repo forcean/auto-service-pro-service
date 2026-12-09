@@ -14,6 +14,6 @@ export class MenuRepository {
         key: { $in: permissions },
         activeFlag: true,
       })
-      .sort({ seq: 1 })
+      .sort({ seq: 1 });
   }
 }

@@ -1,6 +1,19 @@
-import { ArrayNotEmpty, IsArray, IsBoolean, IsIn, IsInt, IsMongoId, IsNotEmpty, IsNumber, IsOptional, IsString, Min, ValidateNested } from "class-validator";
-import { Type } from "class-transformer"
-import { PaginationQuery } from "src/common/dto/pagination.dto";
+import {
+  ArrayNotEmpty,
+  IsArray,
+  IsBoolean,
+  IsIn,
+  IsInt,
+  IsMongoId,
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Min,
+  ValidateNested,
+} from 'class-validator';
+import { Type } from 'class-transformer';
+import { PaginationQuery } from 'src/common/dto/pagination.dto';
 export class EngineDto {
   @IsString()
   @IsNotEmpty()
@@ -95,22 +108,22 @@ export class mediaDto {
   isPrimary!: boolean;
 }
 
-export class stockRequestDto{
-    @IsInt()
-    @IsNotEmpty()
-    @Min(0)
-    quantity!: number;
-  
-    @IsOptional()
-    @IsInt()
-    @Min(0)
-    reserved?: number;
-  
-    @IsOptional()
-    @IsInt()
-    @Min(0)
-    minStock?: number;
-  }
+export class stockRequestDto {
+  @IsInt()
+  @IsNotEmpty()
+  @Min(0)
+  quantity!: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  reserved?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  minStock?: number;
+}
 
 export class createProductDto {
   @IsString()
@@ -170,7 +183,6 @@ export class createProductDto {
   @ValidateNested()
   @Type(() => stockRequestDto)
   stockInfo?: stockRequestDto;
-
 }
 
 export class getProductCategoriesDto {
@@ -369,7 +381,7 @@ export class getProductListDto extends PaginationQuery {
   @IsOptional()
   @IsString()
   brandId?: string;
-  
+
   @IsString()
   @IsOptional()
   @IsIn(['active', 'inactive', 'out_of_stock', 'discontinued'])

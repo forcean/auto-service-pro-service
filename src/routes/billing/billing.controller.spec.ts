@@ -21,7 +21,8 @@ describe('BillingController prepayment refunds', () => {
   it('rejects unauthenticated callers on the customer-credit transfer route', () => {
     const guard = new PermissionsGuard(new Reflector());
     const context = {
-      getHandler: () => BillingController.prototype.carryPrepaymentToCustomerCredit,
+      getHandler: () =>
+        BillingController.prototype.carryPrepaymentToCustomerCredit,
       getClass: () => BillingController,
       switchToHttp: () => ({ getRequest: () => ({}) }),
     } as unknown as ExecutionContext;

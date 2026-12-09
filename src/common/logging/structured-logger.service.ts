@@ -24,10 +24,14 @@ export class StructuredLogger implements LoggerService {
     this.write('fatal', message, optionalParams);
   }
 
-  private write(level: string, message: unknown, optionalParams: unknown[]): void {
-    const context = [...optionalParams].reverse().find(
-      (value): value is string => typeof value === 'string',
-    );
+  private write(
+    level: string,
+    message: unknown,
+    optionalParams: unknown[],
+  ): void {
+    const context = [...optionalParams]
+      .reverse()
+      .find((value): value is string => typeof value === 'string');
     const fields = this.normalize(message);
     const entry = {
       ...fields,
@@ -37,7 +41,8 @@ export class StructuredLogger implements LoggerService {
       ...(context && typeof fields.context !== 'string' ? { context } : {}),
     };
     const output = JSON.stringify(entry) + String.fromCharCode(10);
-    const stream = level === 'error' || level === 'fatal' ? process.stderr : process.stdout;
+    const stream =
+      level === 'error' || level === 'fatal' ? process.stderr : process.stdout;
     stream.write(output);
   }
 
@@ -45,7 +50,11 @@ export class StructuredLogger implements LoggerService {
     if (typeof message === 'string') {
       try {
         const parsed: unknown = JSON.parse(message);
-        if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        if (
+          parsed !== null &&
+          typeof parsed === 'object' &&
+          !Array.isArray(parsed)
+        ) {
           return parsed as StructuredFields;
         }
       } catch {
@@ -56,7 +65,11 @@ export class StructuredLogger implements LoggerService {
     if (message instanceof Error) {
       return { message: message.message, error: { name: message.name } };
     }
-    if (message !== null && typeof message === 'object' && !Array.isArray(message)) {
+    if (
+      message !== null &&
+      typeof message === 'object' &&
+      !Array.isArray(message)
+    ) {
       return { message };
     }
     return { message: String(message ?? '') };

@@ -10,10 +10,16 @@ import { TaskModule } from '../task/task.module';
 import { AccountingModule } from '../accounting/accounting.module';
 
 @Module({
-  imports: [RepositoryModule,WorkOrderModule,
-ProductsModule,StockManagementModule,TaskModule,AccountingModule],
-  providers: [PartIssueService,DocumentNoService],
+  imports: [
+    RepositoryModule,
+    WorkOrderModule,
+    ProductsModule,
+    StockManagementModule,
+    TaskModule,
+    AccountingModule,
+  ],
+  providers: [PartIssueService, DocumentNoService],
   controllers: [PartIssueController],
-  exports:[PartIssueService]
+  exports: [PartIssueService],
 })
 export class PartIssueModule {}

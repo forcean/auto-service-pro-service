@@ -35,5 +35,4 @@ export class ParseSortPipe implements PipeTransform {
     }
     return parseSortString(value);
   }
-
 }

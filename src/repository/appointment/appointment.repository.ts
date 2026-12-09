@@ -48,7 +48,10 @@ export class AppointmentRepository {
   }
 
   async findById(id: string, session?: ClientSession) {
-    return this.model.findById(id).session(session ?? null).lean();
+    return this.model
+      .findById(id)
+      .session(session ?? null)
+      .lean();
   }
 
   findBookedPickupByWorkOrderNo(workOrderNo: string, session?: ClientSession) {
@@ -62,7 +65,11 @@ export class AppointmentRepository {
       .lean();
   }
 
-  async create(payload: AppointmentPayload, user: AuthUser, session?: ClientSession) {
+  async create(
+    payload: AppointmentPayload,
+    user: AuthUser,
+    session?: ClientSession,
+  ) {
     const record = {
       ...payload,
       createdBy: user.publicId,

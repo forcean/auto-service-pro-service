@@ -19,7 +19,10 @@ import { EWorkOrderStatus } from 'src/routes/work-order/enums/work-order.enum';
 import { PartIssueRepository } from 'src/repository/part-issue/part-issue.repository';
 import { QuotationRepository } from 'src/repository/quotation/quotation.repository';
 import { InvoiceRepository } from 'src/repository/invoice/invoice.repository';
-import { EQuotationItemType, EQuotationStatus } from 'src/routes/quotation/enums/quotation.enum';
+import {
+  EQuotationItemType,
+  EQuotationStatus,
+} from 'src/routes/quotation/enums/quotation.enum';
 
 import {
   CreatePartIssueDto,
@@ -29,9 +32,7 @@ import {
   ReturnPartIssueDto,
 } from '../dtos/part-issue.dto';
 
-import {
-  IIssuePartIssueItemRequest,
-} from '../interfaces/part-issue.interface';
+import { IIssuePartIssueItemRequest } from '../interfaces/part-issue.interface';
 import { SortCriterial } from 'src/common/pipes/parse-sort.pipe';
 import { getPagination } from 'src/common/utils/pagination.util';
 import { AccountingService } from 'src/routes/accounting/accounting.service';
@@ -94,7 +95,8 @@ export class PartIssueService {
    * ยังไม่ตัด Stock
    */
   async createIssue(payload: CreatePartIssueDto, user: AuthUser) {
-    const { quotation, billingExempt } = await this.validateCreateIssue(payload);
+    const { quotation, billingExempt } =
+      await this.validateCreateIssue(payload);
     const issueNo = await this.documentNoService.generate(
       EDocumentType.PART_ISSUE,
     );
@@ -104,7 +106,10 @@ export class PartIssueService {
         workOrderNo: payload.workOrderNo,
         taskNo: payload.taskNo,
         ...(quotation
-          ? { quotationId: payload.quotationId, quotationNo: quotation.quotationNo }
+          ? {
+              quotationId: payload.quotationId,
+              quotationNo: quotation.quotationNo,
+            }
           : {}),
         items: payload.items.map((item) => ({
           productId: item.productId,
@@ -244,10 +249,16 @@ export class PartIssueService {
     user: AuthUser,
     session: ClientSession,
   ) {
-    const issue = await this.partIssueRepository.getPartIssueByIssueNo(issueNo, session);
+    const issue = await this.partIssueRepository.getPartIssueByIssueNo(
+      issueNo,
+      session,
+    );
     if (!issue) throw new BusinessException('4040', 'Part issue not found');
 
-    const workOrder = await this.workOrderService.getWorkOrderByNo(issue.workOrderNo, session);
+    const workOrder = await this.workOrderService.getWorkOrderByNo(
+      issue.workOrderNo,
+      session,
+    );
     await this.assertExistingIssueCanContinue(workOrder, issue);
     this.validateCanReserve(issue.status);
 
@@ -268,26 +279,49 @@ export class PartIssueService {
     const remainingQty = item
       ? item.requestedQty - item.reservedQty - item.issuedQty
       : 0;
-    if (!item || !Number.isInteger(quantity) || quantity < 1 || quantity > remainingQty) {
-      throw new BusinessException('4090', 'Part issue quantity changed; reload and retry allocation');
+    if (
+      !item ||
+      !Number.isInteger(quantity) ||
+      quantity < 1 ||
+      quantity > remainingQty
+    ) {
+      throw new BusinessException(
+        '4090',
+        'Part issue quantity changed; reload and retry allocation',
+      );
     }
 
-    await this.stockManagementService.reserveStock(productId, {
-      quantity,
-      referenceType: EStockReferenceType.PART_ISSUE,
-      referenceId: issue.issueNo,
-      remark: `Allocated for ${issue.workOrderNo}/${issue.taskNo}`,
-    }, user, session);
+    await this.stockManagementService.reserveStock(
+      productId,
+      {
+        quantity,
+        referenceType: EStockReferenceType.PART_ISSUE,
+        referenceId: issue.issueNo,
+        remark: `Allocated for ${issue.workOrderNo}/${issue.taskNo}`,
+      },
+      user,
+      session,
+    );
     item.reservedQty += quantity;
-    const status = items.every((line) =>
-      line.reservedQty + line.issuedQty >= line.requestedQty,
-    ) ? EPartIssueStatus.RESERVED : EPartIssueStatus.PARTIAL;
-    const updated = await this.partIssueRepository.updateItems(issueNo, {
-      items,
-      status,
-      updatedBy: user.publicId,
-    }, session);
-    if (!updated) throw new BusinessException('4090', 'Part issue changed; reload and retry allocation');
+    const status = items.every(
+      (line) => line.reservedQty + line.issuedQty >= line.requestedQty,
+    )
+      ? EPartIssueStatus.RESERVED
+      : EPartIssueStatus.PARTIAL;
+    const updated = await this.partIssueRepository.updateItems(
+      issueNo,
+      {
+        items,
+        status,
+        updatedBy: user.publicId,
+      },
+      session,
+    );
+    if (!updated)
+      throw new BusinessException(
+        '4090',
+        'Part issue changed; reload and retry allocation',
+      );
     return updated;
   }
 
@@ -374,22 +408,23 @@ export class PartIssueService {
          */
         const issueCosts: number[] = [];
         for (const item of payload.items) {
-          const movement = await this.stockManagementService.consumeReservedStock(
-            item.productId,
-            {
-              quantity: item.issuedQty,
-              referenceType: EStockReferenceType.PART_ISSUE,
-              referenceId: issue.issueNo,
-              remark:
-                item.remark ??
-                payload.remark ??
-                `Issue for ${issue.workOrderNo}${
-                  issue.taskNo ? `/${issue.taskNo}` : ''
-                }`,
-            },
-            user,
-            session,
-          );
+          const movement =
+            await this.stockManagementService.consumeReservedStock(
+              item.productId,
+              {
+                quantity: item.issuedQty,
+                referenceType: EStockReferenceType.PART_ISSUE,
+                referenceId: issue.issueNo,
+                remark:
+                  item.remark ??
+                  payload.remark ??
+                  `Issue for ${issue.workOrderNo}${
+                    issue.taskNo ? `/${issue.taskNo}` : ''
+                  }`,
+              },
+              user,
+              session,
+            );
           issueCosts.push(multiplyMoney(movement.unitCost, item.issuedQty));
         }
 
@@ -425,18 +460,24 @@ export class PartIssueService {
         }
         const amount = sumMoney(issueCosts);
         if (amount > 0) {
-          const issuedCount = updatedItems.reduce((sum, item) => sum + item.issuedQty, 0);
-          await this.accountingService.postSource({
-            date: new Date(),
-            description: `Part issue ${issueNo}`,
-            sourceType: 'PART_ISSUE_COST',
-            sourceId: `${issueNo}:${issuedCount}`,
-            createdBy: user.publicId,
-            lines: [
-              { accountCode: '5100', debit: amount, credit: 0 },
-              { accountCode: '1300', debit: 0, credit: amount },
-            ],
-          }, session);
+          const issuedCount = updatedItems.reduce(
+            (sum, item) => sum + item.issuedQty,
+            0,
+          );
+          await this.accountingService.postSource(
+            {
+              date: new Date(),
+              description: `Part issue ${issueNo}`,
+              sourceType: 'PART_ISSUE_COST',
+              sourceId: `${issueNo}:${issuedCount}`,
+              createdBy: user.publicId,
+              lines: [
+                { accountCode: '5100', debit: amount, credit: 0 },
+                { accountCode: '1300', debit: 0, credit: amount },
+              ],
+            },
+            session,
+          );
         }
       });
 
@@ -446,19 +487,35 @@ export class PartIssueService {
     }
   }
 
-  async returnIssuedParts(issueNo: string, payload: ReturnPartIssueDto, user: AuthUser) {
+  async returnIssuedParts(
+    issueNo: string,
+    payload: ReturnPartIssueDto,
+    user: AuthUser,
+  ) {
     if (user.role !== 'STC') {
-      throw new BusinessException('4030', 'Only stock controller can return issued parts');
+      throw new BusinessException(
+        '4030',
+        'Only stock controller can return issued parts',
+      );
     }
-    if (new Set(payload.items.map((item) => item.productId)).size !== payload.items.length) {
-      throw new BusinessException('4001', 'Duplicate product in return request');
+    if (
+      new Set(payload.items.map((item) => item.productId)).size !==
+      payload.items.length
+    ) {
+      throw new BusinessException(
+        '4001',
+        'Duplicate product in return request',
+      );
     }
 
     const session = await this.connection.startSession();
     try {
       let result;
       await session.withTransaction(async () => {
-        const issue = await this.partIssueRepository.getPartIssueByIssueNo(issueNo, session);
+        const issue = await this.partIssueRepository.getPartIssueByIssueNo(
+          issueNo,
+          session,
+        );
         if (!issue) throw new BusinessException('4040', 'Part issue not found');
         await this.assertWorkOrderNotInvoiced(issue.workOrderNo, session);
         const updatedItems = issue.items.map((item) => ({
@@ -476,14 +533,29 @@ export class PartIssueService {
         }));
 
         for (const requestedReturn of payload.items) {
-          if (!Number.isInteger(requestedReturn.returnedQty) || requestedReturn.returnedQty < 1) {
-            throw new BusinessException('4001', 'Returned quantity must be a positive whole number');
+          if (
+            !Number.isInteger(requestedReturn.returnedQty) ||
+            requestedReturn.returnedQty < 1
+          ) {
+            throw new BusinessException(
+              '4001',
+              'Returned quantity must be a positive whole number',
+            );
           }
-          const line = updatedItems.find((item) => item.productId === requestedReturn.productId);
-          if (!line) throw new BusinessException('4001', 'Product is not part of this part issue');
+          const line = updatedItems.find(
+            (item) => item.productId === requestedReturn.productId,
+          );
+          if (!line)
+            throw new BusinessException(
+              '4001',
+              'Product is not part of this part issue',
+            );
           const returnableQuantity = line.issuedQty - (line.returnedQty ?? 0);
           if (requestedReturn.returnedQty > returnableQuantity) {
-            throw new BusinessException('4001', 'Returned quantity exceeds the unreturned issued quantity');
+            throw new BusinessException(
+              '4001',
+              'Returned quantity exceeds the unreturned issued quantity',
+            );
           }
 
           await this.stockManagementService.returnPartIssueStock(
@@ -492,21 +564,32 @@ export class PartIssueService {
               quantity: requestedReturn.returnedQty,
               referenceType: EStockReferenceType.PART_ISSUE,
               referenceId: issue.issueNo,
-              remark: requestedReturn.remark?.trim() || payload.remark?.trim() ||
+              remark:
+                requestedReturn.remark?.trim() ||
+                payload.remark?.trim() ||
                 `Return from ${issue.workOrderNo}/${issue.taskNo}`,
             },
             user,
             session,
           );
-          line.returnedQty = (line.returnedQty ?? 0) + requestedReturn.returnedQty;
+          line.returnedQty =
+            (line.returnedQty ?? 0) + requestedReturn.returnedQty;
         }
 
         result = await this.partIssueRepository.updateItems(
           issueNo,
-          { items: updatedItems, status: issue.status, updatedBy: user.publicId },
+          {
+            items: updatedItems,
+            status: issue.status,
+            updatedBy: user.publicId,
+          },
           session,
         );
-        if (!result) throw new BusinessException('4090', 'Part issue changed; refresh and retry the return');
+        if (!result)
+          throw new BusinessException(
+            '4090',
+            'Part issue changed; refresh and retry the return',
+          );
       });
       return result;
     } finally {
@@ -519,10 +602,19 @@ export class PartIssueService {
    * would change stock and cost without changing what the customer was billed.
    * Such returns must wait for the invoice to be voided (or a credit note).
    */
-  private async assertWorkOrderNotInvoiced(workOrderNo: string, session: ClientSession): Promise<void> {
-    const invoice = await this.invoiceRepository.findByWorkOrderNo(workOrderNo, session);
+  private async assertWorkOrderNotInvoiced(
+    workOrderNo: string,
+    session: ClientSession,
+  ): Promise<void> {
+    const invoice = await this.invoiceRepository.findByWorkOrderNo(
+      workOrderNo,
+      session,
+    );
     if (invoice) {
-      throw new BusinessException('4001', 'Parts cannot be returned after the work order has been invoiced');
+      throw new BusinessException(
+        '4001',
+        'Parts cannot be returned after the work order has been invoiced',
+      );
     }
   }
 
@@ -541,10 +633,14 @@ export class PartIssueService {
   }
 
   async getQuotationPartAvailability(quotationId: string) {
-    const quotation = await this.quotationRepository.getQuotationById(quotationId);
+    const quotation =
+      await this.quotationRepository.getQuotationById(quotationId);
     if (!quotation) throw new BusinessException('4042', 'Quotation not found');
     if (quotation.status !== EQuotationStatus.APPROVED) {
-      throw new BusinessException('4006', 'Quotation must be approved before requesting parts');
+      throw new BusinessException(
+        '4006',
+        'Quotation must be approved before requesting parts',
+      );
     }
 
     const quotationWorkOrder = quotation.workOrderId as any;
@@ -552,8 +648,17 @@ export class PartIssueService {
     if (!workOrderNo) {
       throw new BusinessException('4007', 'Quotation work order is missing');
     }
-    const issues = await this.partIssueRepository.getPartIssueByWorkOrderNo(workOrderNo);
-    const usage = new Map<string, { requestedQty: number; reservedQty: number; issuedQty: number; returnedQty: number }>();
+    const issues =
+      await this.partIssueRepository.getPartIssueByWorkOrderNo(workOrderNo);
+    const usage = new Map<
+      string,
+      {
+        requestedQty: number;
+        reservedQty: number;
+        issuedQty: number;
+        returnedQty: number;
+      }
+    >();
     for (const issue of issues) {
       const isCancelled = issue.status === EPartIssueStatus.CANCELLED;
       for (const item of issue.items) {
@@ -567,7 +672,12 @@ export class PartIssueService {
         }
 
         const productId = item.productId.toString();
-        const totals = usage.get(productId) ?? { requestedQty: 0, reservedQty: 0, issuedQty: 0, returnedQty: 0 };
+        const totals = usage.get(productId) ?? {
+          requestedQty: 0,
+          reservedQty: 0,
+          issuedQty: 0,
+          returnedQty: 0,
+        };
         // Cancellation releases the unissued request, but already-issued
         // quantities still consume the approved quotation and must be billed.
         totals.requestedQty += isCancelled ? item.issuedQty : item.requestedQty;
@@ -578,29 +688,44 @@ export class PartIssueService {
       }
     }
 
-    const quotedParts = new Map<string, {
-      productId: string;
-      sku?: string;
-      productName: string;
-      quotationQty: number;
-      unitPrice: number;
-    }>();
+    const quotedParts = new Map<
+      string,
+      {
+        productId: string;
+        sku?: string;
+        productName: string;
+        quotationQty: number;
+        unitPrice: number;
+      }
+    >();
     for (const item of quotation.items) {
-      if (item.itemType !== EQuotationItemType.PART || !item.productId) continue;
+      if (item.itemType !== EQuotationItemType.PART || !item.productId)
+        continue;
       const productId = item.productId.toString();
       const existing = quotedParts.get(productId);
-      quotedParts.set(productId, existing
-        ? { ...existing, quotationQty: existing.quotationQty + Number(item.quantity) }
-        : {
-            productId,
-            sku: item.sku,
-            productName: item.description,
-            quotationQty: Number(item.quantity),
-            unitPrice: item.unitPrice,
-          });
+      quotedParts.set(
+        productId,
+        existing
+          ? {
+              ...existing,
+              quotationQty: existing.quotationQty + Number(item.quantity),
+            }
+          : {
+              productId,
+              sku: item.sku,
+              productName: item.description,
+              quotationQty: Number(item.quantity),
+              unitPrice: item.unitPrice,
+            },
+      );
     }
     const items = Array.from(quotedParts.values()).map((item) => {
-      const totals = usage.get(item.productId) ?? { requestedQty: 0, reservedQty: 0, issuedQty: 0, returnedQty: 0 };
+      const totals = usage.get(item.productId) ?? {
+        requestedQty: 0,
+        reservedQty: 0,
+        issuedQty: 0,
+        returnedQty: 0,
+      };
       // Returned parts are not billed, so they free up quoted quantity again.
       const consumedQty = totals.requestedQty - totals.returnedQty;
       return {
@@ -756,38 +881,70 @@ export class PartIssueService {
      * Items
      */
     if (!payload.items || payload.items.length === 0) {
-      throw new BusinessException('4002', 'Part issue must contain at least one item');
+      throw new BusinessException(
+        '4002',
+        'Part issue must contain at least one item',
+      );
     }
     const productIds = payload.items.map((item) => item.productId);
     if (new Set(productIds).size !== productIds.length) {
-      throw new BusinessException('4002', 'Duplicate product is not allowed in part issue');
+      throw new BusinessException(
+        '4002',
+        'Duplicate product is not allowed in part issue',
+      );
     }
 
     if (workOrder.billingExempt === true) {
       if (payload.items.some((item) => item.isAdditionalCharge)) {
-        throw new BusinessException('4001', 'Warranty part issues cannot be charged to the customer');
+        throw new BusinessException(
+          '4001',
+          'Warranty part issues cannot be charged to the customer',
+        );
       }
       return { billingExempt: true, quotation: undefined };
     }
 
     if (!payload.quotationId) {
-      throw new BusinessException('4001', 'Approved quotation is required for part issues');
+      throw new BusinessException(
+        '4001',
+        'Approved quotation is required for part issues',
+      );
     }
-    const quotation = await this.quotationRepository.getQuotationById(payload.quotationId);
+    const quotation = await this.quotationRepository.getQuotationById(
+      payload.quotationId,
+    );
     if (!quotation) throw new BusinessException('4042', 'Quotation not found');
     const quotationWorkOrder = quotation.workOrderId as any;
-    if ((quotationWorkOrder?._id ?? quotationWorkOrder).toString() !== workOrder._id.toString()) {
-      throw new BusinessException('4007', 'Quotation does not belong to Work Order');
+    if (
+      (quotationWorkOrder?._id ?? quotationWorkOrder).toString() !==
+      workOrder._id.toString()
+    ) {
+      throw new BusinessException(
+        '4007',
+        'Quotation does not belong to Work Order',
+      );
     }
-    const availability = await this.getQuotationPartAvailability(payload.quotationId);
-    const availableByProduct = new Map(availability.items.map((item) => [item.productId, item]));
+    const availability = await this.getQuotationPartAvailability(
+      payload.quotationId,
+    );
+    const availableByProduct = new Map(
+      availability.items.map((item) => [item.productId, item]),
+    );
     for (const item of payload.items) {
-      const isComplimentaryAdditional = item.reason === EPartIssueReason.ADDITIONAL && !item.isAdditionalCharge;
+      const isComplimentaryAdditional =
+        item.reason === EPartIssueReason.ADDITIONAL && !item.isAdditionalCharge;
       if (isComplimentaryAdditional) continue;
       const available = availableByProduct.get(item.productId);
-      if (!available) throw new BusinessException('4008', `Product ${item.sku} is not in quotation`);
+      if (!available)
+        throw new BusinessException(
+          '4008',
+          `Product ${item.sku} is not in quotation`,
+        );
       if (item.requestedQty > available.availableQty) {
-        throw new BusinessException('4009', `Requested quantity exceeds quotation remaining quantity for ${item.sku}`);
+        throw new BusinessException(
+          '4009',
+          `Requested quantity exceeds quotation remaining quantity for ${item.sku}`,
+        );
       }
     }
     return { billingExempt: false, quotation };
@@ -815,7 +972,10 @@ export class PartIssueService {
 
     if (workOrder.billingExempt === true) return;
     if (!quotationId) {
-      throw new BusinessException('4001', 'Approved quotation is required for part issues');
+      throw new BusinessException(
+        '4001',
+        'Approved quotation is required for part issues',
+      );
     }
 
     const rawCurrentQuotationId = workOrder.currentQuotationId as unknown;
@@ -833,7 +993,10 @@ export class PartIssueService {
     }
   }
 
-  private async assertExistingIssueCanContinue(workOrder: any, issue: any): Promise<void> {
+  private async assertExistingIssueCanContinue(
+    workOrder: any,
+    issue: any,
+  ): Promise<void> {
     const issueQuotationId = issue.quotationId?.toString();
     const currentQuotationId = workOrder.currentQuotationId?.toString();
     if (workOrder.billingExempt || issueQuotationId === currentQuotationId) {
@@ -841,13 +1004,23 @@ export class PartIssueService {
       return;
     }
     if (!issueQuotationId || !currentQuotationId) {
-      throw new BusinessException('4001', 'Approved quotation is required for part issues');
+      throw new BusinessException(
+        '4001',
+        'Approved quotation is required for part issues',
+      );
     }
     this.assertWorkOrderCanReceiveParts(workOrder, currentQuotationId);
-    const availability = await this.getQuotationPartAvailability(currentQuotationId);
-    const quotedParts = new Map(availability.items.map((item) => [item.productId, item]));
+    const availability =
+      await this.getQuotationPartAvailability(currentQuotationId);
+    const quotedParts = new Map(
+      availability.items.map((item) => [item.productId, item]),
+    );
     for (const item of issue.items) {
-      if (item.reason === EPartIssueReason.ADDITIONAL && !item.isAdditionalCharge) continue;
+      if (
+        item.reason === EPartIssueReason.ADDITIONAL &&
+        !item.isAdditionalCharge
+      )
+        continue;
       const quoted = quotedParts.get(item.productId.toString());
       if (!quoted || quoted.requestedQty > quoted.quotationQty) {
         throw new BusinessException(

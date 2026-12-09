@@ -1,6 +1,5 @@
-import { Type } from "class-transformer";
-import { IsOptional, IsInt, Min, IsNumber } from "class-validator";
-
+import { Type } from 'class-transformer';
+import { IsOptional, IsInt, Min, IsNumber } from 'class-validator';
 
 export class PaginationQuery {
   @IsOptional()

@@ -1,4 +1,4 @@
-import { Prop, Schema, SchemaFactory } from "@nestjs/mongoose";
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 
 export class Media {
   @Prop({ type: String })
@@ -40,4 +40,5 @@ export class ProductBrandsEntity {
   updatedDt?: Date;
 }
 
-export const ProductBrandsSchema = SchemaFactory.createForClass(ProductBrandsEntity);
+export const ProductBrandsSchema =
+  SchemaFactory.createForClass(ProductBrandsEntity);

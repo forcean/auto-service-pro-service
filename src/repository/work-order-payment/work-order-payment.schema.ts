@@ -71,7 +71,12 @@ export class WorkOrderPaymentEntity {
   @Prop()
   idempotencyKey?: string;
 
-  @Prop({ type: Types.ObjectId, ref: WorkOrderEntity.name, required: true, index: true })
+  @Prop({
+    type: Types.ObjectId,
+    ref: WorkOrderEntity.name,
+    required: true,
+    index: true,
+  })
   workOrderId!: Types.ObjectId;
 
   @Prop({ required: true, index: true })
@@ -117,7 +122,9 @@ export class WorkOrderPaymentEntity {
   isDeleted!: boolean;
 }
 
-export const WorkOrderPaymentSchema = SchemaFactory.createForClass(WorkOrderPaymentEntity);
+export const WorkOrderPaymentSchema = SchemaFactory.createForClass(
+  WorkOrderPaymentEntity,
+);
 WorkOrderPaymentSchema.index({ workOrderNo: 1, paidAt: -1 });
 WorkOrderPaymentSchema.index(
   { idempotencyKey: 1 },
@@ -128,9 +135,17 @@ WorkOrderPaymentSchema.index(
 );
 WorkOrderPaymentSchema.index(
   { 'refunds.idempotencyKey': 1 },
-  { unique: true, partialFilterExpression: { 'refunds.idempotencyKey': { $type: 'string' } } },
+  {
+    unique: true,
+    partialFilterExpression: { 'refunds.idempotencyKey': { $type: 'string' } },
+  },
 );
 WorkOrderPaymentSchema.index(
   { 'creditTransfers.idempotencyKey': 1 },
-  { unique: true, partialFilterExpression: { 'creditTransfers.idempotencyKey': { $type: 'string' } } },
+  {
+    unique: true,
+    partialFilterExpression: {
+      'creditTransfers.idempotencyKey': { $type: 'string' },
+    },
+  },
 );

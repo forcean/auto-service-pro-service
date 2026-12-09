@@ -15,7 +15,9 @@ import { PermissionsGuard } from './common/permission/permission.guard';
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
     //มาแก้เรื่องช่องโหว่ของการเชื่อมต่อฐานข้อมูล กับเรื่องการวาง module
-    MongooseModule.forRoot(process.env.MONGO_URI!, { connectionName: 'autoservice' }),
+    MongooseModule.forRoot(process.env.MONGO_URI!, {
+      connectionName: 'autoservice',
+    }),
     RouteModule,
     AuditLogModule,
     RepositoryModule,
@@ -25,15 +27,12 @@ import { PermissionsGuard } from './common/permission/permission.guard';
   providers: [
     {
       provide: APP_GUARD,
-      useClass: PermissionsGuard
-    }
+      useClass: PermissionsGuard,
+    },
   ],
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
-    consumer
-      .apply(AuthMiddleware)
-      .forRoutes('*');
+    consumer.apply(AuthMiddleware).forRoutes('*');
   }
 }
-

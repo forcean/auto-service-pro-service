@@ -47,24 +47,55 @@ describe('Billing calculations', () => {
 
   it('keeps every source issue number when the same part is issued twice', () => {
     const issuedParts = aggregateBillableIssuedParts([
-      { issueNo: 'PI-1', status: 'ISSUED', items: [{
-        productId: 'part-1', issuedQty: 1, productName: 'Brake pad', reason: 'NORMAL',
-      }] },
-      { issueNo: 'PI-2', status: 'ISSUED', items: [{
-        productId: 'part-1', issuedQty: 1, productName: 'Brake pad', reason: 'NORMAL',
-      }] },
+      {
+        issueNo: 'PI-1',
+        status: 'ISSUED',
+        items: [
+          {
+            productId: 'part-1',
+            issuedQty: 1,
+            productName: 'Brake pad',
+            reason: 'NORMAL',
+          },
+        ],
+      },
+      {
+        issueNo: 'PI-2',
+        status: 'ISSUED',
+        items: [
+          {
+            productId: 'part-1',
+            issuedQty: 1,
+            productName: 'Brake pad',
+            reason: 'NORMAL',
+          },
+        ],
+      },
     ]);
 
-    expect(issuedParts.get('part-1')).toEqual(expect.objectContaining({
-      quantity: 2, issueNos: ['PI-1', 'PI-2'],
-    }));
+    expect(issuedParts.get('part-1')).toEqual(
+      expect.objectContaining({
+        quantity: 2,
+        issueNos: ['PI-1', 'PI-2'],
+      }),
+    );
   });
 
   it('bills issued quantity minus returned quantity', () => {
     const issuedParts = aggregateBillableIssuedParts([
-      { issueNo: 'PI-1', status: 'ISSUED', items: [{
-        productId: 'part-1', issuedQty: 4, returnedQty: 1, productName: 'Brake pad', reason: 'NORMAL',
-      }] },
+      {
+        issueNo: 'PI-1',
+        status: 'ISSUED',
+        items: [
+          {
+            productId: 'part-1',
+            issuedQty: 4,
+            returnedQty: 1,
+            productName: 'Brake pad',
+            reason: 'NORMAL',
+          },
+        ],
+      },
     ]);
 
     expect(issuedParts.get('part-1')?.quantity).toBe(3);
@@ -72,23 +103,37 @@ describe('Billing calculations', () => {
 
   it('keeps a fully returned part with zero billable quantity', () => {
     const issuedParts = aggregateBillableIssuedParts([
-      { issueNo: 'PI-1', status: 'ISSUED', items: [{
-        productId: 'part-1', issuedQty: 2, returnedQty: 2, productName: 'Brake pad', reason: 'NORMAL',
-      }] },
+      {
+        issueNo: 'PI-1',
+        status: 'ISSUED',
+        items: [
+          {
+            productId: 'part-1',
+            issuedQty: 2,
+            returnedQty: 2,
+            productName: 'Brake pad',
+            reason: 'NORMAL',
+          },
+        ],
+      },
     ]);
 
     expect(issuedParts.get('part-1')?.quantity).toBe(0);
   });
 
   it('uses actual task minutes against estimated minutes', () => {
-    expect(calculateLaborFactor([
-      { estimateMinute: 120, actualMinute: 90 },
-      { estimateMinute: 60, actualMinute: 30 },
-    ])).toBe(0.6666666666666666);
+    expect(
+      calculateLaborFactor([
+        { estimateMinute: 120, actualMinute: 90 },
+        { estimateMinute: 60, actualMinute: 30 },
+      ]),
+    ).toBe(0.6666666666666666);
   });
 
   it('keeps quoted quantity when actual minutes are unavailable', () => {
-    expect(calculateLaborFactor([{ estimateMinute: 120, actualMinute: 0 }])).toBe(1);
+    expect(
+      calculateLaborFactor([{ estimateMinute: 120, actualMinute: 0 }]),
+    ).toBe(1);
   });
 
   it('calculates a rounded line total', () => {
@@ -96,10 +141,13 @@ describe('Billing calculations', () => {
   });
 
   it('applies older customer credits up to the remaining invoice balance', () => {
-    const result = allocateCustomerCredits([
-      { _id: { toString: () => 'credit-1' }, creditNo: 'CC-1', amount: 100 },
-      { _id: { toString: () => 'credit-2' }, creditNo: 'CC-2', amount: 100 },
-    ], 150);
+    const result = allocateCustomerCredits(
+      [
+        { _id: { toString: () => 'credit-1' }, creditNo: 'CC-1', amount: 100 },
+        { _id: { toString: () => 'credit-2' }, creditNo: 'CC-2', amount: 100 },
+      ],
+      150,
+    );
 
     expect(result).toEqual({
       allocations: [

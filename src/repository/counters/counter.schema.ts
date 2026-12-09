@@ -18,5 +18,4 @@ export class CounterEntity {
   seq!: number;
 }
 
-export const CounterSchema =
-  SchemaFactory.createForClass(CounterEntity);
+export const CounterSchema = SchemaFactory.createForClass(CounterEntity);

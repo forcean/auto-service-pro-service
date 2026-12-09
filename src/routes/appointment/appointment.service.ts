@@ -51,7 +51,10 @@ export class AppointmentService {
   async create(dto: CreateAppointmentDto, user: AuthUser) {
     const payload = this.toCreatePayload(dto);
     if (payload.appointmentType !== 'VEHICLE_PICKUP') {
-      const appointment = await this.appointmentRepository.create(payload, user);
+      const appointment = await this.appointmentRepository.create(
+        payload,
+        user,
+      );
       return this.toResponse(appointment);
     }
 
@@ -67,17 +70,22 @@ export class AppointmentService {
           session,
         );
         await this.ensureWorkOrderReadyForPickup(payload.workOrderNo, session);
-        const existingPickup = await this.appointmentRepository.findBookedPickupByWorkOrderNo(
-          payload.workOrderNo!,
-          session,
-        );
+        const existingPickup =
+          await this.appointmentRepository.findBookedPickupByWorkOrderNo(
+            payload.workOrderNo!,
+            session,
+          );
         if (existingPickup) {
           throw new BusinessException(
             '4090',
             'A vehicle-pickup appointment is already scheduled for this work order',
           );
         }
-        const created = await this.appointmentRepository.create(payload, user, session);
+        const created = await this.appointmentRepository.create(
+          payload,
+          user,
+          session,
+        );
         const reserved = await this.workOrderService.reservePickupAppointment(
           payload.workOrderNo!,
           String(created._id),
@@ -93,7 +101,11 @@ export class AppointmentService {
         appointment = created;
       });
 
-      if (!appointment) throw new BusinessException('5003', 'Failed to create pickup appointment');
+      if (!appointment)
+        throw new BusinessException(
+          '5003',
+          'Failed to create pickup appointment',
+        );
       return this.toResponse(appointment);
     } finally {
       await session.endSession();
@@ -144,25 +156,32 @@ export class AppointmentService {
       dto.status !== undefined &&
       dto.status !== 'COMPLETED'
     ) {
-      throw new BusinessException('4001', 'A completed pickup appointment cannot change status');
+      throw new BusinessException(
+        '4001',
+        'A completed pickup appointment cannot change status',
+      );
     }
-    if (
-      dto.status === 'CHECKED_IN' &&
-      existing.status !== 'CHECKED_IN'
-    ) {
-      throw new BusinessException('4001', 'Use the check-in endpoint to assign a queue number');
+    if (dto.status === 'CHECKED_IN' && existing.status !== 'CHECKED_IN') {
+      throw new BusinessException(
+        '4001',
+        'Use the check-in endpoint to assign a queue number',
+      );
     }
     if (
       existing.status === 'CHECKED_IN' &&
       dto.appointmentType !== undefined &&
       dto.appointmentType !== 'VEHICLE_DROPOFF'
     ) {
-      throw new BusinessException('4001', 'A checked-in queue must remain a vehicle drop-off');
+      throw new BusinessException(
+        '4001',
+        'A checked-in queue must remain a vehicle drop-off',
+      );
     }
     if (appointmentType === 'VEHICLE_PICKUP') {
       await this.ensureWorkOrderMatchesVehicle(
         dto.workOrderNo ?? existing.workOrderNo,
-        dto.vehicleId ?? (existing.vehicleId ? String(existing.vehicleId) : undefined),
+        dto.vehicleId ??
+          (existing.vehicleId ? String(existing.vehicleId) : undefined),
         dto.licensePlate ?? existing.licensePlate,
         dto.province ?? existing.province,
       );
@@ -182,11 +201,13 @@ export class AppointmentService {
         : {}),
     };
     const workOrderNo = (dto.workOrderNo ?? existing.workOrderNo)?.trim();
-    const isLinkedPickup = appointmentType === 'VEHICLE_PICKUP' && Boolean(workOrderNo);
+    const isLinkedPickup =
+      appointmentType === 'VEHICLE_PICKUP' && Boolean(workOrderNo);
     const shouldReservePickup =
       isLinkedPickup &&
       (status ?? existing.status) === 'BOOKED' &&
-      (existing.status !== 'BOOKED' || existing.appointmentType !== 'VEHICLE_PICKUP');
+      (existing.status !== 'BOOKED' ||
+        existing.appointmentType !== 'VEHICLE_PICKUP');
     const shouldReleasePickup =
       isLinkedPickup &&
       existing.status === 'BOOKED' &&
@@ -194,19 +215,24 @@ export class AppointmentService {
 
     let updated: Awaited<ReturnType<AppointmentRepository['update']>> = null;
     if (!shouldReservePickup && !shouldReleasePickup) {
-      updated = await this.appointmentRepository.update(id, updatePayload, user);
+      updated = await this.appointmentRepository.update(
+        id,
+        updatePayload,
+        user,
+      );
     } else {
       const session = await this.connection.startSession();
       try {
         await session.withTransaction(async () => {
           if (shouldReservePickup) {
             await this.ensureWorkOrderReadyForPickup(workOrderNo, session);
-            const reserved = await this.workOrderService.reservePickupAppointment(
-              workOrderNo!,
-              id,
-              user,
-              session,
-            );
+            const reserved =
+              await this.workOrderService.reservePickupAppointment(
+                workOrderNo!,
+                id,
+                user,
+                session,
+              );
             if (!reserved) {
               throw new BusinessException(
                 '4090',
@@ -214,8 +240,14 @@ export class AppointmentService {
               );
             }
           }
-          updated = await this.appointmentRepository.update(id, updatePayload, user, session);
-          if (!updated) throw new BusinessException('5003', 'Failed to update appointment');
+          updated = await this.appointmentRepository.update(
+            id,
+            updatePayload,
+            user,
+            session,
+          );
+          if (!updated)
+            throw new BusinessException('5003', 'Failed to update appointment');
           if (shouldReleasePickup) {
             await this.workOrderService.releasePickupAppointment(
               workOrderNo!,
@@ -243,10 +275,16 @@ export class AppointmentService {
     }
     // Appointments made before types were introduced used the drop-off flow.
     if ((existing.appointmentType ?? 'VEHICLE_DROPOFF') !== 'VEHICLE_DROPOFF') {
-      throw new BusinessException('4001', 'Only vehicle drop-off appointments can be checked in');
+      throw new BusinessException(
+        '4001',
+        'Only vehicle drop-off appointments can be checked in',
+      );
     }
     if (['CANCELLED', 'COMPLETED', 'NO_SHOW'].includes(existing.status)) {
-      throw new BusinessException('4001', 'This appointment cannot be checked in');
+      throw new BusinessException(
+        '4001',
+        'This appointment cannot be checked in',
+      );
     }
 
     const queueDate = this.getBangkokDay(new Date());
@@ -261,7 +299,10 @@ export class AppointmentService {
     );
 
     if (!updated) {
-      throw new BusinessException('4090', 'The appointment status changed. Please refresh and try again');
+      throw new BusinessException(
+        '4090',
+        'The appointment status changed. Please refresh and try again',
+      );
     }
     return this.toResponse(updated);
   }
@@ -276,14 +317,26 @@ export class AppointmentService {
       let result: { appointment: any; workOrder: any } | undefined;
       await session.withTransaction(async () => {
         const appointment = await this.getById(appointmentId, session);
-        if ((appointment.appointmentType ?? 'VEHICLE_DROPOFF') !== 'VEHICLE_DROPOFF') {
-          throw new BusinessException('4001', 'Only vehicle drop-off appointments can create a work order');
+        if (
+          (appointment.appointmentType ?? 'VEHICLE_DROPOFF') !==
+          'VEHICLE_DROPOFF'
+        ) {
+          throw new BusinessException(
+            '4001',
+            'Only vehicle drop-off appointments can create a work order',
+          );
         }
         if (appointment.status !== 'CHECKED_IN') {
-          throw new BusinessException('4001', 'The appointment must be checked in before creating a work order');
+          throw new BusinessException(
+            '4001',
+            'The appointment must be checked in before creating a work order',
+          );
         }
         if (appointment.workOrderId || appointment.workOrderNo) {
-          throw new BusinessException('4090', 'This appointment is already linked to a work order');
+          throw new BusinessException(
+            '4090',
+            'This appointment is already linked to a work order',
+          );
         }
 
         const workOrder = await this.workOrderService.createWorkOrder(
@@ -309,12 +362,18 @@ export class AppointmentService {
           session,
         );
         if (!linked) {
-          throw new BusinessException('4090', 'The appointment changed while its work order was being created');
+          throw new BusinessException(
+            '4090',
+            'The appointment changed while its work order was being created',
+          );
         }
         result = { appointment: this.toResponse(linked), workOrder };
       });
       if (!result) {
-        throw new BusinessException('5003', 'Failed to create and link a work order');
+        throw new BusinessException(
+          '5003',
+          'Failed to create and link a work order',
+        );
       }
       return result;
     } finally {
@@ -329,10 +388,19 @@ export class AppointmentService {
       await session.withTransaction(async () => {
         const appointment = await this.getById(id, session);
         if (appointment.appointmentType !== 'VEHICLE_PICKUP') {
-          throw new BusinessException('4001', 'Only vehicle-pickup appointments can complete a delivery');
+          throw new BusinessException(
+            '4001',
+            'Only vehicle-pickup appointments can complete a delivery',
+          );
         }
-        if (appointment.status !== 'BOOKED' && appointment.status !== 'COMPLETED') {
-          throw new BusinessException('4001', 'Only a booked pickup appointment can complete a delivery');
+        if (
+          appointment.status !== 'BOOKED' &&
+          appointment.status !== 'COMPLETED'
+        ) {
+          throw new BusinessException(
+            '4001',
+            'Only a booked pickup appointment can complete a delivery',
+          );
         }
         if (appointment.status === 'COMPLETED') {
           const workOrder = await this.workOrderService.getWorkOrderByNo(
@@ -346,10 +414,7 @@ export class AppointmentService {
             '_id' in linkedPickup
               ? String((linkedPickup as Record<string, unknown>)['_id'])
               : String(linkedPickup ?? '');
-          if (
-            workOrder.status !== 'COMPLETED' ||
-            linkedPickupId !== id
-          ) {
+          if (workOrder.status !== 'COMPLETED' || linkedPickupId !== id) {
             throw new BusinessException(
               '4090',
               'The pickup appointment is completed but its work order is not linked to this delivery',
@@ -387,12 +452,18 @@ export class AppointmentService {
           session,
         );
         if (!completed) {
-          throw new BusinessException('4090', 'The pickup appointment changed. Please refresh and try again');
+          throw new BusinessException(
+            '4090',
+            'The pickup appointment changed. Please refresh and try again',
+          );
         }
         result = completed;
       });
       if (!result) {
-        throw new BusinessException('5003', 'Failed to complete vehicle pickup');
+        throw new BusinessException(
+          '5003',
+          'Failed to complete vehicle pickup',
+        );
       }
       return this.toResponse(result);
     } finally {
@@ -427,9 +498,7 @@ export class AppointmentService {
     }
     const rawVehicle = workOrder.vehicleId as unknown;
     const vehicle =
-      rawVehicle &&
-      typeof rawVehicle === 'object' &&
-      '_id' in rawVehicle
+      rawVehicle && typeof rawVehicle === 'object' && '_id' in rawVehicle
         ? (rawVehicle as Record<string, unknown>)
         : undefined;
     const actualVehicleId = vehicle
@@ -461,7 +530,8 @@ export class AppointmentService {
       typeof vehicle?.['province'] === 'string' ? vehicle['province'] : '';
     if (
       province &&
-      this.normalizeProvince(province) !== this.normalizeProvince(actualProvince)
+      this.normalizeProvince(province) !==
+        this.normalizeProvince(actualProvince)
     ) {
       throw new BusinessException(
         '4001',
@@ -476,7 +546,10 @@ export class AppointmentService {
   ): Promise<void> {
     const normalizedWorkOrderNo = workOrderNo?.trim();
     if (!normalizedWorkOrderNo) {
-      throw new BusinessException('4001', 'A pickup appointment requires a work order number');
+      throw new BusinessException(
+        '4001',
+        'A pickup appointment requires a work order number',
+      );
     }
     const workOrder = await this.workOrderService.getWorkOrderByNo(
       normalizedWorkOrderNo,
@@ -491,7 +564,10 @@ export class AppointmentService {
   }
 
   private normalizeVehicleValue(value: string): string {
-    return value.trim().replace(/[\s-]+/g, '').toUpperCase();
+    return value
+      .trim()
+      .replace(/[\s-]+/g, '')
+      .toUpperCase();
   }
 
   private normalizeProvince(value: string): string {
@@ -514,7 +590,9 @@ export class AppointmentService {
       ...(dto.customerName !== undefined
         ? { customerName: dto.customerName.trim() }
         : {}),
-      ...(dto.phoneNumber !== undefined ? { phoneNumber: dto.phoneNumber.trim() } : {}),
+      ...(dto.phoneNumber !== undefined
+        ? { phoneNumber: dto.phoneNumber.trim() }
+        : {}),
       ...(dto.licensePlate !== undefined
         ? { licensePlate: dto.licensePlate.trim() || undefined }
         : {}),
@@ -525,11 +603,15 @@ export class AppointmentService {
       ...(dto.province !== undefined
         ? { province: dto.province.trim().toUpperCase() || undefined }
         : {}),
-      ...(dto.serviceType !== undefined ? { serviceType: dto.serviceType.trim() } : {}),
+      ...(dto.serviceType !== undefined
+        ? { serviceType: dto.serviceType.trim() }
+        : {}),
       ...(dto.appointmentType !== undefined
         ? { appointmentType: dto.appointmentType as AppointmentType }
         : {}),
-      ...(dto.appointmentAt !== undefined ? { appointmentAt: dto.appointmentAt } : {}),
+      ...(dto.appointmentAt !== undefined
+        ? { appointmentAt: dto.appointmentAt }
+        : {}),
       ...(dto.durationMinutes !== undefined
         ? { durationMinutes: dto.durationMinutes }
         : {}),
@@ -558,7 +640,8 @@ export class AppointmentService {
   }
 
   private toResponse(appointment: any) {
-    const { _id, appointmentType, ...data } = appointment as AppointmentEntity & { _id: unknown };
+    const { _id, appointmentType, ...data } =
+      appointment as AppointmentEntity & { _id: unknown };
     return {
       ...data,
       // Existing appointments were all vehicle drop-off appointments before

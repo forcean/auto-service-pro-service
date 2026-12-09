@@ -25,7 +25,11 @@ import {
   UpdateStockDto,
 } from './dtos/stock-management.dto';
 
-import { EStockMovementType, EStockReferenceType, EStockStatus } from './enums/stock.enum';
+import {
+  EStockMovementType,
+  EStockReferenceType,
+  EStockStatus,
+} from './enums/stock.enum';
 
 import { IStockManagementResponse } from './interfaces/stock-management.interface';
 import { calculateMovingAverageCost } from './moving-average.util';
@@ -91,10 +95,7 @@ export class StockManagementService {
     return this.movementRepository.getMovements(productId);
   }
 
-  async getMovementList(
-    dto: getMovementListDto,
-    sortBy: SortCriterial | null,
-  ) {
+  async getMovementList(dto: getMovementListDto, sortBy: SortCriterial | null) {
     const paging = getPagination(dto);
 
     return this.movementRepository.getListMovements(dto, paging, sortBy);
@@ -109,8 +110,14 @@ export class StockManagementService {
     user: AuthUser,
     session?: ClientSession,
   ) {
-    if (payload.quantity > 0 && await this.accountingService.isActive(session)) {
-      throw new BusinessException('4001', 'Create stock with zero quantity, then receive it through an approved purchase order');
+    if (
+      payload.quantity > 0 &&
+      (await this.accountingService.isActive(session))
+    ) {
+      throw new BusinessException(
+        '4001',
+        'Create stock with zero quantity, then receive it through an approved purchase order',
+      );
     }
     await this.validateCreateStock(payload.productId);
 
@@ -125,7 +132,12 @@ export class StockManagementService {
       session,
     );
 
-    await this.productsRepository.setStockedFlag(payload.productId, true, user, session);
+    await this.productsRepository.setStockedFlag(
+      payload.productId,
+      true,
+      user,
+      session,
+    );
     return stock;
   }
 
@@ -153,7 +165,10 @@ export class StockManagementService {
   async deleteStock(productId: string, user: AuthUser) {
     const stock = await this.ensureStockExists(productId);
     if (stock.quantity > 0 || stock.reserved > 0) {
-      throw new BusinessException('4001', 'Adjust stock to zero and release reservations before deleting its record');
+      throw new BusinessException(
+        '4001',
+        'Adjust stock to zero and release reservations before deleting its record',
+      );
     }
 
     const deleted = await this.stocksRepository.softDelete(productId, user);
@@ -174,22 +189,34 @@ export class StockManagementService {
   }
 
   async receiveStock(
-    productId: string, dto: ReceiveStockDto, user: AuthUser,
-    session?: ClientSession, unitCost?: number,
+    productId: string,
+    dto: ReceiveStockDto,
+    user: AuthUser,
+    session?: ClientSession,
+    unitCost?: number,
   ) {
     if (!session) {
       const ownSession = await this.stocksRepository.startSession();
       try {
         let result: unknown;
         await ownSession.withTransaction(async () => {
-          result = await this.receiveStock(productId, dto, user, ownSession, unitCost);
+          result = await this.receiveStock(
+            productId,
+            dto,
+            user,
+            ownSession,
+            unitCost,
+          );
         });
         return result;
       } finally {
         await ownSession.endSession();
       }
     }
-    const existingStock = await this.stocksRepository.getByProductId(productId, session);
+    const existingStock = await this.stocksRepository.getByProductId(
+      productId,
+      session,
+    );
     const product = await this.productsRepository.getProductById(productId);
     if (!product) throw new BusinessException('4040', 'Product not found');
     if (!existingStock) {
@@ -210,7 +237,10 @@ export class StockManagementService {
     const previousCost = existingStock?.averageCost ?? product.price?.cost ?? 0;
     const incomingCost = unitCost ?? product.price?.cost ?? 0;
     const newCost = calculateMovingAverageCost(
-      oldQuantity, previousCost, dto.quantity, incomingCost,
+      oldQuantity,
+      previousCost,
+      dto.quantity,
+      incomingCost,
     );
     const result = await this.processMovement(
       productId,
@@ -223,17 +253,20 @@ export class StockManagementService {
     if (dto.referenceType !== EStockReferenceType.PURCHASE_ORDER) {
       const amount = multiplyMoney(incomingCost, dto.quantity);
       if (amount > 0) {
-        await this.accountingService.postSource({
-          date: new Date(),
-          description: `Manual stock receipt ${result.movementId}`,
-          sourceType: 'STOCK_RECEIVE',
-          sourceId: result.movementId,
-          createdBy: user.publicId,
-          lines: [
-            { accountCode: '1300', debit: amount, credit: 0 },
-            { accountCode: '4400', debit: 0, credit: amount },
-          ],
-        }, session);
+        await this.accountingService.postSource(
+          {
+            date: new Date(),
+            description: `Manual stock receipt ${result.movementId}`,
+            sourceType: 'STOCK_RECEIVE',
+            sourceId: result.movementId,
+            createdBy: user.publicId,
+            lines: [
+              { accountCode: '1300', debit: amount, credit: 0 },
+              { accountCode: '4400', debit: 0, credit: amount },
+            ],
+          },
+          session,
+        );
       }
     }
     return result;
@@ -260,28 +293,41 @@ export class StockManagementService {
       let result: unknown;
       await session.withTransaction(async () => {
         const stock = await this.ensureStockExists(productId, session);
-        const product = stock.averageCost === undefined
-          ? await this.productsRepository.getProductById(productId) : null;
+        const product =
+          stock.averageCost === undefined
+            ? await this.productsRepository.getProductById(productId)
+            : null;
         const unitCost = stock.averageCost ?? product?.price?.cost ?? 0;
         const movement = await this.processMovement(
-          productId, dto, user, EStockMovementType.RETURN, session,
+          productId,
+          dto,
+          user,
+          EStockMovementType.RETURN,
+          session,
         );
         const amount = multiplyMoney(unitCost, dto.quantity);
         if (amount > 0) {
-          await this.accountingService.postSource({
-            date: new Date(),
-            description: `Stock return ${movement.movementId}`,
-            sourceType: 'STOCK_RETURN',
-            sourceId: movement.movementId,
-            createdBy: user.publicId,
-            lines: [
-              { accountCode: '1300', debit: amount, credit: 0 },
-              {
-                accountCode: dto.referenceType === EStockReferenceType.PART_ISSUE ? '5100' : '4400',
-                debit: 0, credit: amount,
-              },
-            ],
-          }, session);
+          await this.accountingService.postSource(
+            {
+              date: new Date(),
+              description: `Stock return ${movement.movementId}`,
+              sourceType: 'STOCK_RETURN',
+              sourceId: movement.movementId,
+              createdBy: user.publicId,
+              lines: [
+                { accountCode: '1300', debit: amount, credit: 0 },
+                {
+                  accountCode:
+                    dto.referenceType === EStockReferenceType.PART_ISSUE
+                      ? '5100'
+                      : '4400',
+                  debit: 0,
+                  credit: amount,
+                },
+              ],
+            },
+            session,
+          );
         }
         result = movement;
       });
@@ -299,17 +345,23 @@ export class StockManagementService {
     session: ClientSession,
   ) {
     if (!dto.referenceId) {
-      throw new BusinessException('4001', 'Part issue reference is required for an issued part return');
+      throw new BusinessException(
+        '4001',
+        'Part issue reference is required for an issued part return',
+      );
     }
     const stock = await this.ensureStockExists(productId, session);
-    const product = stock.averageCost === undefined
-      ? await this.productsRepository.getProductById(productId) : null;
+    const product =
+      stock.averageCost === undefined
+        ? await this.productsRepository.getProductById(productId)
+        : null;
     const currentAverageCost = stock.averageCost ?? product?.price?.cost ?? 0;
-    const issueAverageCost = await this.movementRepository.getAverageIssuedUnitCost(
-      dto.referenceId,
-      productId,
-      session,
-    );
+    const issueAverageCost =
+      await this.movementRepository.getAverageIssuedUnitCost(
+        dto.referenceId,
+        productId,
+        session,
+      );
     const unitCost = issueAverageCost ?? currentAverageCost;
     const movement = await this.processMovement(
       productId,
@@ -320,31 +372,41 @@ export class StockManagementService {
       unitCost,
     );
     const newQuantity = stock.quantity + dto.quantity;
-    const newAverageCost = newQuantity > 0
-      ? roundMoney((stock.quantity * currentAverageCost + dto.quantity * unitCost) / newQuantity)
-      : 0;
+    const newAverageCost =
+      newQuantity > 0
+        ? roundMoney(
+            (stock.quantity * currentAverageCost + dto.quantity * unitCost) /
+              newQuantity,
+          )
+        : 0;
     const averageCostUpdate = await this.stocksRepository.setAverageCost(
       productId,
       newAverageCost,
       session,
     );
     if (averageCostUpdate.matchedCount !== 1) {
-      throw new BusinessException('5002', 'Failed to update stock cost after part return');
+      throw new BusinessException(
+        '5002',
+        'Failed to update stock cost after part return',
+      );
     }
 
     const amount = multiplyMoney(unitCost, dto.quantity);
     if (amount > 0) {
-      await this.accountingService.postSource({
-        date: new Date(),
-        description: `Returned issued parts ${movement.movementId}`,
-        sourceType: 'PART_ISSUE_RETURN',
-        sourceId: movement.movementId,
-        createdBy: user.publicId,
-        lines: [
-          { accountCode: '1300', debit: amount, credit: 0 },
-          { accountCode: '5100', debit: 0, credit: amount },
-        ],
-      }, session);
+      await this.accountingService.postSource(
+        {
+          date: new Date(),
+          description: `Returned issued parts ${movement.movementId}`,
+          sourceType: 'PART_ISSUE_RETURN',
+          sourceId: movement.movementId,
+          createdBy: user.publicId,
+          lines: [
+            { accountCode: '1300', debit: amount, credit: 0 },
+            { accountCode: '5100', debit: 0, credit: amount },
+          ],
+        },
+        session,
+      );
     }
     return movement;
   }
@@ -370,44 +432,66 @@ export class StockManagementService {
   ) {
     const stock = await this.ensureStockExists(productId, session);
     if (dto.actualQuantity < stock.reserved) {
-      throw new BusinessException('4001', 'Actual quantity cannot be below reserved quantity');
+      throw new BusinessException(
+        '4001',
+        'Actual quantity cannot be below reserved quantity',
+      );
     }
     const updated = await this.stocksRepository.updateByProductId(
-      productId, { quantity: dto.actualQuantity }, user, session,
+      productId,
+      { quantity: dto.actualQuantity },
+      user,
+      session,
     );
     if (!updated && dto.actualQuantity !== stock.quantity) {
       throw new BusinessException('5002', 'Stock adjustment failed');
     }
     const movement = await this.createMovementRecord(
-      stock, dto, user, EStockMovementType.ADJUST,
-      stock.quantity, dto.actualQuantity, session,
+      stock,
+      dto,
+      user,
+      EStockMovementType.ADJUST,
+      stock.quantity,
+      dto.actualQuantity,
+      session,
     );
     const difference = dto.actualQuantity - stock.quantity;
     if (difference !== 0) {
-      const product = stock.averageCost === undefined
-        ? await this.productsRepository.getProductById(productId) : null;
+      const product =
+        stock.averageCost === undefined
+          ? await this.productsRepository.getProductById(productId)
+          : null;
       const unitCost = stock.averageCost ?? product?.price?.cost ?? 0;
       const amount = multiplyMoney(unitCost, Math.abs(difference));
       if (amount > 0) {
-        await this.accountingService.postSource({
-          date: new Date(),
-          description: `Stock count adjustment ${movement}`,
-          sourceType: 'STOCK_ADJUST',
-          sourceId: movement,
-          createdBy: user.publicId,
-          lines: difference > 0
-            ? [
-                { accountCode: '1300', debit: amount, credit: 0 },
-                { accountCode: '4400', debit: 0, credit: amount },
-              ]
-            : [
-                { accountCode: '6200', debit: amount, credit: 0 },
-                { accountCode: '1300', debit: 0, credit: amount },
-              ],
-        }, session);
+        await this.accountingService.postSource(
+          {
+            date: new Date(),
+            description: `Stock count adjustment ${movement}`,
+            sourceType: 'STOCK_ADJUST',
+            sourceId: movement,
+            createdBy: user.publicId,
+            lines:
+              difference > 0
+                ? [
+                    { accountCode: '1300', debit: amount, credit: 0 },
+                    { accountCode: '4400', debit: 0, credit: amount },
+                  ]
+                : [
+                    { accountCode: '6200', debit: amount, credit: 0 },
+                    { accountCode: '1300', debit: 0, credit: amount },
+                  ],
+          },
+          session,
+        );
       }
     }
-    return { success: true, beforeQty: stock.quantity, afterQty: dto.actualQuantity, movementId: movement };
+    return {
+      success: true,
+      beforeQty: stock.quantity,
+      afterQty: dto.actualQuantity,
+      movementId: movement,
+    };
   }
 
   async reserveStock(
@@ -495,8 +579,10 @@ export class StockManagementService {
     session?: ClientSession,
   ) {
     const stock = await this.ensureStockExists(productId, session);
-    const product = stock.averageCost === undefined
-      ? await this.productsRepository.getProductById(productId) : null;
+    const product =
+      stock.averageCost === undefined
+        ? await this.productsRepository.getProductById(productId)
+        : null;
     const unitCost = stock.averageCost ?? product?.price?.cost ?? 0;
 
     if (stock.reserved < dto.quantity) {
@@ -639,7 +725,11 @@ export class StockManagementService {
       remark: dto.remark,
     };
 
-    const [created] = await this.movementRepository.createStockMovement(movement, user, session);
+    const [created] = await this.movementRepository.createStockMovement(
+      movement,
+      user,
+      session,
+    );
     return created._id.toString();
   }
 

@@ -28,11 +28,13 @@ export class CustomerCreditRepository {
     session?: ClientSession,
   ) {
     const [credit] = await this.model.create(
-      [{
-        ...payload,
-        customerId: new Types.ObjectId(payload.customerId),
-        createdBy: user.publicId,
-      }],
+      [
+        {
+          ...payload,
+          customerId: new Types.ObjectId(payload.customerId),
+          createdBy: user.publicId,
+        },
+      ],
       { session },
     );
     return credit;
@@ -66,10 +68,7 @@ export class CustomerCreditRepository {
           $expr: {
             $gte: [
               {
-                $subtract: [
-                  '$amount',
-                  { $ifNull: ['$usedAmount', 0] },
-                ],
+                $subtract: ['$amount', { $ifNull: ['$usedAmount', 0] }],
               },
               allocation.amount,
             ],

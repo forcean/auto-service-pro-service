@@ -6,11 +6,14 @@ import { InjectModel } from '@nestjs/mongoose';
 @Injectable()
 export class PoliciesRepository {
   constructor(
-    @InjectModel(PoliciesEntity.name, 'autoservice') private readonly policiesEntity: Model<PoliciesEntity>,
-  ) { }
+    @InjectModel(PoliciesEntity.name, 'autoservice')
+    private readonly policiesEntity: Model<PoliciesEntity>,
+  ) {}
 
   async getPermissionsByRole(role: string) {
-    const getPermissions = await this.policiesEntity.findOne({ role: role.toUpperCase() });
+    const getPermissions = await this.policiesEntity.findOne({
+      role: role.toUpperCase(),
+    });
     return getPermissions?.permissions;
   }
 }

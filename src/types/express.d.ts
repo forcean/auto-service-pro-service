@@ -1,6 +1,6 @@
 import 'express';
 import { CookieParseOptions } from 'cookie-parser';
-import { AuthUser } from './user.type'
+import { AuthUser } from './user.type';
 declare module 'express' {
   interface Request {
     cookies: Record<string, string>;

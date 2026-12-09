@@ -9,7 +9,10 @@ import {
 } from 'src/routes/stock-management/dtos/stock-management.dto';
 import type { SortCriterial } from 'src/common/pipes/parse-sort.pipe';
 import { ProductsEntity } from '../products/products.schema';
-import { EStockMovementType, EStockReferenceType } from 'src/routes/stock-management/enums/stock.enum';
+import {
+  EStockMovementType,
+  EStockReferenceType,
+} from 'src/routes/stock-management/enums/stock.enum';
 
 @Injectable()
 export class StockMovementRepository {
@@ -40,21 +43,26 @@ export class StockMovementRepository {
     to: Date,
     session?: ClientSession,
   ): Promise<number> {
-    const [result] = await this.movementModel.aggregate<{ quantityDelta: number }>([
-      {
-        $match: {
-          productId: new Types.ObjectId(productId),
-          createdAt: { $gt: from, $lte: to },
-          movementType: { $nin: [EStockMovementType.RESERVE, EStockMovementType.RELEASE] },
+    const [result] = await this.movementModel
+      .aggregate<{ quantityDelta: number }>([
+        {
+          $match: {
+            productId: new Types.ObjectId(productId),
+            createdAt: { $gt: from, $lte: to },
+            movementType: {
+              $nin: [EStockMovementType.RESERVE, EStockMovementType.RELEASE],
+            },
+          },
         },
-      },
-      {
-        $group: {
-          _id: null,
-          quantityDelta: { $sum: { $subtract: ['$afterQty', '$beforeQty'] } },
+        {
+          $group: {
+            _id: null,
+            quantityDelta: { $sum: { $subtract: ['$afterQty', '$beforeQty'] } },
+          },
         },
-      },
-    ]).session(session ?? null).exec();
+      ])
+      .session(session ?? null)
+      .exec();
     return result?.quantityDelta ?? 0;
   }
 
@@ -63,40 +71,43 @@ export class StockMovementRepository {
     productId: string,
     session?: ClientSession,
   ): Promise<number | undefined> {
-    const [result] = await this.movementModel.aggregate<{
-      quantity: number;
-      cost: number;
-      unpricedQuantity: number;
-    }>([
-      {
-        $match: {
-          referenceType: EStockReferenceType.PART_ISSUE,
-          referenceId: issueNo,
-          productId: new Types.ObjectId(productId),
-          movementType: EStockMovementType.ISSUE,
-        },
-      },
-      {
-        $group: {
-          _id: null,
-          quantity: { $sum: '$quantity' },
-          cost: {
-            $sum: {
-              $cond: [
-                { $isNumber: '$unitCost' },
-                { $multiply: ['$quantity', '$unitCost'] },
-                0,
-              ],
-            },
-          },
-          unpricedQuantity: {
-            $sum: {
-              $cond: [{ $isNumber: '$unitCost' }, 0, '$quantity'],
-            },
+    const [result] = await this.movementModel
+      .aggregate<{
+        quantity: number;
+        cost: number;
+        unpricedQuantity: number;
+      }>([
+        {
+          $match: {
+            referenceType: EStockReferenceType.PART_ISSUE,
+            referenceId: issueNo,
+            productId: new Types.ObjectId(productId),
+            movementType: EStockMovementType.ISSUE,
           },
         },
-      },
-    ]).session(session ?? null).exec();
+        {
+          $group: {
+            _id: null,
+            quantity: { $sum: '$quantity' },
+            cost: {
+              $sum: {
+                $cond: [
+                  { $isNumber: '$unitCost' },
+                  { $multiply: ['$quantity', '$unitCost'] },
+                  0,
+                ],
+              },
+            },
+            unpricedQuantity: {
+              $sum: {
+                $cond: [{ $isNumber: '$unitCost' }, 0, '$quantity'],
+              },
+            },
+          },
+        },
+      ])
+      .session(session ?? null)
+      .exec();
 
     if (!result || result.quantity <= 0 || result.unpricedQuantity > 0) {
       return undefined;
@@ -353,16 +364,18 @@ export class StockMovementRepository {
       },
     ]);
 
-    return summary ?? {
-      total: 0,
-      receive: 0,
-      issue: 0,
-      adjust: 0,
-      return: 0,
-      reserve: 0,
-      release: 0,
-      in: 0,
-      out: 0,
-    };
+    return (
+      summary ?? {
+        total: 0,
+        receive: 0,
+        issue: 0,
+        adjust: 0,
+        return: 0,
+        reserve: 0,
+        release: 0,
+        in: 0,
+        out: 0,
+      }
+    );
   }
 }

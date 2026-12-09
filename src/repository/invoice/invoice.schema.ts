@@ -131,7 +131,14 @@ export class VehicleSnapshot {
 @Schema({ _id: false })
 export class InvoiceAuditEvent {
   @Prop({ required: true })
-  action!: 'ISSUED' | 'PREPAYMENT_APPLIED' | 'CUSTOMER_CREDIT_APPLIED' | 'PAYMENT_RECEIVED' | 'VOIDED' | 'REFUNDED' | 'REISSUED';
+  action!:
+    | 'ISSUED'
+    | 'PREPAYMENT_APPLIED'
+    | 'CUSTOMER_CREDIT_APPLIED'
+    | 'PAYMENT_RECEIVED'
+    | 'VOIDED'
+    | 'REFUNDED'
+    | 'REISSUED';
 
   @Prop()
   referenceNo?: string;
@@ -198,7 +205,12 @@ export class InvoiceEntity {
   @Prop({ type: VehicleSnapshot, _id: false })
   vehicleSnapshot?: VehicleSnapshot;
 
-  @Prop({ type: String, enum: EInvoiceStatus, default: EInvoiceStatus.ISSUED, index: true })
+  @Prop({
+    type: String,
+    enum: EInvoiceStatus,
+    default: EInvoiceStatus.ISSUED,
+    index: true,
+  })
   status!: EInvoiceStatus;
 
   @Prop({ type: [InvoiceItem], default: [] })
@@ -273,7 +285,10 @@ InvoiceSchema.index(
 );
 InvoiceSchema.index(
   { 'refunds.idempotencyKey': 1 },
-  { unique: true, partialFilterExpression: { 'refunds.idempotencyKey': { $type: 'string' } } },
+  {
+    unique: true,
+    partialFilterExpression: { 'refunds.idempotencyKey': { $type: 'string' } },
+  },
 );
 InvoiceSchema.index({ status: 1, createdAt: -1 });
 InvoiceSchema.index(

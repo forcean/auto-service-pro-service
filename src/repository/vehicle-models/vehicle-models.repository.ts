@@ -1,13 +1,14 @@
-import { Injectable } from "@nestjs/common";
-import { ClientSession, FilterQuery, Model } from "mongoose";
-import { VehicleModelsEntity } from "./vehicle-models.schema";
-import { InjectModel } from "@nestjs/mongoose";
+import { Injectable } from '@nestjs/common';
+import { ClientSession, FilterQuery, Model } from 'mongoose';
+import { VehicleModelsEntity } from './vehicle-models.schema';
+import { InjectModel } from '@nestjs/mongoose';
 
 @Injectable()
 export class VehicleModelsRepository {
   constructor(
-    @InjectModel(VehicleModelsEntity.name, 'autoservice') private readonly vehicleModelsEntity: Model<VehicleModelsEntity>,
-  ) { }
+    @InjectModel(VehicleModelsEntity.name, 'autoservice')
+    private readonly vehicleModelsEntity: Model<VehicleModelsEntity>,
+  ) {}
 
   async getModelsByBrand(brand: string, isActive?: boolean) {
     const query: FilterQuery<VehicleModelsEntity> = { brandCode: brand };
@@ -18,7 +19,9 @@ export class VehicleModelsRepository {
   }
 
   async getVehicleModels() {
-    return this.vehicleModelsEntity.find().sort({ brandCode: 1, model: 1, generation: 1 });
+    return this.vehicleModelsEntity
+      .find()
+      .sort({ brandCode: 1, model: 1, generation: 1 });
   }
 
   async getVehicleModel(
@@ -27,7 +30,11 @@ export class VehicleModelsRepository {
     generation: string,
     session?: ClientSession,
   ) {
-    const query = this.vehicleModelsEntity.findOne({ brandCode, modelCode, generation });
+    const query = this.vehicleModelsEntity.findOne({
+      brandCode,
+      modelCode,
+      generation,
+    });
     if (session) {
       query.session(session);
     }
@@ -35,7 +42,12 @@ export class VehicleModelsRepository {
   }
 
   async createVehicleModel(
-    data: { brandCode: string; model: string; modelCode: string; generation: string },
+    data: {
+      brandCode: string;
+      model: string;
+      modelCode: string;
+      generation: string;
+    },
     session: ClientSession,
   ) {
     const [created] = await this.vehicleModelsEntity.create(

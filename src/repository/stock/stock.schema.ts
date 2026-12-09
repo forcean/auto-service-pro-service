@@ -1,15 +1,7 @@
-import {
-  Prop,
-  Schema,
-  SchemaFactory,
-} from '@nestjs/mongoose';
-import {
-  HydratedDocument,
-  Types,
-} from 'mongoose';
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument, Types } from 'mongoose';
 
-export type StockDocument =
-  HydratedDocument<StockEntity>;
+export type StockDocument = HydratedDocument<StockEntity>;
 
 @Schema({
   collection: 'stocks',
@@ -104,10 +96,7 @@ export class StockEntity {
   deletedDt?: Date;
 }
 
-export const StockSchema =
-  SchemaFactory.createForClass(
-    StockEntity,
-  );
+export const StockSchema = SchemaFactory.createForClass(StockEntity);
 
 StockSchema.index(
   {

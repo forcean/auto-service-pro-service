@@ -1,10 +1,27 @@
-import { Body, Controller, Get, Param, Post, Query, Req, UseInterceptors } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Post,
+  Query,
+  Req,
+  UseInterceptors,
+} from '@nestjs/common';
 import type { Request } from 'express';
 import { ResponseInterceptor } from 'src/common/response/response.interceptor';
-import { ResponseMessage, ResponseResultCode } from 'src/common/response/response.decorator';
 import {
-  CreatePurchaseOrderDto, CreateSupplierDto, PayPurchaseOrderDto, PurchaseOrderListQueryDto,
-  AllocatablePurchaseOrderIssuesQueryDto, ReceivePurchaseOrderDto, RejectPurchaseOrderDto,
+  ResponseMessage,
+  ResponseResultCode,
+} from 'src/common/response/response.decorator';
+import {
+  CreatePurchaseOrderDto,
+  CreateSupplierDto,
+  PayPurchaseOrderDto,
+  PurchaseOrderListQueryDto,
+  AllocatablePurchaseOrderIssuesQueryDto,
+  ReceivePurchaseOrderDto,
+  RejectPurchaseOrderDto,
 } from './dtos/purchase-order.dto';
 import { PurchaseOrderService } from './purchase-order.service';
 
@@ -50,7 +67,10 @@ export class PurchaseOrderController {
 
   @Get('allocatable-issues')
   @ResponseMessage('Allocatable part issues loaded')
-  allocatableIssues(@Query() query: AllocatablePurchaseOrderIssuesQueryDto, @Req() req: Request) {
+  allocatableIssues(
+    @Query() query: AllocatablePurchaseOrderIssuesQueryDto,
+    @Req() req: Request,
+  ) {
     return this.service.allocatableIssues(query.productId, req.authUser!);
   }
 
@@ -65,17 +85,29 @@ export class PurchaseOrderController {
   }
 
   @Post(':poNo/reject')
-  reject(@Param('poNo') poNo: string, @Body() dto: RejectPurchaseOrderDto, @Req() req: Request) {
+  reject(
+    @Param('poNo') poNo: string,
+    @Body() dto: RejectPurchaseOrderDto,
+    @Req() req: Request,
+  ) {
     return this.service.reject(poNo, dto.reason, req.authUser!);
   }
 
   @Post(':poNo/receive')
-  receive(@Param('poNo') poNo: string, @Body() dto: ReceivePurchaseOrderDto, @Req() req: Request) {
+  receive(
+    @Param('poNo') poNo: string,
+    @Body() dto: ReceivePurchaseOrderDto,
+    @Req() req: Request,
+  ) {
     return this.service.receive(poNo, dto, req.authUser!);
   }
 
   @Post(':poNo/payments')
-  pay(@Param('poNo') poNo: string, @Body() dto: PayPurchaseOrderDto, @Req() req: Request) {
+  pay(
+    @Param('poNo') poNo: string,
+    @Body() dto: PayPurchaseOrderDto,
+    @Req() req: Request,
+  ) {
     return this.service.pay(poNo, dto, req.authUser!);
   }
 }

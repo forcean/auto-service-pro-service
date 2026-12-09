@@ -22,7 +22,10 @@ import {
 } from 'src/routes/task/dtos/task.dto';
 import { ETaskStatus, ETaskType } from 'src/routes/task/enums/task.enum';
 import { EAdditionalProblemStatus } from 'src/routes/task/enums/task.enum';
-import { ITaskAssignmentHistoryEntry, ITaskQcReview } from 'src/routes/task/interfaces/task.interface';
+import {
+  ITaskAssignmentHistoryEntry,
+  ITaskQcReview,
+} from 'src/routes/task/interfaces/task.interface';
 import {
   ICreateTaskRequest,
   IUpdateTaskRequest,
@@ -45,12 +48,14 @@ export class WorkOrderTaskRepository {
         {
           ...payload,
           assignmentHistory: payload.mechanics?.length
-            ? [{
-                previousMechanics: [],
-                nextMechanics: payload.mechanics,
-                changedBy: user.publicId,
-                changedAt: new Date(),
-              }]
+            ? [
+                {
+                  previousMechanics: [],
+                  nextMechanics: payload.mechanics,
+                  changedBy: user.publicId,
+                  changedAt: new Date(),
+                },
+              ]
             : [],
           createdBy: user.publicId,
         },
@@ -74,11 +79,13 @@ export class WorkOrderTaskRepository {
   }
 
   async getByTaskNo(taskNo: string, session?: ClientSession) {
-    return this.model.findOne({
-      taskNo,
+    return this.model
+      .findOne({
+        taskNo,
 
-      isDeleted: false,
-    }).session(session ?? null);
+        isDeleted: false,
+      })
+      .session(session ?? null);
   }
 
   async getByWorkOrderNo(workOrderNo: string, session?: ClientSession) {
@@ -97,16 +104,20 @@ export class WorkOrderTaskRepository {
     problemId: string,
     session?: ClientSession,
   ) {
-    return this.model.findOne({
-      workOrderNo,
-      isDeleted: false,
-      additionalProblems: {
-        $elemMatch: {
-          _id: new Types.ObjectId(problemId),
-          status: EAdditionalProblemStatus.PENDING,
+    return this.model
+      .findOne({
+        workOrderNo,
+        isDeleted: false,
+        additionalProblems: {
+          $elemMatch: {
+            _id: new Types.ObjectId(problemId),
+            status: EAdditionalProblemStatus.PENDING,
+          },
         },
-      },
-    }).select('additionalProblems').session(session ?? null).lean();
+      })
+      .select('additionalProblems')
+      .session(session ?? null)
+      .lean();
   }
 
   async getServiceHistoryTasksByWorkOrderNos(
@@ -114,12 +125,14 @@ export class WorkOrderTaskRepository {
     session?: ClientSession,
   ) {
     if (!workOrderNos.length) return [];
-    return this.model.find({
-      workOrderNo: { $in: workOrderNos },
-      isDeleted: false,
-      status: ETaskStatus.FINISHED,
-      taskType: { $ne: ETaskType.GROUP },
-    }).select('workOrderNo title mechanics status taskType')
+    return this.model
+      .find({
+        workOrderNo: { $in: workOrderNos },
+        isDeleted: false,
+        status: ETaskStatus.FINISHED,
+        taskType: { $ne: ETaskType.GROUP },
+      })
+      .select('workOrderNo title mechanics status taskType')
       .session(session ?? null)
       .lean();
   }
@@ -149,7 +162,9 @@ export class WorkOrderTaskRepository {
     const update: Record<string, unknown> = {
       $set: setPayload,
       ...(clearBlockedReason ? { $unset: { blockedReason: 1 } } : {}),
-      ...(assignmentChange ? { $push: { assignmentHistory: assignmentChange } } : {}),
+      ...(assignmentChange
+        ? { $push: { assignmentHistory: assignmentChange } }
+        : {}),
     };
     return this.model.findOneAndUpdate(
       {
@@ -215,12 +230,19 @@ export class WorkOrderTaskRepository {
     );
   }
 
-  async hasPendingAdditionalProblems(workOrderNo: string, session?: ClientSession) {
-    return Boolean(await this.model.exists({
-      workOrderNo,
-      isDeleted: false,
-      'additionalProblems.status': EAdditionalProblemStatus.PENDING,
-    }).session(session ?? null));
+  async hasPendingAdditionalProblems(
+    workOrderNo: string,
+    session?: ClientSession,
+  ) {
+    return Boolean(
+      await this.model
+        .exists({
+          workOrderNo,
+          isDeleted: false,
+          'additionalProblems.status': EAdditionalProblemStatus.PENDING,
+        })
+        .session(session ?? null),
+    );
   }
 
   async approveProblem(
@@ -233,10 +255,12 @@ export class WorkOrderTaskRepository {
       {
         taskNo,
         isDeleted: false,
-        additionalProblems: { $elemMatch: {
-          _id: new Types.ObjectId(problemId),
-          status: EAdditionalProblemStatus.PENDING,
-        } },
+        additionalProblems: {
+          $elemMatch: {
+            _id: new Types.ObjectId(problemId),
+            status: EAdditionalProblemStatus.PENDING,
+          },
+        },
       },
       {
         $set: {
@@ -260,10 +284,12 @@ export class WorkOrderTaskRepository {
       {
         taskNo,
         isDeleted: false,
-        additionalProblems: { $elemMatch: {
-          _id: new Types.ObjectId(problemId),
-          status: EAdditionalProblemStatus.PENDING,
-        } },
+        additionalProblems: {
+          $elemMatch: {
+            _id: new Types.ObjectId(problemId),
+            status: EAdditionalProblemStatus.PENDING,
+          },
+        },
       },
       {
         $set: {
@@ -393,7 +419,14 @@ export class WorkOrderTaskRepository {
       {
         $facet: {
           data: [
-            { $sort: { priorityRank: 1, scheduleMissing: 1, scheduleAt: 1, createdAt: -1 } },
+            {
+              $sort: {
+                priorityRank: 1,
+                scheduleMissing: 1,
+                scheduleAt: 1,
+                createdAt: -1,
+              },
+            },
             { $skip: pagination.skip },
             { $limit: pagination.limit },
             {
@@ -527,39 +560,45 @@ export class WorkOrderTaskRepository {
     limit: number;
     skip: number;
   }) {
-    const [result] = await this.model.aggregate([
-      {
-        $match: {
-          isDeleted: false,
-          'additionalProblems.status': EAdditionalProblemStatus.PENDING,
+    const [result] = await this.model
+      .aggregate([
+        {
+          $match: {
+            isDeleted: false,
+            'additionalProblems.status': EAdditionalProblemStatus.PENDING,
+          },
         },
-      },
-      { $unwind: '$additionalProblems' },
-      { $match: { 'additionalProblems.status': EAdditionalProblemStatus.PENDING } },
-      { $sort: { 'additionalProblems.createdAt': -1, _id: 1 } },
-      {
-        $facet: {
-          data: [
-            { $skip: pagination.skip },
-            { $limit: pagination.limit },
-            {
-              $project: {
-                _id: 0,
-                problemId: { $toString: '$additionalProblems._id' },
-                workOrderNo: 1,
-                taskNo: 1,
-                title: 1,
-                taskStatus: '$status',
-                description: '$additionalProblems.description',
-                reportedBy: '$additionalProblems.createdBy',
-                reportedAt: '$additionalProblems.createdAt',
+        { $unwind: '$additionalProblems' },
+        {
+          $match: {
+            'additionalProblems.status': EAdditionalProblemStatus.PENDING,
+          },
+        },
+        { $sort: { 'additionalProblems.createdAt': -1, _id: 1 } },
+        {
+          $facet: {
+            data: [
+              { $skip: pagination.skip },
+              { $limit: pagination.limit },
+              {
+                $project: {
+                  _id: 0,
+                  problemId: { $toString: '$additionalProblems._id' },
+                  workOrderNo: 1,
+                  taskNo: 1,
+                  title: 1,
+                  taskStatus: '$status',
+                  description: '$additionalProblems.description',
+                  reportedBy: '$additionalProblems.createdBy',
+                  reportedAt: '$additionalProblems.createdAt',
+                },
               },
-            },
-          ],
-          total: [{ $count: 'count' }],
+            ],
+            total: [{ $count: 'count' }],
+          },
         },
-      },
-    ]).exec();
+      ])
+      .exec();
 
     const total = result?.total?.[0]?.count ?? 0;
     return {

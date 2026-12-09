@@ -1,14 +1,32 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, Req, UseGuards, UseInterceptors } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+  UseInterceptors,
+} from '@nestjs/common';
 import type { Request } from 'express';
 
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { sanitizeCustomerDataForRole } from 'src/common/privacy/customer-data.util';
 import { Permissions } from 'src/common/permission/permission.decorator';
 import { PermissionsGuard } from 'src/common/permission/permission.guard';
-import { ResponseMessage, ResponseResultCode } from 'src/common/response/response.decorator';
+import {
+  ResponseMessage,
+  ResponseResultCode,
+} from 'src/common/response/response.decorator';
 import { ResponseInterceptor } from 'src/common/response/response.interceptor';
 import { CustomerService } from './customer.service';
-import { CreateCustomerDto, CustomerListQueryDto, UpdateCustomerDto } from './dtos/customer.dto';
+import {
+  CreateCustomerDto,
+  CustomerListQueryDto,
+  UpdateCustomerDto,
+} from './dtos/customer.dto';
 
 @Controller('customers')
 @UseGuards(PermissionsGuard)
@@ -19,7 +37,10 @@ export class CustomerController {
   @Get()
   @ResponseResultCode('2000')
   @ResponseMessage('Get customers successful')
-  async list(@Query() query: CustomerListQueryDto, @Req() { authUser }: Request) {
+  async list(
+    @Query() query: CustomerListQueryDto,
+    @Req() { authUser }: Request,
+  ) {
     this.ensureAuthenticated(authUser);
     const result = await this.customerService.list(query);
     return sanitizeCustomerDataForRole(result, authUser.role);
@@ -37,7 +58,10 @@ export class CustomerController {
   @Get(':customerId')
   @ResponseResultCode('2000')
   @ResponseMessage('Get customer successful')
-  async get(@Param('customerId') customerId: string, @Req() { authUser }: Request) {
+  async get(
+    @Param('customerId') customerId: string,
+    @Req() { authUser }: Request,
+  ) {
     this.ensureAuthenticated(authUser);
     const customer = await this.customerService.get(customerId);
     if (!customer) throw new BusinessException('4040', 'Customer not found');
@@ -48,9 +72,17 @@ export class CustomerController {
   @Permissions('update:customer-crm')
   @ResponseResultCode('2000')
   @ResponseMessage('Update customer successful')
-  async update(@Param('customerId') customerId: string, @Body() dto: UpdateCustomerDto, @Req() { authUser }: Request) {
+  async update(
+    @Param('customerId') customerId: string,
+    @Body() dto: UpdateCustomerDto,
+    @Req() { authUser }: Request,
+  ) {
     this.ensureAuthenticated(authUser);
-    const result = await this.customerService.update(customerId, dto, authUser!);
+    const result = await this.customerService.update(
+      customerId,
+      dto,
+      authUser!,
+    );
     return sanitizeCustomerDataForRole(result, authUser!.role);
   }
 

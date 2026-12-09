@@ -269,12 +269,16 @@ export class QuotationRepository {
     excludedQuotationId: string,
     session?: ClientSession,
   ) {
-    return this.quotationEntity.findOne({
-      workOrderId: new Types.ObjectId(workOrderId),
-      _id: { $ne: new Types.ObjectId(excludedQuotationId) },
-      status: EQuotationStatus.APPROVED,
-      isDeleted: false,
-    }).sort({ version: -1 }).session(session ?? null).lean();
+    return this.quotationEntity
+      .findOne({
+        workOrderId: new Types.ObjectId(workOrderId),
+        _id: { $ne: new Types.ObjectId(excludedQuotationId) },
+        status: EQuotationStatus.APPROVED,
+        isDeleted: false,
+      })
+      .sort({ version: -1 })
+      .session(session ?? null)
+      .lean();
   }
 
   async approveQuotation(
