@@ -19,6 +19,9 @@ export class UserManageService {
 
   async register(registerDto: registerDto, authUser: AuthUser) {
     try {
+      if (registerDto.role === 'SO') {
+        throw new BusinessException('4030', 'System owner must use the dedicated creation flow');
+      }
       
       const isUserExist = await this.usersRepository.getUserByPublicId(registerDto.publicId);
       if (isUserExist) {
@@ -54,8 +57,11 @@ export class UserManageService {
         throw new BusinessException('4090', 'User already exists');
       }
 
-      if (privateKey !== 'AUTOSERVICE_SYS_OWNER_CREATE_KEY_10112024') {
+      if (!process.env.SYS_OWNER_CREATE_KEY || privateKey !== process.env.SYS_OWNER_CREATE_KEY) {
         throw new BusinessException('4032', 'Invalid private key for sys owner creation');
+      }
+      if (registerDto.role !== 'SO') {
+        throw new BusinessException('4001', 'Dedicated flow creates system owners only');
       }
 
       const getPermissions = await this.policiesRepository.getPermissionsByRole(registerDto.role);
@@ -75,25 +81,27 @@ export class UserManageService {
     }
   }
 
-  async delUserByPublicId(userId: string, role: string) {
-    try {
-      if (role !== 'ADM' && role !== 'SO') {
-        throw new BusinessException('4030', 'Only system owner or admin can delete user');
-      }
+  async delUserByPublicId(userId: string, authUser: AuthUser) {
+    await this.setUserActiveStatus(userId, false, authUser);
+  }
 
-      const isUserExist = await this.usersRepository.getUserById(userId);
-      if (!isUserExist) {
-        throw new BusinessException('4040', 'User does not exist');
-      }
-
-      const deleteUser = await this.usersRepository.delUserById(userId);
-      if (!deleteUser) {
-        throw new BusinessException('4011', 'Failed to delete user');
-      }
-    } catch (error) {
-      console.log(`Delete user failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
-      throw error;
+  async setUserActiveStatus(userId: string, activeFlag: boolean, authUser: AuthUser) {
+    if (authUser.role !== 'ADM' && authUser.role !== 'SO') {
+      throw new BusinessException('4030', 'Only system owner or admin can change user access status');
     }
+    const user = await this.usersRepository.getUserById(userId);
+    if (!user) throw new BusinessException('4040', 'User does not exist');
+    if (
+      user.role === 'SO' &&
+      !activeFlag &&
+      await this.usersRepository.countActiveSystemOwners() <= 1
+    ) {
+      throw new BusinessException('4001', 'The last active system owner cannot be deactivated');
+    }
+    const updated = await this.usersRepository.setActiveFlagById(
+      userId, activeFlag, authUser.publicId,
+    );
+    if (!updated) throw new BusinessException('4011', 'Failed to update user access status');
   }
 
   async getUsersWithPagination(role: string, param: getUserWithPaginationDto):Promise<IGetUserWithPagination> {
@@ -140,14 +148,42 @@ export class UserManageService {
     }
   }
 
-  async updateUserByUserId(data: updateUserDto, updateBy: string, userId: string) {
+  async updateUserByUserId(
+    data: updateUserDto,
+    updateBy: string,
+    userId: string,
+    authUser: AuthUser,
+  ) {
     try {
       const isUserExist = await this.usersRepository.getUserById(userId);
       if (!isUserExist) {
         throw new BusinessException('4040', 'User does not exist');
       }
+
+      const changesRoleOrManager = data.role !== undefined || data.managerId !== undefined;
+      if (changesRoleOrManager && authUser.role !== 'SO' && authUser.role !== 'ADM') {
+        throw new BusinessException('4030', 'Only system owner or admin can change role or manager');
+      }
+      if (data.role === 'SO') {
+        throw new BusinessException('4030', 'System owner role cannot be assigned through user update');
+      }
+
+      let permissions: string[] | undefined;
+      if (data.role) {
+        const rolePermissions = await this.policiesRepository.getPermissionsByRole(data.role);
+        if (!rolePermissions?.length) {
+          throw new BusinessException('4031', 'Permission does not exist on role in policies');
+        }
+        permissions = rolePermissions;
+      }
+
       //มาเขียนเพิ่มเรื่องเช็คอีเมลว่าที่เปลี่ยนมีซ้ำกับคนอื่นไหมยกเว้นเขียนอันเดิมตัวเอง
-      const updateUser = await this.usersRepository.updateUserByUserId(data, updateBy, userId);
+      const updateUser = await this.usersRepository.updateUserByUserId(
+        data,
+        updateBy,
+        userId,
+        permissions,
+      );
       if (!updateUser) {
         throw new BusinessException('4011', 'Failed to update user');
       }

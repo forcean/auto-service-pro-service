@@ -95,6 +95,22 @@ export class UsersRepository {
     }
   }
 
+  async setActiveFlagById(
+    userId: string,
+    activeFlag: boolean,
+    updatedBy: string,
+  ): Promise<boolean> {
+    const result = await this.usersEntity.updateOne(
+      { _id: { $eq: userId } },
+      { $set: { activeFlag, updatedBy, updatedDt: new Date() } },
+    );
+    return result.matchedCount > 0;
+  }
+
+  countActiveSystemOwners(): Promise<number> {
+    return this.usersEntity.countDocuments({ role: 'SO', activeFlag: true });
+  }
+
   async delUserById(userId: string): Promise<boolean> {
     const delUser = await this.usersEntity.deleteOne({
       _id: { $eq: userId },
@@ -138,12 +154,14 @@ export class UsersRepository {
     data: updateUserDto,
     updateBy: string,
     userId: string,
+    permissions?: string[],
   ) {
     const updateResult = await this.usersEntity.updateOne(
       { _id: { $eq: userId } },
       {
         $set: {
           ...data,
+          ...(permissions ? { permissions } : {}),
           updatedBy: updateBy,
           updatedDt: new Date(),
         },

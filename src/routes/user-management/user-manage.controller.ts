@@ -10,6 +10,7 @@ import {
   registerDto,
   getUserWithPaginationDto,
   updateUserDto,
+  updateUserStatusDto,
 } from './dtos/user-manage.dto';
 import { UserManageService } from './user-manage.service';
 import { PaginationQuery } from 'src/common/dto/pagination.dto';
@@ -61,7 +62,7 @@ export class UserManageController {
   @Permissions('delete:user-account')
   @UseInterceptors(ResponseInterceptor)
   @ResponseResultCode('2000')
-  @ResponseMessage('Delete user successful')
+  @ResponseMessage('Deactivate user access successful')
   async delUserByPublicId(
     @Param('userId') id: string,
     @Req() { authUser }: Request,
@@ -69,7 +70,22 @@ export class UserManageController {
     if (!authUser) {
       throw new BusinessException('4013', 'No auth user found');
     }
-    await this.userManageService.delUserByPublicId(id, authUser.role);
+    await this.userManageService.delUserByPublicId(id, authUser);
+  }
+
+  @Patch('corps/:userId/status')
+  @UseGuards(PermissionsGuard)
+  @Permissions('delete:user-account')
+  @UseInterceptors(ResponseInterceptor)
+  @ResponseResultCode('2000')
+  @ResponseMessage('Update user access status successful')
+  async updateUserStatus(
+    @Param('userId') userId: string,
+    @Body() dto: updateUserStatusDto,
+    @Req() { authUser }: Request,
+  ) {
+    if (!authUser) throw new BusinessException('4013', 'No auth user found');
+    await this.userManageService.setUserActiveStatus(userId, dto.activeFlag, authUser);
   }
 
   @Get('getListUsers')
@@ -121,6 +137,7 @@ export class UserManageController {
       updateData,
       authUser.publicId,
       id,
+      authUser,
     );
   }
 

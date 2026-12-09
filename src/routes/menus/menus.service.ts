@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { MenuRepository } from 'src/repository/menus/menus.repository';
 import { AuthUser } from 'src/types/user.type';
 import { IMenuNode, IMenuResponse } from './interfaces/menus.interface';
-import { MenuDocument, MenuEntity } from 'src/repository/menus/menus.schema';
+import { MenuDocument } from 'src/repository/menus/menus.schema';
 
 @Injectable()
 export class MenuService {

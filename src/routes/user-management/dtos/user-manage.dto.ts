@@ -1,4 +1,4 @@
-import { IsEnum, IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import { IsBoolean, IsEnum, IsNotEmpty, IsOptional, IsString, ValidateIf } from 'class-validator';
 import { PaginationQuery } from 'src/common/dto/pagination.dto';
 import { EUserRole } from 'src/common/dto/roles.enum';
 
@@ -54,7 +54,20 @@ export class updateUserDto {
   @IsString()
   @IsOptional()
   lastname?: string;
+
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsEnum(EUserRole)
+  role?: EUserRole;
+
+  @IsString()
+  @IsOptional()
+  managerId?: string | null;
 }
+export class updateUserStatusDto {
+  @IsBoolean()
+  activeFlag!: boolean;
+}
+
 export class getUserWithPaginationDto extends PaginationQuery {
   @IsString()
   @IsOptional()
