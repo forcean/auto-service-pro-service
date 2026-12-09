@@ -19,3 +19,7 @@ export class VehicleModelsEntity {
 }
 
 export const VehicleModelsSchema = SchemaFactory.createForClass(VehicleModelsEntity);
+VehicleModelsSchema.index(
+  { brandCode: 1, modelCode: 1, generation: 1 },
+  { unique: true, partialFilterExpression: { isActive: true } },
+);

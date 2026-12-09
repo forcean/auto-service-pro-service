@@ -22,6 +22,7 @@ import {
 } from 'src/routes/task/dtos/task.dto';
 import { ETaskStatus, ETaskType } from 'src/routes/task/enums/task.enum';
 import { EAdditionalProblemStatus } from 'src/routes/task/enums/task.enum';
+import { ITaskAssignmentHistoryEntry, ITaskQcReview } from 'src/routes/task/interfaces/task.interface';
 import {
   ICreateTaskRequest,
   IUpdateTaskRequest,
@@ -43,6 +44,14 @@ export class WorkOrderTaskRepository {
       [
         {
           ...payload,
+          assignmentHistory: payload.mechanics?.length
+            ? [{
+                previousMechanics: [],
+                nextMechanics: payload.mechanics,
+                changedBy: user.publicId,
+                changedAt: new Date(),
+              }]
+            : [],
           createdBy: user.publicId,
         },
       ],
@@ -64,21 +73,54 @@ export class WorkOrderTaskRepository {
       .lean();
   }
 
-  async getByTaskNo(taskNo: string) {
+  async getByTaskNo(taskNo: string, session?: ClientSession) {
     return this.model.findOne({
       taskNo,
 
       isDeleted: false,
-    });
+    }).session(session ?? null);
   }
 
-  async getByWorkOrderNo(workOrderNo: string) {
+  async getByWorkOrderNo(workOrderNo: string, session?: ClientSession) {
     return this.model
       .find({
         workOrderNo,
         isDeleted: false,
       })
       .select('status progress estimateMinute taskType isRequired parentTaskNo')
+      .session(session ?? null)
+      .lean();
+  }
+
+  async findPendingAdditionalProblem(
+    workOrderNo: string,
+    problemId: string,
+    session?: ClientSession,
+  ) {
+    return this.model.findOne({
+      workOrderNo,
+      isDeleted: false,
+      additionalProblems: {
+        $elemMatch: {
+          _id: new Types.ObjectId(problemId),
+          status: EAdditionalProblemStatus.PENDING,
+        },
+      },
+    }).select('additionalProblems').session(session ?? null).lean();
+  }
+
+  async getServiceHistoryTasksByWorkOrderNos(
+    workOrderNos: string[],
+    session?: ClientSession,
+  ) {
+    if (!workOrderNos.length) return [];
+    return this.model.find({
+      workOrderNo: { $in: workOrderNos },
+      isDeleted: false,
+      status: ETaskStatus.FINISHED,
+      taskType: { $ne: ETaskType.GROUP },
+    }).select('workOrderNo title mechanics status taskType')
+      .session(session ?? null)
       .lean();
   }
 
@@ -95,17 +137,26 @@ export class WorkOrderTaskRepository {
     payload: IUpdateTaskRequest,
     user: AuthUser,
     session?: ClientSession,
+    clearBlockedReason = false,
+    assignmentChange?: ITaskAssignmentHistoryEntry,
   ) {
+    const setPayload = {
+      ...payload,
+      updatedBy: user.publicId,
+    };
+    if (clearBlockedReason) delete setPayload.blockedReason;
+
+    const update: Record<string, unknown> = {
+      $set: setPayload,
+      ...(clearBlockedReason ? { $unset: { blockedReason: 1 } } : {}),
+      ...(assignmentChange ? { $push: { assignmentHistory: assignmentChange } } : {}),
+    };
     return this.model.findOneAndUpdate(
       {
         taskNo,
         isDeleted: false,
       },
-
-      {
-        ...payload,
-        updatedBy: user.publicId,
-      },
+      update,
       {
         new: true,
         session,
@@ -113,7 +164,40 @@ export class WorkOrderTaskRepository {
     );
   }
 
-  async addProblem(taskNo: string, problem: any) {
+  async updateTaskWithQcReview(
+    taskNo: string,
+    expectedStatus: ETaskStatus,
+    payload: IUpdateTaskRequest,
+    qcReviews: ITaskQcReview[],
+    cleanRemark: string | undefined,
+    user: AuthUser,
+    session?: ClientSession,
+  ) {
+    const taskPayload = { ...payload };
+    delete taskPayload.remark;
+    delete taskPayload.blockedReason;
+    const setPayload = {
+      ...taskPayload,
+      updatedBy: user.publicId,
+      ...(cleanRemark ? { remark: cleanRemark } : {}),
+    };
+    const update = {
+      $set: setPayload,
+      $push: { qcHistory: { $each: qcReviews } },
+      $unset: {
+        blockedReason: 1,
+        ...(cleanRemark ? {} : { remark: 1 }),
+      },
+    };
+
+    return this.model.findOneAndUpdate(
+      { taskNo, isDeleted: false, status: expectedStatus },
+      update,
+      { new: true, runValidators: true, session },
+    );
+  }
+
+  async addProblem(taskNo: string, problem: any, session?: ClientSession) {
     return this.model.findOneAndUpdate(
       {
         taskNo,
@@ -126,21 +210,33 @@ export class WorkOrderTaskRepository {
       },
       {
         new: true,
+        session,
       },
     );
+  }
+
+  async hasPendingAdditionalProblems(workOrderNo: string, session?: ClientSession) {
+    return Boolean(await this.model.exists({
+      workOrderNo,
+      isDeleted: false,
+      'additionalProblems.status': EAdditionalProblemStatus.PENDING,
+    }).session(session ?? null));
   }
 
   async approveProblem(
     taskNo: string,
     problemId: string,
     user: AuthUser,
+    session?: ClientSession,
   ) {
     return this.model.findOneAndUpdate(
       {
         taskNo,
         isDeleted: false,
-        'additionalProblems._id': new Types.ObjectId(problemId),
-        'additionalProblems.status': EAdditionalProblemStatus.PENDING,
+        additionalProblems: { $elemMatch: {
+          _id: new Types.ObjectId(problemId),
+          status: EAdditionalProblemStatus.PENDING,
+        } },
       },
       {
         $set: {
@@ -149,7 +245,7 @@ export class WorkOrderTaskRepository {
           'additionalProblems.$.approvedAt': new Date(),
         },
       },
-      { new: true },
+      { new: true, session },
     );
   }
 
@@ -158,13 +254,16 @@ export class WorkOrderTaskRepository {
     problemId: string,
     reason: string,
     user: AuthUser,
+    session?: ClientSession,
   ) {
     return this.model.findOneAndUpdate(
       {
         taskNo,
         isDeleted: false,
-        'additionalProblems._id': new Types.ObjectId(problemId),
-        'additionalProblems.status': EAdditionalProblemStatus.PENDING,
+        additionalProblems: { $elemMatch: {
+          _id: new Types.ObjectId(problemId),
+          status: EAdditionalProblemStatus.PENDING,
+        } },
       },
       {
         $set: {
@@ -174,7 +273,7 @@ export class WorkOrderTaskRepository {
           'additionalProblems.$.rejectedReason': reason,
         },
       },
-      { new: true },
+      { new: true, session },
     );
   }
 
@@ -192,6 +291,17 @@ export class WorkOrderTaskRepository {
         new: true,
       },
     );
+  }
+
+  async getAssignedWorkOrderNos(userId: string): Promise<string[]> {
+    const mechanicIds = Types.ObjectId.isValid(userId)
+      ? [userId, new Types.ObjectId(userId)]
+      : [userId];
+    return this.model.distinct('workOrderNo', {
+      isDeleted: false,
+      taskType: { $ne: ETaskType.GROUP },
+      'mechanics.mechanicId': { $in: mechanicIds },
+    });
   }
 
   async findMyAssignmentsPaginated(
@@ -364,9 +474,17 @@ export class WorkOrderTaskRepository {
     query: getWorkOrderTasksWithPaginationDto,
 
     sortBy: SortCriterial,
+    mechanicId?: string,
   ) {
     const { page, limit, skip } = pagination;
-    const filter: FilterQuery<WorkOrderTaskEntity> = {};
+    const filter: FilterQuery<WorkOrderTaskEntity> = { isDeleted: false };
+
+    if (mechanicId) {
+      const mechanicIds = Types.ObjectId.isValid(mechanicId)
+        ? [mechanicId, new Types.ObjectId(mechanicId)]
+        : [mechanicId];
+      filter['mechanics.mechanicId'] = { $in: mechanicIds };
+    }
 
     if (query.workOrderNo) {
       filter.workOrderNo = query.workOrderNo;
@@ -401,6 +519,55 @@ export class WorkOrderTaskRepository {
       total,
       totalPages: Math.ceil(total / limit),
       data,
+    };
+  }
+
+  async findPendingAdditionalProblems(pagination: {
+    page: number;
+    limit: number;
+    skip: number;
+  }) {
+    const [result] = await this.model.aggregate([
+      {
+        $match: {
+          isDeleted: false,
+          'additionalProblems.status': EAdditionalProblemStatus.PENDING,
+        },
+      },
+      { $unwind: '$additionalProblems' },
+      { $match: { 'additionalProblems.status': EAdditionalProblemStatus.PENDING } },
+      { $sort: { 'additionalProblems.createdAt': -1, _id: 1 } },
+      {
+        $facet: {
+          data: [
+            { $skip: pagination.skip },
+            { $limit: pagination.limit },
+            {
+              $project: {
+                _id: 0,
+                problemId: { $toString: '$additionalProblems._id' },
+                workOrderNo: 1,
+                taskNo: 1,
+                title: 1,
+                taskStatus: '$status',
+                description: '$additionalProblems.description',
+                reportedBy: '$additionalProblems.createdBy',
+                reportedAt: '$additionalProblems.createdAt',
+              },
+            },
+          ],
+          total: [{ $count: 'count' }],
+        },
+      },
+    ]).exec();
+
+    const total = result?.total?.[0]?.count ?? 0;
+    return {
+      page: pagination.page,
+      limit: pagination.limit,
+      total,
+      totalPages: Math.ceil(total / pagination.limit),
+      data: result?.data ?? [],
     };
   }
 

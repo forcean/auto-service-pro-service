@@ -1,0 +1,93 @@
+import { CustomersVehicleService } from './customers-vehicle.service';
+
+describe('CustomersVehicleService service history', () => {
+  it('shows the technicians who performed the work, including legacy histories without a snapshot', async () => {
+    const serviceHistoryRepository = {
+      findByVehicleId: jest.fn().mockResolvedValue([
+        {
+          _id: 'history-1',
+          workOrderNo: 'WO-1',
+          mechanicNames: ['Technician A'],
+          workOrderId: { _id: 'work-order-1', advisorId: { firstname: 'Advisor' } },
+          items: [{ description: 'Brake repair' }],
+        },
+        {
+          _id: 'history-2',
+          workOrderNo: 'WO-2',
+          invoiceId: 'invoice-2',
+          workOrderId: { _id: 'work-order-2', advisorId: { firstname: 'Advisor' } },
+          items: [{ description: 'Oil change' }],
+        },
+      ]),
+    };
+    const taskRepository = {
+      getServiceHistoryTasksByWorkOrderNos: jest.fn().mockResolvedValue([
+        {
+          workOrderNo: 'WO-2',
+          mechanics: [{ mechanicName: 'Technician B' }, { mechanicName: 'Technician B' }],
+        },
+      ]),
+    };
+    const service = new CustomersVehicleService(
+      {} as any,
+      {} as any,
+      serviceHistoryRepository as any,
+      {} as any,
+      {} as any,
+      taskRepository as any,
+    );
+    jest.spyOn(service as any, 'getVehicleContext').mockResolvedValue({ vehicleId: 'vehicle-1' });
+
+    const result = await service.getVehicleServiceHistory('AB-1234', 'Bangkok');
+
+    expect(result.history.map((history) => history.mechanic)).toEqual([
+      'Technician A',
+      'Technician B',
+    ]);
+    expect(taskRepository.getServiceHistoryTasksByWorkOrderNos).toHaveBeenCalledWith(['WO-2']);
+    expect(result.history[1].invoiceId).toBe('invoice-2');
+  });
+
+  it('keeps the latest available diagnostic result when the newest work order has no inspections', async () => {
+    const workOrderRepository = {
+      findByVehicleId: jest.fn().mockResolvedValue([
+        {
+          _id: 'work-order-new',
+          workOrderNo: 'WO-NEW',
+          status: 'COMPLETED',
+          checkInDate: new Date('2026-11-20T10:00:00.000Z'),
+          inspections: [],
+        },
+        {
+          _id: 'work-order-old',
+          workOrderNo: 'WO-OLD',
+          status: 'COMPLETED',
+          checkInDate: new Date('2026-11-19T10:00:00.000Z'),
+          inspections: [{ item: 'Engine oil', status: 'WARNING', remark: 'เปลี่ยนเร็ว ๆ นี้' }],
+        },
+      ]),
+    };
+    const serviceHistoryRepository = {
+      findByVehicleId: jest.fn().mockResolvedValue([]),
+    };
+    const service = new CustomersVehicleService(
+      {} as any,
+      workOrderRepository as any,
+      serviceHistoryRepository as any,
+      {} as any,
+      {} as any,
+      { getServiceHistoryTasksByWorkOrderNos: jest.fn() } as any,
+    );
+    jest.spyOn(service as any, 'getVehicleContext').mockResolvedValue({ vehicleId: 'vehicle-1' });
+
+    const result = await service.getVehicleOverview('AB-1234', 'NPT');
+
+    expect(result.healthDiagnostics).toEqual([
+      expect.objectContaining({
+        name: 'Engine oil',
+        status: 'DUE_SOON',
+        note: 'เปลี่ยนเร็ว ๆ นี้',
+      }),
+    ]);
+  });
+});

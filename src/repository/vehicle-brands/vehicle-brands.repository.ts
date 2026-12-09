@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { FilterQuery, Model } from "mongoose";
+import { ClientSession, FilterQuery, Model } from "mongoose";
 import { VehicleBrandsEntity } from "./vehicle-brands.schema";
 import { InjectModel } from "@nestjs/mongoose";
 
@@ -15,5 +15,29 @@ export class VehicleBrandsRepository {
       query.isActive = isActive;
     }
     return await this.vehicleBrandsEntity.find(query);
+  }
+
+  async getVehicleBrandByCode(brandCode: string) {
+    return this.vehicleBrandsEntity.findOne({ brandCode });
+  }
+
+  async getVehicleBrandByName(brand: string) {
+    return this.vehicleBrandsEntity.findOne({ brand });
+  }
+
+  async createVehicleBrand(data: { brand: string; brandCode: string }) {
+    return this.vehicleBrandsEntity.create({ ...data, isActive: true });
+  }
+
+  async updateVehicleBrandByCode(
+    brandCode: string,
+    brand: string,
+    session: ClientSession,
+  ) {
+    return this.vehicleBrandsEntity.findOneAndUpdate(
+      { brandCode },
+      { $set: { brand } },
+      { new: true, session },
+    );
   }
 }

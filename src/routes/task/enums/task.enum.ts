@@ -32,6 +32,15 @@ export enum ETaskBlockedReason {
   OTHER = 'OTHER',
 }
 
+export enum ETaskQcResult {
+  PASS = 'PASS',
+  FAIL = 'FAIL',
+}
+
+export enum ETaskQcReviewSource {
+  LEGACY_REMARK = 'LEGACY_REMARK',
+}
+
 export enum EAdditionalProblemStatus {
   PENDING = 'PENDING',
   APPROVED = 'APPROVED',

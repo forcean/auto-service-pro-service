@@ -26,6 +26,25 @@ export class EngineDto {
   fuel!: string;
 }
 
+export class createVehicleCatalogBrandDto {
+  @IsString({ message: 'brand must be string' })
+  @IsNotEmpty({ message: 'brand is required' })
+  brand!: string;
+
+  @IsString({ message: 'brandCode must be string' })
+  @IsNotEmpty({ message: 'brandCode is required' })
+  @IsUppercase({ message: 'brandCode must be uppercase' })
+  @Matches(/^[A-Z0-9_-]+$/, { message: 'brandCode contains invalid characters' })
+  brandCode!: string;
+}
+
+export class updateVehicleCatalogBrandDto {
+  @IsString({ message: 'brand must be string' })
+  @IsNotEmpty({ message: 'brand is required' })
+  @Matches(/\S/, { message: 'brand cannot be empty' })
+  brand!: string;
+}
+
 export class vehiclesDto {
   @IsString({ message: 'brand must be string' })
   @IsNotEmpty({ message: 'brand is required' })

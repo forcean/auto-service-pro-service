@@ -21,9 +21,12 @@ import {
 } from 'src/common/response/response.decorator';
 import type { Request } from 'express';
 import { BusinessException } from 'src/common/exceptions/business.exception';
+import { sanitizeCustomerDataForRole } from 'src/common/privacy/customer-data.util';
 import {
   customerVehicleDto,
   createVehicleDocumentDto,
+  createVehicleCatalogBrandDto,
+  updateVehicleCatalogBrandDto,
   getVehiclesDto,
   getVehiclesWithPaginationDto,
   updateCustomerVehicleDto,
@@ -40,6 +43,85 @@ export class VehiclesController {
     private readonly customersVehicleService: CustomersVehicleService,
   ) {}
 
+  @Get('catalog')
+  @UseGuards(PermissionsGuard)
+  @Permissions()
+  @UseInterceptors(ResponseInterceptor)
+  @ResponseResultCode('2000')
+  @ResponseMessage('Get vehicle catalog successful')
+  async getVehicleCatalog(@Req() { authUser }: Request) {
+    if (!authUser) {
+      throw new BusinessException('4013', 'No auth user found');
+    }
+    return this.vehiclesService.getVehicleCatalog();
+  }
+
+  @Post('catalog/brands')
+  @UseGuards(PermissionsGuard)
+  @Permissions('create-vehicle')
+  @UseInterceptors(ResponseInterceptor)
+  @ResponseResultCode('2000')
+  @ResponseMessage('Create vehicle brand successful')
+  async createVehicleCatalogBrand(
+    @Body() dto: createVehicleCatalogBrandDto,
+    @Req() { authUser }: Request,
+  ) {
+    if (!authUser) {
+      throw new BusinessException('4013', 'No auth user found');
+    }
+    return this.vehiclesService.createVehicleCatalogBrand(dto, authUser);
+  }
+
+  @Patch('catalog/brands/:brandCode')
+  @UseGuards(PermissionsGuard)
+  @Permissions('create-vehicle')
+  @UseInterceptors(ResponseInterceptor)
+  @ResponseResultCode('2000')
+  @ResponseMessage('Update vehicle brand successful')
+  async updateVehicleCatalogBrand(
+    @Param('brandCode') brandCode: string,
+    @Body() dto: updateVehicleCatalogBrandDto,
+    @Req() { authUser }: Request,
+  ) {
+    if (!authUser) {
+      throw new BusinessException('4013', 'No auth user found');
+    }
+    return this.vehiclesService.updateVehicleCatalogBrand(brandCode, dto, authUser);
+  }
+
+  @Post('catalog/models')
+  @UseGuards(PermissionsGuard)
+  @Permissions('create-vehicle')
+  @UseInterceptors(ResponseInterceptor)
+  @ResponseResultCode('2000')
+  @ResponseMessage('Create vehicle model and specifications successful')
+  async createVehicleCatalogModel(
+    @Body() dto: vehiclesDto,
+    @Req() { authUser }: Request,
+  ) {
+    if (!authUser) {
+      throw new BusinessException('4013', 'No auth user found');
+    }
+    return this.vehiclesService.createVehicleCatalogModel(dto, authUser);
+  }
+
+  @Patch('catalog/models/:modelId')
+  @UseGuards(PermissionsGuard)
+  @Permissions('create-vehicle')
+  @UseInterceptors(ResponseInterceptor)
+  @ResponseResultCode('2000')
+  @ResponseMessage('Update vehicle model and specifications successful')
+  async updateVehicleCatalogModel(
+    @Param('modelId') modelId: string,
+    @Body() dto: vehiclesDto,
+    @Req() { authUser }: Request,
+  ) {
+    if (!authUser) {
+      throw new BusinessException('4013', 'No auth user found');
+    }
+    return this.vehiclesService.updateVehicleCatalogModel(modelId, dto, authUser);
+  }
+
   @Post()
   @UseGuards(PermissionsGuard)
   @Permissions('create-vehicle')
@@ -55,7 +137,7 @@ export class VehiclesController {
 
   @Get('/details')
   @UseGuards(PermissionsGuard)
-  @Permissions()
+  @Permissions('view:customer-vehicle')
   @UseInterceptors(ResponseInterceptor)
   @ResponseResultCode('2000')
   @ResponseMessage('Get vehicle detail successful')
@@ -67,7 +149,8 @@ export class VehiclesController {
       throw new BusinessException('4013', 'No auth user found');
     }
 
-    return await this.vehiclesService.getVehicleDetail(query);
+    const result = await this.vehiclesService.getVehicleDetail(query);
+    return this.sanitizeMechanicCustomerData(result, authUser.role);
   }
 
   @Post('customer')
@@ -89,7 +172,7 @@ export class VehiclesController {
 
   @Get('customer/:province/:licensePlate/detail')
   @UseGuards(PermissionsGuard)
-  @Permissions()
+  @Permissions('view:customer-vehicle')
   @UseInterceptors(ResponseInterceptor)
   @ResponseResultCode('2000')
   @ResponseMessage('Get customer vehicle successful')
@@ -102,15 +185,16 @@ export class VehiclesController {
       throw new BusinessException('4013', 'No auth user found');
     }
 
-    return await this.customersVehicleService.getCustomerVehicleByLicensePlate(
+    const result = await this.customersVehicleService.getCustomerVehicleByLicensePlate(
       licensePlate,
       province,
     );
+    return this.sanitizeMechanicCustomerData(result, authUser.role);
   }
 
   @Get('customer/:province/:licensePlate/overview')
   @UseGuards(PermissionsGuard)
-  @Permissions()
+  @Permissions('view:customer-vehicle')
   @UseInterceptors(ResponseInterceptor)
   @ResponseResultCode('2000')
   @ResponseMessage('Get customer vehicle overview successful')
@@ -123,15 +207,16 @@ export class VehiclesController {
       throw new BusinessException('4013', 'No auth user found');
     }
 
-    return this.customersVehicleService.getVehicleOverview(
+    const result = await this.customersVehicleService.getVehicleOverview(
       licensePlate,
       province,
     );
+    return this.sanitizeMechanicCustomerData(result, authUser.role);
   }
 
   @Get('customer/:province/:licensePlate/services')
   @UseGuards(PermissionsGuard)
-  @Permissions()
+  @Permissions('view:customer-vehicle')
   @UseInterceptors(ResponseInterceptor)
   @ResponseResultCode('2000')
   @ResponseMessage('Get customer vehicle service history successful')
@@ -144,15 +229,16 @@ export class VehiclesController {
       throw new BusinessException('4013', 'No auth user found');
     }
 
-    return this.customersVehicleService.getVehicleServiceHistory(
+    const result = await this.customersVehicleService.getVehicleServiceHistory(
       licensePlate,
       province,
     );
+    return this.sanitizeMechanicCustomerData(result, authUser.role);
   }
 
   @Get('customer/:province/:licensePlate/work-orders')
   @UseGuards(PermissionsGuard)
-  @Permissions()
+  @Permissions('view:customer-vehicle')
   @UseInterceptors(ResponseInterceptor)
   @ResponseResultCode('2000')
   @ResponseMessage('Get customer vehicle work orders successful')
@@ -165,15 +251,16 @@ export class VehiclesController {
       throw new BusinessException('4013', 'No auth user found');
     }
 
-    return this.customersVehicleService.getVehicleWorkOrders(
+    const result = await this.customersVehicleService.getVehicleWorkOrders(
       licensePlate,
       province,
     );
+    return this.sanitizeMechanicCustomerData(result, authUser.role);
   }
 
   @Get('customer/:province/:licensePlate/documents')
   @UseGuards(PermissionsGuard)
-  @Permissions()
+  @Permissions('view:customer-vehicle')
   @UseInterceptors(ResponseInterceptor)
   @ResponseResultCode('2000')
   @ResponseMessage('Get customer vehicle documents successful')
@@ -186,10 +273,11 @@ export class VehiclesController {
       throw new BusinessException('4013', 'No auth user found');
     }
 
-    return this.customersVehicleService.getVehicleDocuments(
+    const result = await this.customersVehicleService.getVehicleDocuments(
       licensePlate,
       province,
     );
+    return this.sanitizeMechanicCustomerData(result, authUser.role);
   }
 
   @Post('customer/:province/:licensePlate/documents')
@@ -218,7 +306,7 @@ export class VehiclesController {
 
   @Get('customer/:province/:licensePlate/documents/:documentId/content')
   @UseGuards(PermissionsGuard)
-  @Permissions()
+  @Permissions('view:customer-vehicle')
   @UseInterceptors(ResponseInterceptor)
   @ResponseResultCode('2000')
   @ResponseMessage('Get customer vehicle document content successful')
@@ -232,11 +320,12 @@ export class VehiclesController {
       throw new BusinessException('4013', 'No auth user found');
     }
 
-    return this.customersVehicleService.getVehicleDocumentContent(
+    const result = await this.customersVehicleService.getVehicleDocumentContent(
       licensePlate,
       province,
       documentId,
     );
+    return this.sanitizeMechanicCustomerData(result, authUser.role);
   }
 
   @Post('customer/:province/:licensePlate/documents/:documentId/delete')
@@ -279,12 +368,13 @@ export class VehiclesController {
       throw new BusinessException('4013', 'No auth user found');
     }
 
-    return await this.customersVehicleService.updateCustomerVehicleByLicensePlate(
+    const result = await this.customersVehicleService.updateCustomerVehicleByLicensePlate(
       authUser,
       dto,
       licensePlate,
       province,
     );
+    return this.sanitizeMechanicCustomerData(result, authUser.role);
   }
 
   @Post('customer/:province/:licensePlate')
@@ -324,10 +414,11 @@ export class VehiclesController {
       throw new BusinessException('4013', 'No auth user found');
     }
 
-    return await this.customersVehicleService.getVehiclesWithPagination(
+    const result = await this.customersVehicleService.getVehiclesWithPagination(
       query,
       sortBy,
     );
+    return this.sanitizeMechanicCustomerData(result, authUser.role);
   }
 
   @Get('customer/dashboard')
@@ -342,5 +433,15 @@ export class VehiclesController {
     }
 
     return this.customersVehicleService.getVehicleDashboardSummary();
+  }
+
+  /**
+   * Mechanics can see customer names needed to identify the vehicle, while
+   * direct contact and billing identifiers remain private in these responses.
+   * Keep this boundary at the controller so internal lookups retain the
+   * complete vehicle record for authorization and history joins.
+   */
+  private sanitizeMechanicCustomerData<T>(value: T, role: string): T {
+    return sanitizeCustomerDataForRole(value, role);
   }
 }

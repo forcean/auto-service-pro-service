@@ -13,6 +13,7 @@ import { SortCriterial } from 'src/common/pipes/parse-sort.pipe';
 import { PaginationQuery } from 'src/common/dto/pagination.dto';
 import { WorkOrderRepository } from 'src/repository/work-order/work-order.repository';
 import { ServiceHistoryRepository } from 'src/repository/service-history/service-history.repository';
+import { WorkOrderTaskRepository } from 'src/repository/work-order-task/work-order-task.repository';
 import { VehicleDocumentRepository } from 'src/repository/vehicle-document/vehicle-document.repository';
 import { createVehicleDocumentDto } from '../dtos/vehicles.dto';
 import { EWorkOrderStatus } from 'src/routes/work-order/enums/work-order.enum';
@@ -32,6 +33,8 @@ export class CustomersVehicleService {
     private readonly vehicleDocumentRepository: VehicleDocumentRepository,
     @Inject(CustomerRepository)
     private readonly customerRepository: CustomerRepository,
+    @Inject(WorkOrderTaskRepository)
+    private readonly taskRepository: WorkOrderTaskRepository,
   ) {}
   async createCustomersVehicle(dto: customerVehicleDto, user: AuthUser) {
     try {
@@ -205,6 +208,12 @@ export class CustomersVehicleService {
     const orders = workOrders as any[];
     const latestHistory = histories[0];
     const latestWorkOrder = orders[0];
+    // Inspection data can live on the work order, on the populated work order
+    // inside service history, or on older records that used a different field
+    // name. Read all available sources and keep the newest result per item so
+    // the overview does not disappear just because the newest work order has
+    // no inspection payload.
+    const latestInspections = this.getLatestVehicleInspections(orders, histories);
     const activeWorkOrder = orders.find(
       (order) =>
         order.status !== EWorkOrderStatus.COMPLETED &&
@@ -225,22 +234,13 @@ export class CustomersVehicleService {
             order.status !== EWorkOrderStatus.CANCELLED,
         ).length,
       },
-      healthDiagnostics: (latestWorkOrder?.inspections ?? []).map(
-        (inspection: any) => ({
-          id: String(inspection._id ?? inspection.item),
-          name: inspection.item,
-          status:
-            inspection.status === 'BAD'
-              ? 'REPLACE'
-              : inspection.status === 'WARNING'
-                ? 'DUE_SOON'
-                : 'GOOD',
-          note: inspection.remark,
-          lastCheckedDate:
-            latestWorkOrder?.checkInDate?.toISOString?.() ??
-            latestWorkOrder?.createdAt?.toISOString?.(),
-        }),
-      ),
+      healthDiagnostics: latestInspections.map((inspection: any) => ({
+        id: inspection.id,
+        name: inspection.name,
+        status: inspection.status,
+        note: inspection.remark,
+        lastCheckedDate: inspection.lastCheckedDate,
+      })),
       activeWorkOrder: activeWorkOrder
         ? {
             id: String(activeWorkOrder._id),
@@ -273,6 +273,21 @@ export class CustomersVehicleService {
     const histories = (await this.serviceHistoryRepository.findByVehicleId(
       vehicleId,
     )) as any[];
+    const legacyWorkOrderNos = histories
+      .filter((history) => !history.mechanicNames?.length)
+      .map((history) => history.workOrderNo);
+    const legacyTasks = await this.taskRepository.getServiceHistoryTasksByWorkOrderNos(
+      legacyWorkOrderNos,
+    );
+    const legacyMechanics = new Map<string, Set<string>>();
+    for (const task of legacyTasks) {
+      const names = legacyMechanics.get(task.workOrderNo) ?? new Set<string>();
+      for (const mechanic of task.mechanics ?? []) {
+        const name = mechanic.mechanicName?.trim();
+        if (name) names.add(name);
+      }
+      legacyMechanics.set(task.workOrderNo, names);
+    }
 
     return {
       page: 1,
@@ -283,12 +298,20 @@ export class CustomersVehicleService {
         id: String(history._id),
         workOrderNo: history.workOrderNo,
         workOrderId: String(history.workOrderId?._id ?? history.workOrderId),
+        invoiceId: history.invoiceId?._id
+          ? String(history.invoiceId._id)
+          : history.invoiceId
+            ? String(history.invoiceId)
+            : undefined,
         date: history.createdAt?.toISOString?.() ?? '',
         mileage: Number(history.mileage || 0),
         service:
           history.items?.map((item: any) => item.description).filter(Boolean).join(', ') ||
           'งานบริการ',
-        mechanic: this.getAdvisorName(history.workOrderId?.advisorId),
+        mechanic: (history.mechanicNames?.length
+          ? history.mechanicNames
+          : [...(legacyMechanics.get(history.workOrderNo) ?? [])]
+        ).join(', ') || '-',
         status: 'COMPLETED',
         totalAmount: Number(history.totalAmount || 0),
       })),
@@ -459,6 +482,84 @@ export class CustomersVehicleService {
     return { size };
   }
 
+  private getLatestVehicleInspections(orders: any[], histories: any[]) {
+    const sources = [
+      ...orders.map((order) => ({
+        source: order,
+        checkedAt: order.checkInDate ?? order.createdAt,
+      })),
+      ...histories.flatMap((history) => [
+        {
+          source: history,
+          checkedAt: history.createdAt,
+        },
+        {
+          source: history.workOrderId,
+          checkedAt: history.createdAt,
+        },
+      ]),
+    ]
+      .map((entry) => ({
+        ...entry,
+        inspections: this.getInspectionEntries(entry.source),
+        checkedAtMs: this.toTimestamp(entry.checkedAt),
+      }))
+      .filter((entry) => entry.inspections.length > 0)
+      .sort((left, right) => right.checkedAtMs - left.checkedAtMs);
+
+    const latestByName = new Map<string, {
+      id: string;
+      name: string;
+      status: 'OVERDUE' | 'REPLACE' | 'DUE_SOON' | 'FAIR' | 'GOOD';
+      remark?: string;
+      lastCheckedDate?: string;
+    }>();
+
+    for (const source of sources) {
+      for (const inspection of source.inspections) {
+        const name = String(inspection.item ?? inspection.name ?? inspection.label ?? '').trim();
+        if (!name || latestByName.has(name)) continue;
+
+        const rawStatus = String(inspection.status ?? 'GOOD').toUpperCase();
+        const status = rawStatus === 'BAD' || rawStatus === 'OVERDUE' || rawStatus === 'REPLACE'
+          ? 'REPLACE'
+          : rawStatus === 'WARNING' || rawStatus === 'DUE_SOON'
+            ? 'DUE_SOON'
+            : rawStatus === 'FAIR'
+              ? 'FAIR'
+              : 'GOOD';
+
+        latestByName.set(name, {
+          id: String(inspection._id ?? `${name}-${source.checkedAtMs}`),
+          name,
+          status,
+          remark: inspection.remark ?? inspection.note,
+          lastCheckedDate: this.toIsoDate(source.checkedAt),
+        });
+      }
+    }
+
+    return Array.from(latestByName.values());
+  }
+
+  private getInspectionEntries(source: any): any[] {
+    if (!source || typeof source !== 'object') return [];
+    for (const key of ['inspections', 'inspectionItems', 'inspectionResults']) {
+      if (Array.isArray(source[key])) return source[key];
+    }
+    return [];
+  }
+
+  private toTimestamp(value: unknown): number {
+    const timestamp = value ? new Date(value as string | Date).getTime() : 0;
+    return Number.isFinite(timestamp) ? timestamp : 0;
+  }
+
+  private toIsoDate(value: unknown): string | undefined {
+    const timestamp = this.toTimestamp(value);
+    return timestamp ? new Date(timestamp).toISOString() : undefined;
+  }
+
   private getWorkOrderTitle(workOrder: any): string {
     return (
       workOrder.complaints?.map((item: any) => item.title).filter(Boolean).join(', ') ||
@@ -502,12 +603,12 @@ export class CustomersVehicleService {
       [EWorkOrderStatus.IN_PROGRESS]: 'กำลังซ่อม',
       [EWorkOrderStatus.WAITING_QC]: 'รอตรวจคุณภาพ',
       [EWorkOrderStatus.REWORK]: 'แก้ไขงาน',
-      [EWorkOrderStatus.WAITING_ADDITIONAL_APPROVAL]: 'รออนุมัติเพิ่มเติม',
+      [EWorkOrderStatus.WAITING_ADDITIONAL_APPROVAL]: 'ติดปัญหา (ข้อมูลเดิม)',
       [EWorkOrderStatus.QC_APPROVED]: 'QC ผ่าน',
       [EWorkOrderStatus.READY_DELIVERY]: 'พร้อมส่งมอบ',
       [EWorkOrderStatus.COMPLETED]: 'เสร็จสิ้น',
       [EWorkOrderStatus.CANCELLED]: 'ยกเลิก',
-      [EWorkOrderStatus.HOLD]: 'พักงาน',
+      [EWorkOrderStatus.HOLD]: 'ติดปัญหา (HOLD)',
     };
     return statusText[status] ?? status;
   }

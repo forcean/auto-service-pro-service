@@ -2,6 +2,8 @@ import {
   EAdditionalProblemStatus,
   ETaskBlockedReason,
   ETaskPriority,
+  ETaskQcResult,
+  ETaskQcReviewSource,
   ETaskStatus,
   ETaskType,
 } from '../enums/task.enum';
@@ -13,6 +15,22 @@ export interface IAdditionalProblem {
   status: EAdditionalProblemStatus;
   approvedBy?: string;
   approvedAt?: Date;
+}
+
+export interface ITaskQcReview {
+  result: ETaskQcResult;
+  reason?: string;
+  reviewedBy?: string;
+  reviewedAt?: Date;
+  source?: ETaskQcReviewSource;
+}
+
+export interface ITaskAssignmentHistoryEntry {
+  previousMechanics: IMechanicsItems[];
+  nextMechanics: IMechanicsItems[];
+  changedBy: string;
+  changedAt: Date;
+  handoffNote?: string;
 }
 
 export interface ICreateTaskRequest {
@@ -56,9 +74,10 @@ export interface IUpdateTaskRequest {
   plannedStartDate?: Date;
   plannedFinishDate?: Date;
   startAt?: Date;
-  finishedAt?: Date;
+  finishedAt?: Date | null;
   pausedAt?: Date;
   progress?: number;
   mechanics?: IMechanicsItems[];
+  handoffNote?: string;
   remark?: string;
 }

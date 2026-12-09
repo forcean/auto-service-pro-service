@@ -37,8 +37,15 @@ export class VehiclesEntity {
     fuel: string;
   }[];
 
+  @Prop({ type: String })
+  remark?: string;
+
   @Prop({ type: Boolean, default: true })
   isActive!: boolean;
 }
 
 export const VehiclesSchema = SchemaFactory.createForClass(VehiclesEntity);
+VehiclesSchema.index(
+  { brandCode: 1, modelCode: 1, generation: 1 },
+  { unique: true, partialFilterExpression: { isActive: true } },
+);
