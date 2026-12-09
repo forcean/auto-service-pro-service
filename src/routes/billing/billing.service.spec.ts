@@ -892,6 +892,79 @@ describe('BillingService work-order payments', () => {
     );
   });
 
+  it('prorates the header discount when fewer parts are billed than quoted (D9)', async () => {
+    const {
+      service,
+      invoiceRepository,
+      workOrderService,
+      quotationService,
+      taskService,
+      partIssueRepository,
+    } = createService();
+    workOrderService.getWorkOrderById.mockResolvedValue({
+      _id: { toString: () => 'work-order-id' },
+      workOrderNo: 'WO-1',
+      status: 'READY_DELIVERY',
+      currentQuotationId: { toString: () => 'quotation-id' },
+      vehicleId: {},
+    });
+    workOrderService.updateInvoice.mockResolvedValue({});
+    invoiceRepository.create.mockImplementation(async (payload: any) => ({
+      ...payload,
+      _id: { toString: () => 'invoice-id' },
+    }));
+    quotationService.getQuotationById.mockResolvedValue({
+      id: 'quotation-id',
+      status: 'APPROVED',
+      includeVat: false,
+      partTotal: 200,
+      laborTotal: 0,
+      serviceTotal: 0,
+      discountAmount: 40,
+      items: [
+        {
+          itemType: 'PART',
+          productId: 'part-1',
+          sku: 'BP-1',
+          description: 'Brake pad',
+          quantity: 2,
+          unitPrice: 100,
+          discountAmount: 0,
+        },
+      ],
+    });
+    taskService.getTasksByWorkOrderNo.mockResolvedValue([
+      { status: 'FINISHED' },
+    ]);
+    partIssueRepository.getPartIssueByWorkOrderNo.mockResolvedValue([
+      {
+        issueNo: 'PI-1',
+        status: 'ISSUED',
+        items: [
+          {
+            productId: 'part-1',
+            sku: 'BP-1',
+            productName: 'Brake pad',
+            issuedQty: 1,
+            unitPrice: 100,
+            reason: 'NORMAL',
+          },
+        ],
+      },
+    ]);
+
+    await service.createInvoice('work-order-id', {
+      publicId: 'staff-1',
+    } as any);
+
+    // Half of the quoted parts were billed, so half of the 40 discount.
+    expect(invoiceRepository.create).toHaveBeenCalledWith(
+      expect.objectContaining({ discountAmount: 20, grandTotal: 80 }),
+      expect.anything(),
+      expect.anything(),
+    );
+  });
+
   it('applies previous customer credit to the next invoice and records its allocation', async () => {
     const {
       service,

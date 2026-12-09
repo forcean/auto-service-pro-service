@@ -5,6 +5,7 @@ import {
   calculateLineAmount,
   getPaymentDateRange,
   hasUnresolvedPartIssues,
+  prorateHeaderDiscount,
 } from './billing.utils';
 
 describe('Billing calculations', () => {
@@ -178,5 +179,28 @@ describe('Billing calculations', () => {
 
     expect(range.from?.toISOString()).toBe('2026-09-19T10:30:00.000Z');
     expect(range.to?.toISOString()).toBe('2026-09-19T11:30:00.000Z');
+  });
+
+  describe('prorateHeaderDiscount (D9)', () => {
+    it('keeps the full discount when everything quoted is billed', () => {
+      expect(prorateHeaderDiscount(300, 3000, 3000)).toBe(300);
+    });
+
+    it('shares the discount in proportion to what is billed', () => {
+      // Half of the quoted parts were used: half of the header discount.
+      expect(prorateHeaderDiscount(300, 1500, 3000)).toBe(150);
+      expect(prorateHeaderDiscount(100, 1000, 3000)).toBe(33.33);
+    });
+
+    it('never raises the discount above the quoted amount', () => {
+      // Labour overrun makes the invoice larger than the quotation.
+      expect(prorateHeaderDiscount(300, 3600, 3000)).toBe(300);
+    });
+
+    it('returns zero when there is nothing to discount', () => {
+      expect(prorateHeaderDiscount(0, 1000, 3000)).toBe(0);
+      expect(prorateHeaderDiscount(300, 0, 3000)).toBe(0);
+      expect(prorateHeaderDiscount(300, 1000, 0)).toBe(0);
+    });
   });
 });

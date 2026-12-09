@@ -1,3 +1,5 @@
+import { roundMoney } from 'src/common/utils/money.util';
+
 export interface IPartIssueBillingRecord {
   issueNo: string;
   status?: string;
@@ -92,6 +94,24 @@ export function calculateLineAmount(
     throw new Error('Line discount cannot exceed gross amount');
   }
   return Number((gross - discountAmount).toFixed(2));
+}
+
+/**
+ * Owner decision D9: the quotation's header discount is shared in proportion
+ * to what is actually billed. The share is capped at the quoted discount, so
+ * a labour overrun never raises the discount, and never exceeds the invoice
+ * subtotal.
+ */
+export function prorateHeaderDiscount(
+  headerDiscount: number,
+  invoiceSubtotal: number,
+  quotationSubtotal: number,
+): number {
+  if (headerDiscount <= 0 || invoiceSubtotal <= 0 || quotationSubtotal <= 0) {
+    return 0;
+  }
+  const billedShare = Math.min(invoiceSubtotal / quotationSubtotal, 1);
+  return roundMoney(Math.min(headerDiscount * billedShare, invoiceSubtotal));
 }
 
 export function hasUnresolvedPartIssues(

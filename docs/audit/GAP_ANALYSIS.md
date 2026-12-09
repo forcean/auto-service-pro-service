@@ -443,6 +443,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Business impact:** The discount can be large relative to a smaller invoice.
 - **Technical impact:** —
 - **Recommended solution:** Decide whether the header discount is fixed or proportional. Document it.
+- **Status 2026-12-09:** FIXED (D9). `createInvoice` uses `prorateHeaderDiscount` in `billing.utils.ts`: header discount × (invoice subtotal ÷ quotation subtotal), rounded to satang. The share is capped at 1, so a labour overrun never raises the discount above what was quoted, and the discount never exceeds the invoice subtotal. Invoices already issued are not recalculated.
 - **Dependencies:** F-032.
 - **Suggested tests:** Under the chosen rule.
 

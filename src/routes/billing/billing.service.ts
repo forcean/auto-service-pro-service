@@ -46,6 +46,7 @@ import {
   calculateLaborFactor,
   calculateLineAmount,
   hasUnresolvedPartIssues,
+  prorateHeaderDiscount,
 } from './billing.utils';
 import { getActiveRequiredExecutionTasks } from '../work-order/utils/work-order-progress.util';
 import { getPagination } from 'src/common/utils/pagination.util';
@@ -246,8 +247,14 @@ export class BillingService {
             .map((i) => i.totalAmount),
         );
         const subtotal = sumMoney([partTotal, laborTotal, serviceTotal]);
-        const discountAmount = this.money(
+        const discountAmount = prorateHeaderDiscount(
           Number(quotation.discountAmount ?? 0),
+          subtotal,
+          sumMoney([
+            Number(quotation.partTotal ?? 0),
+            Number(quotation.laborTotal ?? 0),
+            Number(quotation.serviceTotal ?? 0),
+          ]),
         );
         const beforeVat = this.money(subtotal - discountAmount);
         const vatAmount = quotation.includeVat
