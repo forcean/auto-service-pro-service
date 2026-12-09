@@ -348,6 +348,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Business impact:** The customer approves one price and a different one is stored. A quotation could be attached to another customer's job.
 - **Technical impact:** No revision control on pending quotations.
 - **Recommended solution:** Allow edits only in DRAFT (pending gets a new revision, which `createRevision` already supports). Ignore or forbid changing `workOrderId`. Read inside the session and filter writes by `{ _id, status }`.
+- **Status 2026-12-09:** FIXED. Only DRAFT quotations can be edited (otherwise 4090, HTTP 409; a pending quotation is changed through a revision). A different `workOrderId` is refused with 400 and the repository no longer writes the field. The quotation is read inside the session and the write is filtered by `{ _id, status: DRAFT }`; if the status changed in between, the call returns 409.
 - **Dependencies:** none.
 - **Suggested tests:** Edit a PENDING quotation: 409. Change workOrderId: 400. Concurrent approve and edit: the approved quotation stays unchanged.
 
@@ -359,6 +360,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Business impact:** A quotation could be both approved and rejected by concurrent users.
 - **Technical impact:** Race condition.
 - **Recommended solution:** Filter by `status: PENDING_APPROVAL, isLatest: true`.
+- **Status 2026-12-09:** FIXED. Approve and reject write with the filter `{ _id, status: PENDING_APPROVAL, isLatest: true }`; the losing request gets 4090 (HTTP 409). Reject now reads inside its session and also requires the latest version.
 - **Dependencies:** F-028.
 - **Suggested tests:** Concurrent approve and reject: exactly one wins.
 
@@ -370,6 +372,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Business impact:** Expired prices can be approved.
 - **Technical impact:** —
 - **Recommended solution:** Reject approval when `validUntil < now`, and add a scheduled job (or an external cron that calls the endpoint).
+- **Status 2026-12-09:** PARTIAL. Approval is refused with 4090 (HTTP 409) once `validUntil` has passed. A scheduled expiry job is still not in place; `PATCH /quotation/expire` must still be called by an external cron.
 - **Dependencies:** none.
 - **Suggested tests:** Approving an expired quotation: 409.
 

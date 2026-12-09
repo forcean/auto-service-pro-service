@@ -23,6 +23,7 @@ describe('QuotationService work-order status flow', () => {
     commitTransaction: jest.fn().mockResolvedValue(undefined),
     abortTransaction: jest.fn().mockResolvedValue(undefined),
     endSession: jest.fn().mockResolvedValue(undefined),
+    inTransaction: jest.fn().mockReturnValue(true),
   });
 
   it('rounds quotation line amounts, discounts, and VAT to satang', async () => {
@@ -532,5 +533,141 @@ describe('QuotationService work-order status flow', () => {
       ['WO-1', EWorkOrderStatus.WAITING_ASSIGNMENT, user, session],
     ]);
     expect(session.commitTransaction).toHaveBeenCalled();
+  });
+  describe('state guards (F-028, F-029, F-030)', () => {
+    const pendingQuote = {
+      id: 'quote-id',
+      quotationNo: 'QT-1',
+      status: EQuotationStatus.PENDING_APPROVAL,
+      isLatest: true,
+      workOrder: { id: 'wo-id', workOrderNo: 'WO-1' },
+    };
+    const build = (
+      quote: Record<string, unknown>,
+      repo: Record<string, jest.Mock> = {},
+    ) => {
+      const session = createSession();
+      const quotationRepository = {
+        approveQuotation: jest.fn().mockResolvedValue(null),
+        rejectQuotation: jest.fn().mockResolvedValue(null),
+        updateDraftQuotation: jest.fn(),
+        ...repo,
+      };
+      const workOrderService = {
+        getWorkOrderByNo: jest.fn().mockResolvedValue({
+          workOrderNo: 'WO-1',
+          status: EWorkOrderStatus.WAITING_APPROVAL,
+        }),
+        updateStatus: jest.fn(),
+      };
+      const service = new QuotationService(
+        { startSession: jest.fn().mockResolvedValue(session) } as any,
+        quotationRepository as any,
+        workOrderService as any,
+        {} as any,
+        {} as any,
+        {} as any,
+      );
+      const getByNo = jest
+        .spyOn(service, 'getQuotationByNo')
+        .mockResolvedValue(quote as any);
+      return { service, session, quotationRepository, getByNo };
+    };
+    const expectConflict = async (promise: Promise<unknown>) => {
+      await expect(promise).rejects.toMatchObject({
+        resultCode: '4090',
+        status: 409,
+      });
+    };
+
+    it('refuses to edit a quotation that is no longer a draft', async () => {
+      const { service, quotationRepository, session } = build(pendingQuote);
+
+      await expectConflict(
+        service.updateQuotation(
+          'QT-1',
+          { workOrderId: 'wo-id', items: [] } as any,
+          user,
+        ),
+      );
+      expect(quotationRepository.updateDraftQuotation).not.toHaveBeenCalled();
+      expect(session.abortTransaction).toHaveBeenCalled();
+    });
+
+    it('refuses to move a draft quotation to another work order', async () => {
+      const { service, quotationRepository } = build({
+        ...pendingQuote,
+        status: EQuotationStatus.DRAFT,
+      });
+
+      await expect(
+        service.updateQuotation(
+          'QT-1',
+          { workOrderId: 'other-wo', items: [] } as any,
+          user,
+        ),
+      ).rejects.toMatchObject({ resultCode: '4001', status: 400 });
+      expect(quotationRepository.updateDraftQuotation).not.toHaveBeenCalled();
+    });
+
+    it('reads the quotation inside the transaction before rejecting', async () => {
+      const { service, session, getByNo } = build(pendingQuote, {
+        rejectQuotation: jest.fn().mockResolvedValue({ id: 'quote-id' }),
+      });
+
+      await service.rejectQuotation(
+        'QT-1',
+        { reason: 'too expensive', method: 'PHONE' } as any,
+        user,
+      );
+
+      expect(getByNo).toHaveBeenCalledWith('QT-1', session);
+      expect(session.commitTransaction).toHaveBeenCalled();
+    });
+
+    it('refuses to reject an older version of a quotation', async () => {
+      const { service, quotationRepository } = build({
+        ...pendingQuote,
+        isLatest: false,
+      });
+
+      await expect(
+        service.rejectQuotation('QT-1', { reason: 'x' } as any, user),
+      ).rejects.toMatchObject({ resultCode: '4001' });
+      expect(quotationRepository.rejectQuotation).not.toHaveBeenCalled();
+    });
+
+    it('returns 409 when a concurrent request already decided the quotation', async () => {
+      const approve = build(pendingQuote);
+      await expectConflict(
+        approve.service.approveQuotation(
+          'QT-1',
+          { customerName: 'C', method: 'PHONE' } as any,
+          user,
+        ),
+      );
+      expect(approve.session.abortTransaction).toHaveBeenCalled();
+
+      const reject = build(pendingQuote);
+      await expectConflict(
+        reject.service.rejectQuotation('QT-1', { reason: 'x' } as any, user),
+      );
+    });
+
+    it('refuses to approve an expired quotation', async () => {
+      const { service, quotationRepository } = build({
+        ...pendingQuote,
+        validUntil: new Date(Date.now() - 60_000).toISOString(),
+      });
+
+      await expectConflict(
+        service.approveQuotation(
+          'QT-1',
+          { customerName: 'C', method: 'PHONE' } as any,
+          user,
+        ),
+      );
+      expect(quotationRepository.approveQuotation).not.toHaveBeenCalled();
+    });
   });
 });

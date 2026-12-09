@@ -161,8 +161,8 @@ export class QuotationRepository {
     user: AuthUser,
     session?: ClientSession,
   ) {
-    return this.quotationEntity.findByIdAndUpdate(
-      id,
+    return this.quotationEntity.findOneAndUpdate(
+      this.latestPendingFilter(id),
       {
         $set: {
           status: EQuotationStatus.REJECTED,
@@ -317,8 +317,8 @@ export class QuotationRepository {
     session?: ClientSession,
   ) {
     return this.quotationEntity
-      .findByIdAndUpdate(
-        id,
+      .findOneAndUpdate(
+        this.latestPendingFilter(id),
         {
           $set: {
             status: EQuotationStatus.APPROVED,
@@ -343,18 +343,26 @@ export class QuotationRepository {
       .lean();
   }
 
-  async updateQuotation(
+  /**
+   * Updates a draft quotation. The status condition is part of the filter so
+   * a quotation submitted or approved in the meantime is never overwritten:
+   * the call then returns null. The work order link cannot be changed here.
+   */
+  async updateDraftQuotation(
     id: string,
-    payload: Partial<ICreateQuotation>,
+    payload: Omit<Partial<ICreateQuotation>, 'workOrderId'>,
     user: AuthUser,
     session?: ClientSession,
   ) {
     return await this.quotationEntity
-      .findByIdAndUpdate(
-        id,
+      .findOneAndUpdate(
+        {
+          _id: new Types.ObjectId(id),
+          status: EQuotationStatus.DRAFT,
+          isDeleted: false,
+        },
         {
           $set: {
-            workOrderId: new Types.ObjectId(payload.workOrderId),
             validUntil: payload.validUntil,
             includeVat: payload.includeVat,
             taxPercent: payload.taxPercent,
@@ -377,5 +385,15 @@ export class QuotationRepository {
         },
       )
       .lean();
+  }
+
+  /** Matches a quotation only while it is still the latest pending version. */
+  private latestPendingFilter(id: string) {
+    return {
+      _id: new Types.ObjectId(id),
+      status: EQuotationStatus.PENDING_APPROVAL,
+      isLatest: true,
+      isDeleted: false,
+    };
   }
 }

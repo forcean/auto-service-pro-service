@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { ClientSession, Connection, Types } from 'mongoose';
 import { EDocumentType } from 'src/common/enums/document-type.enum';
 import { BusinessException } from 'src/common/exceptions/business.exception';
@@ -466,6 +466,7 @@ export class QuotationService {
           'Only the latest pending quotation can be approved',
         );
       }
+      this.assertNotExpired(quotation);
 
       const workOrderNo = quotation.workOrder.workOrderNo;
       const workOrder = await this.workOrderService.getWorkOrderByNo(
@@ -520,7 +521,9 @@ export class QuotationService {
         session,
       );
       if (!result) {
-        throw new BusinessException('5003', 'Failed to approve quotation');
+        throw this.quotationConflict(
+          'The quotation was changed by another request; reload and try again',
+        );
       }
 
       if (
@@ -888,10 +891,16 @@ export class QuotationService {
 
     try {
       session.startTransaction();
-      const quotation = await this.getQuotationByNo(quotationNo);
+      const quotation = await this.getQuotationByNo(quotationNo, session);
 
-      if (quotation.status !== EQuotationStatus.PENDING_APPROVAL) {
-        throw new BusinessException('4001', 'Quotation cannot be rejected');
+      if (
+        quotation.status !== EQuotationStatus.PENDING_APPROVAL ||
+        !quotation.isLatest
+      ) {
+        throw new BusinessException(
+          '4001',
+          'Only the latest pending quotation can be rejected',
+        );
       }
 
       const result = await this.quotationRepository.rejectQuotation(
@@ -902,7 +911,9 @@ export class QuotationService {
       );
 
       if (!result) {
-        throw new BusinessException('5003', 'Failed to reject quotation');
+        throw this.quotationConflict(
+          'The quotation was changed by another request; reload and try again',
+        );
       }
 
       await session.commitTransaction();
@@ -916,6 +927,11 @@ export class QuotationService {
     }
   }
 
+  /**
+   * Edits a draft quotation. A quotation already sent to the customer is
+   * changed through createRevision instead, so the customer never approves a
+   * document that differs from the one they were shown.
+   */
   async updateQuotation(
     quotationNo: string,
     payload: UpdateQuotationDto,
@@ -924,53 +940,19 @@ export class QuotationService {
     const session = await this.connection.startSession();
     try {
       session.startTransaction();
-      const quotation =
-        await this.quotationRepository.getByQuotationNo(quotationNo);
+      const quotation = await this.getQuotationByNo(quotationNo, session);
+      this.assertEditableDraft(quotation, payload);
 
-      if (!quotation) {
-        throw new BusinessException('4040', 'Quotation not found');
-      }
-
-      if (
-        quotation.status !== EQuotationStatus.DRAFT &&
-        quotation.status !== EQuotationStatus.PENDING_APPROVAL
-      ) {
-        throw new BusinessException('4001', 'Quotation cannot be updated');
-      }
-
-      const workOrder = await this.workOrderService.getWorkOrderById(
-        payload.workOrderId,
+      const workOrder = await this.workOrderService.getWorkOrderByNo(
+        quotation.workOrder.workOrderNo,
+        session,
       );
-      const hasPendingAdditionalProblems =
-        await this.taskRepository.hasPendingAdditionalProblems(
-          workOrder.workOrderNo,
-          session,
-        );
-      if (
-        workOrder.status === EWorkOrderStatus.HOLD ||
-        hasPendingAdditionalProblems
-      ) {
-        const additionalProblemId = quotation.additionalProblemId?.toString();
-        if (
-          !additionalProblemId ||
-          !(await this.taskRepository.findPendingAdditionalProblem(
-            workOrder.workOrderNo,
-            additionalProblemId,
-            session,
-          ))
-        ) {
-          throw new BusinessException(
-            '4001',
-            'A quotation can only be updated while linked to a pending additional problem',
-          );
-        }
-      }
+      await this.assertAdditionalProblemLink(quotation, workOrder, session);
 
       const quotationData = await this.prepareQuotation(payload, user);
-      const result = await this.quotationRepository.updateQuotation(
-        quotation._id.toString(),
+      const result = await this.quotationRepository.updateDraftQuotation(
+        quotation.id,
         {
-          workOrderId: payload.workOrderId,
           validUntil: payload.validUntil,
           includeVat: quotationData.includeVat,
           taxPercent: quotationData.taxPercent,
@@ -990,10 +972,13 @@ export class QuotationService {
       );
 
       if (!result) {
-        throw new BusinessException('5003', 'Failed to update quotation');
+        throw this.quotationConflict(
+          'The quotation is no longer a draft; reload and try again',
+        );
       }
+      const updated = await this.getQuotationByNo(quotationNo, session);
       await session.commitTransaction();
-      return QuotationMapper.toRecord(result);
+      return updated;
     } catch (error) {
       if (session.inTransaction()) {
         await session.abortTransaction();
@@ -1002,5 +987,66 @@ export class QuotationService {
     } finally {
       await session.endSession();
     }
+  }
+
+  private assertEditableDraft(
+    quotation: IQuotationRecord,
+    payload: UpdateQuotationDto,
+  ): void {
+    if (quotation.status !== EQuotationStatus.DRAFT) {
+      throw this.quotationConflict(
+        'Only a draft quotation can be edited; create a revision instead',
+      );
+    }
+    if (payload.workOrderId && payload.workOrderId !== quotation.workOrder.id) {
+      throw new BusinessException(
+        '4001',
+        'The work order of a quotation cannot be changed',
+      );
+    }
+  }
+
+  private async assertAdditionalProblemLink(
+    quotation: IQuotationRecord,
+    workOrder: { workOrderNo: string; status: EWorkOrderStatus },
+    session: ClientSession,
+  ): Promise<void> {
+    const hasPendingAdditionalProblems =
+      await this.taskRepository.hasPendingAdditionalProblems(
+        workOrder.workOrderNo,
+        session,
+      );
+    const needsProblemLink =
+      workOrder.status === EWorkOrderStatus.HOLD ||
+      hasPendingAdditionalProblems;
+    if (!needsProblemLink) return;
+
+    const additionalProblemId = quotation.additionalProblemId;
+    const pendingProblem = additionalProblemId
+      ? await this.taskRepository.findPendingAdditionalProblem(
+          workOrder.workOrderNo,
+          additionalProblemId,
+          session,
+        )
+      : null;
+    if (!pendingProblem) {
+      throw new BusinessException(
+        '4001',
+        'A quotation can only be updated while linked to a pending additional problem',
+      );
+    }
+  }
+
+  /** A customer may not approve a price whose validity date has passed. */
+  private assertNotExpired(quotation: IQuotationRecord): void {
+    if (!quotation.validUntil) return;
+    if (new Date(quotation.validUntil).getTime() >= Date.now()) return;
+    throw this.quotationConflict(
+      'The quotation has expired; create a revision with a new validity date',
+    );
+  }
+
+  private quotationConflict(message: string): BusinessException {
+    return new BusinessException('4090', message, HttpStatus.CONFLICT);
   }
 }
