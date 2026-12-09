@@ -5,6 +5,7 @@ import {
   updateCustomerVehicleDto,
 } from '../dtos/vehicles.dto';
 import { AuthUser } from 'src/types/user.type';
+import { assertIntakeRole } from 'src/common/permission/intake-roles';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { CustomersVehicleRepository } from 'src/repository/customers-vehicle/customers-vehicle.repository';
 import { ICustomerVehicle } from '../interfaces/vehicles.interface';
@@ -38,7 +39,7 @@ export class CustomersVehicleService {
   ) {}
   async createCustomersVehicle(dto: customerVehicleDto, user: AuthUser) {
     try {
-      this.userRoleValidation(user.role);
+      assertIntakeRole(user.role);
 
       const existingVehicle =
         await this.customersVehicleRepository.getVehicleByLicensePlate(
@@ -105,7 +106,7 @@ export class CustomersVehicleService {
     province: string,
   ): Promise<ICustomerVehicle | null> {
     try {
-      this.userRoleValidation(user.role);
+      assertIntakeRole(user.role);
 
       const existingVehicle =
         await this.customersVehicleRepository.getVehicleByLicensePlate(
@@ -152,7 +153,7 @@ export class CustomersVehicleService {
     province: string,
   ): Promise<void> {
     try {
-      this.userRoleValidation(user.role);
+      this.assertOwnerOrAdmin(user.role);
 
       const existingVehicle =
         await this.customersVehicleRepository.getVehicleByLicensePlate(
@@ -381,7 +382,7 @@ export class CustomersVehicleService {
     dto: createVehicleDocumentDto,
     user: AuthUser,
   ) {
-    this.userRoleValidation(user.role);
+    assertIntakeRole(user.role);
     const { vehicleId } = await this.getVehicleContext(licensePlate, province);
     const file = this.parseDocumentContent(dto.content, dto.mimeType);
 
@@ -442,7 +443,7 @@ export class CustomersVehicleService {
     documentId: string,
     user: AuthUser,
   ) {
-    this.userRoleValidation(user.role);
+    this.assertOwnerOrAdmin(user.role);
     const { vehicleId } = await this.getVehicleContext(licensePlate, province);
     const document = await this.vehicleDocumentRepository.softDelete(
       vehicleId,
@@ -652,7 +653,8 @@ export class CustomersVehicleService {
     return 'PENDING';
   }
 
-  private userRoleValidation(role: string) {
+  /** Deleting a vehicle or its documents stays with SO and ADM. */
+  private assertOwnerOrAdmin(role: string) {
     if (role !== 'SO' && role !== 'ADM') {
       throw new BusinessException(
         '4030',

@@ -74,7 +74,7 @@ export class QuotationController {
   // when customer approve quotation, update status to approved
   @Patch(':quotationNo/approve')
   @UseGuards(PermissionsGuard)
-  @Permissions('update:quotation')
+  @Permissions('approve:quotation')
   @UseInterceptors(ResponseInterceptor)
   @ResponseResultCode('2000')
   @ResponseMessage('Approve quotation successful')
@@ -92,7 +92,7 @@ export class QuotationController {
 
   @Patch(':quotationNo/reject')
   @UseGuards(PermissionsGuard)
-  @Permissions('update:quotation')
+  @Permissions('approve:quotation')
   @UseInterceptors(ResponseInterceptor)
   @ResponseResultCode('2000')
   @ResponseMessage('Reject quotation successful')

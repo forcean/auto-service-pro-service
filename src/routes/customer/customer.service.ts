@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import { CustomerRepository } from 'src/repository/customer/customer.repository';
 import { AuthUser } from 'src/types/user.type';
+import { assertIntakeRole } from 'src/common/permission/intake-roles';
 import {
   CreateCustomerDto,
   CustomerListQueryDto,
@@ -19,6 +20,7 @@ export class CustomerService {
     return this.customerRepository.findForVehicle(query);
   }
   create(dto: CreateCustomerDto, user: AuthUser) {
+    assertIntakeRole(user.role);
     return this.customerRepository
       .create(dto, user)
       .then((customer) => this.customerRepository.toResponse(customer));
@@ -28,6 +30,7 @@ export class CustomerService {
     return customer ? this.customerRepository.toResponse(customer) : null;
   }
   update(id: string, dto: UpdateCustomerDto, user: AuthUser) {
+    assertIntakeRole(user.role);
     return this.customerRepository
       .update(id, dto, user)
       .then((customer) => this.customerRepository.toResponse(customer));

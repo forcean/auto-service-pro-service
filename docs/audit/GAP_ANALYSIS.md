@@ -386,6 +386,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Business impact:** Disputes about what the customer agreed to.
 - **Technical impact:** —
 - **Recommended solution:** **Owner decision D6:** only SO, ADM, MNG, SAL may record approval or rejection. Keep the existing evidence fields (approver name and channel), with no new fields. Enforce the role list in the approve and reject paths.
+- **Status 2026-12-09:** FIXED in code (D6, D15). `PATCH /quotation/:no/approve` and `/reject` require `approve:quotation` instead of `update:quotation`. **Needs a policy update in the database before deploy:** grant `approve:quotation` to SO, ADM, MNG and SAL (today SAL lacks it, so SAL would lose approval). Users must log in again to pick up the new permission (F-009).
 - **Dependencies:** F-010.
 - **Suggested tests:** Role without approve permission gets 403.
 
@@ -501,6 +502,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Business impact:** Privacy (PDPA) exposure is broader than needed.
 - **Technical impact:** —
 - **Recommended solution:** **Decision D7:** customer and vehicle create/update limited to SO, ADM, MNG, SAL. The read scope proposal (PDPA) is in [OWNER_DECISIONS.md](OWNER_DECISIONS.md#d8-proposal-customer-data-visibility-pdpa) and awaits confirmation.
+- **Status 2026-12-09:** PARTIAL. Write side done (D7): customer create/update and customer-vehicle create, update and document upload are limited to SO, ADM, MNG, SAL by `assertIntakeRole` (`src/common/permission/intake-roles.ts`); other roles get 4030. Vehicle delete and document delete stay SO/ADM. Customer update still also needs `update:customer-crm`, which SO lacks in the policies (see F-061). The read scope (D8 PDPA table) is not done yet.
 - **Dependencies:** F-010.
 - **Suggested tests:** MEC POST /customers gives 403 (if decided).
 

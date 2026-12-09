@@ -112,3 +112,57 @@ describe('CustomersVehicleService service history', () => {
     ]);
   });
 });
+
+describe('CustomersVehicleService intake roles (D7)', () => {
+  const build = () => {
+    const vehicles = {
+      getVehicleByLicensePlate: jest.fn().mockResolvedValue({ id: 'v-1' }),
+    };
+    const service = new CustomersVehicleService(
+      vehicles as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+    );
+    return { service, vehicles };
+  };
+
+  it('lets sales register a vehicle (reaches the duplicate check)', async () => {
+    const { service, vehicles } = build();
+
+    await expect(
+      service.createCustomersVehicle(
+        { licensePlate: 'AB-1', province: 'Bangkok' } as any,
+        { role: 'SAL' } as any,
+      ),
+    ).rejects.toMatchObject({ resultCode: expect.not.stringMatching('4030') });
+    expect(vehicles.getVehicleByLicensePlate).toHaveBeenCalled();
+  });
+
+  it('refuses an accountant registering a vehicle', async () => {
+    const { service, vehicles } = build();
+
+    await expect(
+      service.createCustomersVehicle(
+        { licensePlate: 'AB-1', province: 'Bangkok' } as any,
+        { role: 'ACC' } as any,
+      ),
+    ).rejects.toMatchObject({ resultCode: '4030' });
+    expect(vehicles.getVehicleByLicensePlate).not.toHaveBeenCalled();
+  });
+
+  it('keeps vehicle deletion with SO and ADM only', async () => {
+    const { service, vehicles } = build();
+
+    await expect(
+      service.deleteCustomerVehicleByLicensePlate(
+        { role: 'SAL' } as any,
+        'AB-1',
+        'Bangkok',
+      ),
+    ).rejects.toMatchObject({ resultCode: '4030' });
+    expect(vehicles.getVehicleByLicensePlate).not.toHaveBeenCalled();
+  });
+});
