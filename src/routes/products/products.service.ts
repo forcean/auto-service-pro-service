@@ -120,7 +120,7 @@ export class ProductsService {
       }
 
       if (dto.stockInfo) {
-        const res = this.buildCreateStock(dto.stockInfo, createProduct.id, sku);
+        const res = this.buildCreateStock(dto.stockInfo, createProduct.id, sku, dto.price?.cost);
         const stocked = await this.stockManagementService.createStock(
           res,
           authUser,
@@ -530,7 +530,7 @@ export class ProductsService {
     }
   }
 
-  async getListProducts(query: getProductListDto, sortBy: SortCriterial) {
+  async getListProducts(query: getProductListDto, sortBy: SortCriterial, user?: AuthUser) {
     try {
       const { page, limit, skip } = getPagination(query);
       const result = await this.productsRepository.getListProducts(
@@ -543,7 +543,7 @@ export class ProductsService {
         ...result,
         products: await Promise.all(
           result.products.map((product) =>
-            this.enrichProduct(product),
+            this.enrichProduct(product).then((detail) => this.sanitizeProductPricing(detail, user)),
           ),
         ),
       };
@@ -555,7 +555,7 @@ export class ProductsService {
     }
   }
 
-  async getProductDetail(sku: string): Promise<IProductDetailResponse> {
+  async getProductDetail(sku: string, user?: AuthUser): Promise<IProductDetailResponse> {
     try {
       const product = await this.productsRepository.getProductBySku(sku);
 
@@ -570,10 +570,17 @@ export class ProductsService {
         await this.stockManagementService.getMovementHistory(product.id);
 
       return {
-        product: productDetail,
+        product: this.sanitizeProductPricing(productDetail, user),
         stockInfo: stock
           ? {
-              ...stock,
+              ...((user?.role === 'SAL' || user?.role === 'MEC')
+                ? (() => {
+                    const { averageCost: _averageCost, ...safeStock } = stock as typeof stock & {
+                      averageCost?: number;
+                    };
+                    return safeStock;
+                  })()
+                : stock),
               id: stock.id?.toString(),
             }
           : null,
@@ -605,15 +612,50 @@ export class ProductsService {
     request: stockRequestDto,
     productId: string,
     sku: string,
+    averageCost?: number,
   ): CreateStockDto {
     return {
       productId,
       sku,
       warehouseId: undefined,
       quantity: request.quantity,
+      averageCost,
       reserved: request.reserved,
       minStock: request.minStock,
     };
+  }
+
+  private sanitizeProductPricing(product: IProductDetail, user?: AuthUser): IProductDetail {
+    if (user?.role === 'MEC') {
+      const {
+        price: _price,
+        prices: _legacyPrices,
+        cost: _cost,
+        averageCost: _averageCost,
+        ...visibleProduct
+      } = product as IProductDetail & {
+        prices?: IProduct['price'];
+        cost?: number;
+        averageCost?: number;
+      };
+      return visibleProduct;
+    }
+    if (user?.role !== 'SAL') return product;
+
+    const {
+      prices: legacyPrice,
+      cost: _productCost,
+      averageCost: _averageCost,
+      ...visibleProduct
+    } = product as IProductDetail & {
+      prices?: IProduct['price'];
+      cost?: number;
+      averageCost?: number;
+    };
+    const price = product.price ?? legacyPrice;
+    if (!price) return visibleProduct;
+    const { cost: _priceCost, ...visiblePrice } = price;
+    return { ...visibleProduct, price: visiblePrice };
   }
 
   private async enrichProduct(product: IProduct): Promise<IProductDetail> {

@@ -14,13 +14,44 @@ import {
 } from 'src/routes/products/interfaces/products.interface';
 import { mapMongoId } from 'src/common/helper/mongo.helper';
 import { SortCriterial } from 'src/common/pipes/parse-sort.pipe';
+import { StockEntity } from '../stock/stock.schema';
 
 @Injectable()
 export class ProductsRepository {
   constructor(
     @InjectModel(ProductsEntity.name, 'autoservice')
     private readonly productsEntity: Model<ProductsEntity>,
+    @InjectModel(StockEntity.name, 'autoservice')
+    private readonly stockEntity: Model<StockEntity>,
   ) {}
+
+  async getProductById(productId: string): Promise<IProduct | null> {
+    const product = await this.productsEntity
+      .findOne({ _id: new Types.ObjectId(productId), isDeleted: { $ne: true } })
+      .lean()
+      .exec();
+
+    return product ? mapMongoId(product) : null;
+  }
+
+  async setStockedFlag(
+    productId: string,
+    isStocked: boolean,
+    user: AuthUser,
+    session?: ClientSession,
+  ): Promise<void> {
+    await this.productsEntity.updateOne(
+      { _id: new Types.ObjectId(productId), isDeleted: { $ne: true } },
+      {
+        $set: {
+          isStocked,
+          updatedBy: user.publicId,
+          updatedDt: new Date(),
+        },
+      },
+      { session },
+    );
+  }
 
   async startSession(): Promise<ClientSession> {
     return this.productsEntity.db.startSession();
@@ -96,11 +127,13 @@ export class ProductsRepository {
     updateData: updateProductDto,
     user: AuthUser,
   ) {
+    const { images, ...productFields } = updateData;
     return await this.productsEntity.updateOne(
       { sku: sku },
       {
         $set: {
-          ...updateData,
+          ...productFields,
+          ...(images ? { media: images } : {}),
           updatedBy: user.publicId,
           updatedDt: new Date(),
         },
@@ -147,7 +180,15 @@ export class ProductsRepository {
     }
 
     if (query.isStocked !== undefined) {
-      filter.isStocked = query.isStocked;
+      if (query.isStocked) {
+        const stockedProductIds = await this.stockEntity
+          .find({ isDeleted: { $ne: true } })
+          .distinct('productId')
+          .exec();
+        filter._id = { $in: stockedProductIds };
+      } else {
+        filter.isStocked = false;
+      }
     }
 
     const [data, total] = await Promise.all([

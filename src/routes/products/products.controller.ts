@@ -270,7 +270,7 @@ export class ProductsController {
       throw new BusinessException('4013', 'No auth user found');
     }
 
-    return await this.productsService.getListProducts(dto, sortBy);
+    return await this.productsService.getListProducts(dto, sortBy, authUser);
   }
 
   @Get(':sku/detail')
@@ -286,6 +286,6 @@ export class ProductsController {
     if (!authUser) {
       throw new BusinessException('4013', 'No auth user found');
     }
-    return await this.productsService.getProductDetail(sku);
+    return await this.productsService.getProductDetail(sku, authUser);
   }
 }

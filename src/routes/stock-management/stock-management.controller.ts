@@ -50,7 +50,7 @@ export class StockManagementController {
   ) {}
 
   @Get('stocks/:sku')
-  // @Permissions('view:stock-detail')
+  @Permissions('view:stock-detail')
   @ResponseResultCode('2000')
   @ResponseMessage('Get stock detail successful')
   async getStockDetail(@Param('sku') sku: string) {
@@ -58,7 +58,7 @@ export class StockManagementController {
   }
 
   @Get('stocks')
-  // @Permissions('view:stock-detail')
+  @Permissions('view:stock-detail')
   @ResponseResultCode('2000')
   @ResponseMessage('Get stocks successful')
   async getStocks(
@@ -81,12 +81,12 @@ export class StockManagementController {
       throw new BusinessException('4013', 'No auth user found');
     }
 
-    return this.stockManagementService.deleteStock(sku, authUser);
+    return this.stockManagementService.deleteStockBySku(sku, authUser);
   }
 
   // POST /stocks/:productId/receive รับสินค้า
   @Post('stocks/:productId/receive')
-  // @Permissions('delete:product')
+  @Permissions('update:stock')
   @ResponseResultCode('2000')
   @ResponseMessage('Receive stock successful')
   async receiveStock(
@@ -97,8 +97,10 @@ export class StockManagementController {
     if (!authUser) {
       throw new BusinessException('4013', 'No auth user found');
     }
-
-    return this.stockManagementService.receiveStock(productId, dto, authUser);
+    throw new BusinessException(
+      authUser.role === 'STC' ? '4030' : '4001',
+      'Supplier goods must be received through an approved purchase order',
+    );
   }
 
   // POST /stocks/:productId/issue เบิกสินค้าออก/ขาย
@@ -120,7 +122,7 @@ export class StockManagementController {
 
   // POST /stocks/:productId/reserve จองสินค้า
   @Post('stocks/:productId/reserve')
-  // @Permissions('delete:product')
+  @Permissions('update:stock')
   @ResponseResultCode('2000')
   @ResponseMessage('Reserve stock successful')
   async reserveStock(
@@ -131,13 +133,12 @@ export class StockManagementController {
     if (!authUser) {
       throw new BusinessException('4013', 'No auth user found');
     }
-
-    return this.stockManagementService.reserveStock(productId, dto, authUser);
+    throw new BusinessException('4001', 'Reserve stock through a linked part issue');
   }
 
   // POST /stocks/:productId/release ปลดจองสินค้า
   @Post('stocks/:productId/release')
-  // @Permissions('delete:product')
+  @Permissions('update:stock')
   @ResponseResultCode('2000')
   @ResponseMessage('Release stock successful')
   async releaseStock(
@@ -148,17 +149,12 @@ export class StockManagementController {
     if (!authUser) {
       throw new BusinessException('4013', 'No auth user found');
     }
-
-    return this.stockManagementService.releaseReservation(
-      productId,
-      dto,
-      authUser,
-    );
+    throw new BusinessException('4001', 'Release stock through the linked part issue');
   }
 
   // POST /stocks/:productId/return คืนสินค้าเข้าคลัง
   @Post('stocks/:productId/return')
-  // @Permissions('update:stock')
+  @Permissions('update:stock')
   @ResponseResultCode('2000')
   @ResponseMessage('Return stock successful')
   async returnStock(
@@ -169,13 +165,12 @@ export class StockManagementController {
     if (!authUser) {
       throw new BusinessException('4013', 'No auth user found');
     }
-
-    return this.stockManagementService.returnStock(productId, dto, authUser);
+    throw new BusinessException('4001', 'Stock returns require a linked return document');
   }
 
   // POST /stocks/:productId/adjust ปรับยอดสต๊อกนับจริงแล้วแก้ยอด
   @Post('stocks/:productId/adjust')
-  // @Permissions('update:stock')
+  @Permissions('update:stock')
   @ResponseResultCode('2000')
   @ResponseMessage('Adjust stock successful')
   async adjustStock(
@@ -196,7 +191,7 @@ export class StockManagementController {
 
   // GET /stocks/:productId/movements ดูประวัติการเคลื่อนไหว
   @Get('stocks/:productId/movements')
-  // @Permissions('delete:product')
+  @Permissions('view:stock-detail')
   @ResponseResultCode('2000')
   @ResponseMessage('Get stock successful')
   async getMovementsByProduct(
@@ -212,7 +207,7 @@ export class StockManagementController {
 
   // GET /stock-movements ดู Movement ทั้งระบบ
   @Get('stock-movements')
-  // @Permissions('delete:product')
+  @Permissions('view:stock-detail')
   @ResponseResultCode('2000')
   @ResponseMessage('Get stock-movements successful')
   async getStocksMovement(
@@ -228,7 +223,7 @@ export class StockManagementController {
   }
 
   @Get('stock-movements/summary')
-  // @Permissions('view:stock-detail')
+  @Permissions('view:stock-detail')
   @ResponseResultCode('2000')
   @ResponseMessage('Get stock movement summary successful')
   async getStocksMovementSummary(@Req() { authUser }: Request) {

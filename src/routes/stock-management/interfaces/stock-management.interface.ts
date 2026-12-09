@@ -7,6 +7,7 @@ export interface IStockManagementResponse {
   sku: string;
   warehouseId?: Types.ObjectId |string | null;
   quantity: number;
+  averageCost?: number;
   reserved: number;
   available?: number;
   minStock: number;

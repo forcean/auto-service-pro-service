@@ -35,6 +35,10 @@ export class CreateStockDto {
   quantity!: number;
 
   @IsOptional()
+  @Min(0)
+  averageCost?: number;
+
+  @IsOptional()
   @IsInt()
   @Min(0)
   reserved?: number;
@@ -196,6 +200,7 @@ export class CreateStockMovementDto {
   quantity!: number;
   beforeQty!: number;
   afterQty!: number;
+  unitCost?: number;
   referenceType?: string;
 
   referenceId?: string;

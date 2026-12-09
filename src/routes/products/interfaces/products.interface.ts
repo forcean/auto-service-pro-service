@@ -37,7 +37,7 @@ export interface IProductVehicleDetail extends IVehicle {
 }
 
 export interface IPrice {
-  cost: number;
+  cost?: number;
   retail: number;
   wholesale?: number;
 }

@@ -111,6 +111,8 @@ import { VehicleDocumentRepository } from './vehicle-document/vehicle-document.r
 import { CustomerCrmRepository } from './customer-crm/customer-crm.repository';
 import { CustomerEntity, CustomerSchema } from './customer/customer.schema';
 import { CustomerRepository } from './customer/customer.repository';
+import { SupplierEntity, SupplierSchema } from './supplier/supplier.schema';
+import { SupplierRepository } from './supplier/supplier.repository';
 import {
   AccountEntity, AccountSchema, AccountingPeriodEntity, AccountingPeriodSchema,
   JournalEntryEntity, JournalEntrySchema,
@@ -119,6 +121,8 @@ import {
   ExpenseVoucherEntity, ExpenseVoucherSchema,
 } from './accounting/accounting.schema';
 import { AccountingRepository } from './accounting/accounting.repository';
+import { StockCountEntity, StockCountSchema } from './stock-count/stock-count.schema';
+import { StockCountRepository } from './stock-count/stock-count.repository';
 import { AuditLogEntity, AuditLogSchema } from './audit-log/audit-log.schema';
 import { AuditLogRepository } from './audit-log/audit-log.repository';
 
@@ -159,6 +163,7 @@ import { AuditLogRepository } from './audit-log/audit-log.repository';
           schema: CustomersVehicleSchema,
         },
         { name: StockEntity.name, schema: StockSchema },
+        { name: StockCountEntity.name, schema: StockCountSchema },
         { name: AuditLogEntity.name, schema: AuditLogSchema },
         { name: StockMovementEntity.name, schema: StockMovementSchema },
         { name: CustomersVehicleEntity.name, schema: CustomersVehicleSchema },
@@ -176,6 +181,7 @@ import { AuditLogRepository } from './audit-log/audit-log.repository';
         { name: DailyClosingEntity.name, schema: DailyClosingSchema },
         { name: VehicleDocumentEntity.name, schema: VehicleDocumentSchema },
         { name: CustomerEntity.name, schema: CustomerSchema },
+        { name: SupplierEntity.name, schema: SupplierSchema },
         { name: AccountEntity.name, schema: AccountSchema },
         { name: JournalEntryEntity.name, schema: JournalEntrySchema },
         { name: AccountingPeriodEntity.name, schema: AccountingPeriodSchema },
@@ -200,6 +206,7 @@ import { AuditLogRepository } from './audit-log/audit-log.repository';
     VehicleModelsRepository,
     CustomersVehicleRepository,
     StocksRepository,
+    StockCountRepository,
     AuditLogRepository,
     StockMovementRepository,
     CustomersVehicleRepository,
@@ -219,6 +226,7 @@ import { AuditLogRepository } from './audit-log/audit-log.repository';
     VehicleDocumentRepository,
     CustomerCrmRepository,
     CustomerRepository,
+    SupplierRepository,
     AccountingRepository,
   ],
   exports: [
@@ -235,6 +243,7 @@ import { AuditLogRepository } from './audit-log/audit-log.repository';
     VehicleModelsRepository,
     CustomersVehicleRepository,
     StocksRepository,
+    StockCountRepository,
     AuditLogRepository,
     StockMovementRepository,
     CustomersVehicleRepository,
@@ -254,6 +263,7 @@ import { AuditLogRepository } from './audit-log/audit-log.repository';
     VehicleDocumentRepository,
     CustomerCrmRepository,
     CustomerRepository,
+    SupplierRepository,
     AccountingRepository,
   ],
 })
