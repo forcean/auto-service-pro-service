@@ -47,6 +47,33 @@ export class StocksRepository {
     });
   }
 
+  async getAllForStockCount(productIds?: string[], session?: ClientSession) {
+    const match: FilterQuery<StockEntity> = { isDeleted: { $ne: true } };
+    if (productIds) {
+      match.productId = { $in: productIds.map((id) => new Types.ObjectId(id)) };
+    }
+    return this.stockModel.aggregate<{
+      productId: string;
+      sku: string;
+      productName: string;
+      quantity: number;
+      reserved: number;
+    }>([
+      { $match: match },
+      { $lookup: { from: 'products', localField: 'productId', foreignField: '_id', as: 'product' } },
+      { $unwind: { path: '$product', preserveNullAndEmptyArrays: true } },
+      { $project: {
+        _id: 0,
+        productId: { $toString: '$productId' },
+        sku: 1,
+        productName: { $ifNull: ['$product.name', '$sku'] },
+        quantity: 1,
+        reserved: 1,
+      } },
+      { $sort: { sku: 1 } },
+    ]).session(session ?? null).exec();
+  }
+
   async getById(id: string): Promise<StockEntity | null> {
     return this.stockModel
       .findOne({
@@ -77,6 +104,14 @@ export class StocksRepository {
     return mapMongoId(stock);
   }
 
+  async setAverageCost(productId: string, averageCost: number, session?: ClientSession) {
+    return this.stockModel.updateOne(
+      { productId: new Types.ObjectId(productId), isDeleted: { $ne: true } },
+      { $set: { averageCost } },
+      { session },
+    );
+  }
+
   async getBySku(sku: string): Promise<IStockManagementResponse | null> {
     const stock = await this.stockModel
       .findOne({
@@ -89,6 +124,42 @@ export class StocksRepository {
       return null;
     }
     return mapMongoId(stock);
+  }
+
+  listForAccounting(session?: ClientSession) {
+    return this.stockModel.aggregate<{
+      productId: string;
+      sku: string;
+      productName: string;
+      quantity: number;
+      averageCost: number;
+      reserved: number;
+    }>([
+      { $match: { isDeleted: { $ne: true } } },
+      { $lookup: { from: 'products', localField: 'productId', foreignField: '_id', as: 'product' } },
+      { $unwind: { path: '$product', preserveNullAndEmptyArrays: true } },
+      { $project: { _id: 0, productId: { $toString: '$productId' }, sku: 1,
+        productName: { $ifNull: ['$product.name', '$sku'] }, quantity: 1, averageCost: 1, reserved: 1 } },
+      { $sort: { sku: 1 } },
+    ]).session(session ?? null).exec();
+  }
+
+  setOpeningBalance(productId: string, quantity: number, averageCost: number, session: ClientSession) {
+    return this.stockModel.updateOne(
+      { productId: new Types.ObjectId(productId), isDeleted: { $ne: true } },
+      { $set: { quantity, averageCost } }, { session },
+    );
+  }
+
+  async getInventoryValuation() {
+    const [result] = await this.stockModel.aggregate<{
+      quantity: number; value: number; itemCount: number;
+    }>([
+      { $match: { isDeleted: { $ne: true } } },
+      { $group: { _id: null, quantity: { $sum: '$quantity' },
+        value: { $sum: { $multiply: ['$quantity', '$averageCost'] } }, itemCount: { $sum: 1 } } },
+    ]).exec();
+    return { quantity: result?.quantity ?? 0, value: result?.value ?? 0, itemCount: result?.itemCount ?? 0 };
   }
 
   async existsByProductId(productId: string): Promise<boolean> {

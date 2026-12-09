@@ -111,6 +111,14 @@ import { VehicleDocumentRepository } from './vehicle-document/vehicle-document.r
 import { CustomerCrmRepository } from './customer-crm/customer-crm.repository';
 import { CustomerEntity, CustomerSchema } from './customer/customer.schema';
 import { CustomerRepository } from './customer/customer.repository';
+import {
+  AccountEntity, AccountSchema, AccountingPeriodEntity, AccountingPeriodSchema,
+  JournalEntryEntity, JournalEntrySchema,
+  AccountingSettingsEntity, AccountingSettingsSchema,
+  TaxInvoiceProfileEntity, TaxInvoiceProfileSchema,
+  ExpenseVoucherEntity, ExpenseVoucherSchema,
+} from './accounting/accounting.schema';
+import { AccountingRepository } from './accounting/accounting.repository';
 import { AuditLogEntity, AuditLogSchema } from './audit-log/audit-log.schema';
 import { AuditLogRepository } from './audit-log/audit-log.repository';
 
@@ -168,6 +176,12 @@ import { AuditLogRepository } from './audit-log/audit-log.repository';
         { name: DailyClosingEntity.name, schema: DailyClosingSchema },
         { name: VehicleDocumentEntity.name, schema: VehicleDocumentSchema },
         { name: CustomerEntity.name, schema: CustomerSchema },
+        { name: AccountEntity.name, schema: AccountSchema },
+        { name: JournalEntryEntity.name, schema: JournalEntrySchema },
+        { name: AccountingPeriodEntity.name, schema: AccountingPeriodSchema },
+        { name: AccountingSettingsEntity.name, schema: AccountingSettingsSchema },
+        { name: TaxInvoiceProfileEntity.name, schema: TaxInvoiceProfileSchema },
+        { name: ExpenseVoucherEntity.name, schema: ExpenseVoucherSchema },
       ],
       'autoservice',
     ),
@@ -205,6 +219,7 @@ import { AuditLogRepository } from './audit-log/audit-log.repository';
     VehicleDocumentRepository,
     CustomerCrmRepository,
     CustomerRepository,
+    AccountingRepository,
   ],
   exports: [
     UsersRepository,
@@ -239,6 +254,7 @@ import { AuditLogRepository } from './audit-log/audit-log.repository';
     VehicleDocumentRepository,
     CustomerCrmRepository,
     CustomerRepository,
+    AccountingRepository,
   ],
 })
 export class RepositoryModule {}

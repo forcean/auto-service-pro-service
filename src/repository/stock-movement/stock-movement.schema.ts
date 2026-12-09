@@ -11,6 +11,10 @@ export type StockMovementDocument = HydratedDocument<StockMovementEntity>;
   timestamps: true,
 })
 export class StockMovementEntity {
+  /** Operational branch assignment; unset for the current single-branch setup. */
+  @Prop({ type: Types.ObjectId, index: true })
+  branchId?: Types.ObjectId;
+
   @Prop({
     type: Types.ObjectId,
     ref: ProductsEntity.name,
@@ -26,6 +30,7 @@ export class StockMovementEntity {
   sku!: string;
 
   @Prop({
+    type: String,
     enum: EStockMovementType,
     required: true,
     index: true,
@@ -55,6 +60,9 @@ export class StockMovementEntity {
     required: true,
   })
   afterQty!: number;
+
+  @Prop({ type: Number, min: 0 })
+  unitCost?: number;
 
   /**
    * PURCHASE_ORDER

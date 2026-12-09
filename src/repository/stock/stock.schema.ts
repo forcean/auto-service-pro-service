@@ -16,6 +16,10 @@ export type StockDocument =
   timestamps: true,
 })
 export class StockEntity {
+  /** Operational branch assignment; unset for the current single-branch setup. */
+  @Prop({ type: Types.ObjectId, index: true })
+  branchId?: Types.ObjectId;
+
   /**
    * Product Reference
    */
@@ -55,6 +59,9 @@ export class StockEntity {
     min: 0,
   })
   quantity!: number;
+
+  @Prop({ type: Number, min: 0, default: 0 })
+  averageCost!: number;
 
   /**
    * จำนวนที่ถูกจองไว้
