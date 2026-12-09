@@ -638,6 +638,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Business impact:** Regressions reach `develop` unnoticed.
 - **Technical impact:** No quality gate.
 - **Recommended solution:** Fix the 4 tooling issues, then add a CI job: `npm ci && npm run build && npx tsc --noEmit && npm test && eslint` (no `--fix` in CI).
+- **Status 2026-12-09:** PARTIAL. Fixed: spec type error, both failing tests (164/164 pass), ESLint config (`endOfLine: "auto"`), new `.github/workflows/ci.yml` (type check, build, unit tests). Still open: ESLint reports 4,336 errors (3,801 are Prettier formatting) so lint is not yet in CI; e2e test still targets a non-existent route and needs a database.
 - **Dependencies:** none (do first).
 - **Suggested tests:** The CI job itself.
 

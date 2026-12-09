@@ -12,6 +12,7 @@ jest.mock('src/repository/supplier/supplier.repository', () => ({
 }));
 
 import { PurchaseOrderService } from './purchase-order.service';
+import { EPaymentMethod } from '../billing/enums/billing.enum';
 
 describe('PurchaseOrderService approval and receipt', () => {
   const stc = { role: 'STC', publicId: 'stock-1' } as any;
@@ -125,7 +126,7 @@ describe('PurchaseOrderService approval and receipt', () => {
       payments: [{
         idempotencyKey: 'f71dc275-4c18-480b-a976-aef73a8a0e41',
         amount: 250,
-        method: 'CASH',
+        method: EPaymentMethod.CASH,
       }],
     };
     orders.findByPaymentIdempotencyKey.mockResolvedValue(existing);
@@ -133,7 +134,7 @@ describe('PurchaseOrderService approval and receipt', () => {
     const result = await service.pay('PO-1', {
       idempotencyKey: 'f71dc275-4c18-480b-a976-aef73a8a0e41',
       amount: 250,
-      method: 'CASH',
+      method: EPaymentMethod.CASH,
     }, accountant);
 
     expect(result).toBe(existing);

@@ -90,7 +90,9 @@ describe('OperationsRepository daily cash flow', () => {
       find: () => ({
         sort: () => ({
           limit: () => ({
-            select: () => ({ lean: async () => [] }),
+            select: () => ({
+              populate: () => ({ lean: async () => [] }),
+            }),
           }),
         }),
       }),

@@ -26,7 +26,7 @@ describe('WorkOrderService advisor validation', () => {
 });
 
 describe('WorkOrderService mechanic work order filter', () => {
-  it('filters assigned orders before pagination while keeping all orders available', async () => {
+  it('always limits mechanics to their assigned work orders before pagination', async () => {
     const orders = {
       findAllWithPaginated: jest.fn().mockResolvedValue({ data: [], total: 0 }),
     };
@@ -48,12 +48,14 @@ describe('WorkOrderService mechanic work order filter', () => {
       ['WO-1', 'WO-2'],
     );
 
+    // Without myOnly a mechanic is still scoped: mechanics must not browse
+    // other customers' work orders.
     await service.getWorkOrdersWithPagination({ page: 1, limit: 10 }, null as any, mechanic);
     expect(orders.findAllWithPaginated).toHaveBeenLastCalledWith(
       { page: 1, limit: 10, skip: 0 },
       expect.anything(),
       null,
-      undefined,
+      ['WO-1', 'WO-2'],
     );
   });
 });
