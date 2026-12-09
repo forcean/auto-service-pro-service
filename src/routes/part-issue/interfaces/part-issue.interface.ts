@@ -10,6 +10,7 @@ export interface IPartIssueItemRequest {
   requestedQty: number;
   reservedQty: number;
   issuedQty: number;
+  returnedQty?: number;
   reason: EPartIssueReason;
   isAdditionalCharge: boolean;
   unitPrice: number;
@@ -20,8 +21,8 @@ export interface ICreatePartIssueRequest {
   issueNo: string;
   workOrderNo: string;
   taskNo: string;
-  quotationId: string;
-  quotationNo: string;
+  quotationId?: string;
+  quotationNo?: string;
   items: IPartIssueItemRequest[];
   requestedBy?: string;
   requestedByName?: string;

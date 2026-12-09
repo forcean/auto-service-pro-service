@@ -17,22 +17,18 @@ export interface WorkOrderProgressResult {
 
 /**
  * Calculates work order progress from its non-cancelled tasks.
- * Estimated minutes are used as weights when at least one task has an estimate.
+ * Estimates weight progress only when every active task has one; otherwise tasks are averaged equally.
  */
 export function calculateWorkOrderProgress(
   tasks: WorkOrderProgressTask[],
 ): WorkOrderProgressResult {
   // Legacy tasks have no taskType/isRequired; treat them as required execution
   // tasks so existing work orders retain their previous behaviour.
-  const executionTasks = tasks.filter(
-    (task) => task.taskType !== ETaskType.GROUP && task.isRequired !== false,
-  );
+  const executionTasks = getRequiredExecutionTasks(tasks);
   const cancelledTasks = executionTasks.filter(
     (task) => task.status === ETaskStatus.CANCELLED,
   ).length;
-  const activeTasks = executionTasks.filter(
-    (task) => task.status !== ETaskStatus.CANCELLED,
-  );
+  const activeTasks = getActiveRequiredExecutionTasks(tasks);
   const completedTasks = activeTasks.filter(
     (task) => task.status === ETaskStatus.FINISHED,
   ).length;
@@ -46,13 +42,13 @@ export function calculateWorkOrderProgress(
     };
   }
 
-  const hasEstimate = activeTasks.some((task) => {
+  const allTasksHaveEstimates = activeTasks.every((task) => {
     return getEstimateMinute(task) > 0;
   });
 
   let progress: number;
 
-  if (hasEstimate) {
+  if (allTasksHaveEstimates) {
     progress = calculateWeightedProgress(activeTasks);
   } else {
     progress = calculateAverageProgress(activeTasks);
@@ -64,6 +60,22 @@ export function calculateWorkOrderProgress(
     completedTasks,
     cancelledTasks,
   };
+}
+
+export function getRequiredExecutionTasks<T extends WorkOrderProgressTask>(
+  tasks: readonly T[],
+): T[] {
+  return tasks.filter(
+    (task) => task.taskType !== ETaskType.GROUP && task.isRequired !== false,
+  );
+}
+
+export function getActiveRequiredExecutionTasks<T extends WorkOrderProgressTask>(
+  tasks: readonly T[],
+): T[] {
+  return getRequiredExecutionTasks(tasks).filter(
+    (task) => task.status !== ETaskStatus.CANCELLED,
+  );
 }
 
 function getEstimateMinute(task: WorkOrderProgressTask): number {

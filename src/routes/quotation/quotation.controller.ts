@@ -74,7 +74,7 @@ export class QuotationController {
   // when customer approve quotation, update status to approved
   @Patch(':quotationNo/approve')
   @UseGuards(PermissionsGuard)
-  @Permissions('approve:quotation')
+  @Permissions('update:quotation')
   @UseInterceptors(ResponseInterceptor)
   @ResponseResultCode('2000')
   @ResponseMessage('Approve quotation successful')
@@ -92,7 +92,7 @@ export class QuotationController {
 
   @Patch(':quotationNo/reject')
   @UseGuards(PermissionsGuard)
-  @Permissions('approve:quotation')
+  @Permissions('update:quotation')
   @UseInterceptors(ResponseInterceptor)
   @ResponseResultCode('2000')
   @ResponseMessage('Reject quotation successful')
@@ -105,7 +105,7 @@ export class QuotationController {
       throw new BusinessException('4013', 'No auth user found');
     }
 
-    return this.quotationService.rejectQuotation(quotationNo, body.reason, authUser);
+    return this.quotationService.rejectQuotation(quotationNo, body, authUser);
   }
 
   @Post(':quotationNo/revision')

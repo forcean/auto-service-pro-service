@@ -98,6 +98,10 @@ export class ApprovalHistory {
   collection: 'quotations',
 })
 export class QuotationEntity {
+  /** Operational branch assignment; unset for the current single-branch setup. */
+  @Prop({ type: Types.ObjectId, index: true })
+  branchId?: Types.ObjectId;
+
   @Prop({
     required: true,
     unique: true,
@@ -131,6 +135,9 @@ export class QuotationEntity {
     default: true,
   })
   isLatest!: boolean;
+
+  @Prop({ type: Types.ObjectId })
+  additionalProblemId?: Types.ObjectId;
 
   // Summary
   @Prop({
@@ -178,6 +185,9 @@ export class QuotationEntity {
   })
   taxPercent!: number;
 
+  @Prop({ maxlength: 500 })
+  taxExemptReason?: string;
+
   @Prop({
     default: 0,
   })
@@ -217,9 +227,6 @@ export class QuotationEntity {
 
 export const QuotationSchema = SchemaFactory.createForClass(QuotationEntity);
 
-QuotationSchema.index({ quotationNo: 1 });
-QuotationSchema.index({ workOrderId: 1 });
-QuotationSchema.index({ status: 1 });
 QuotationSchema.index({ version: 1 });
 QuotationSchema.index({ isLatest: 1 });
 QuotationSchema.index({ createdAt: -1 });

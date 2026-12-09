@@ -1,6 +1,7 @@
 import {
   IsArray,
   IsBoolean,
+  IsBooleanString,
   IsDateString,
   IsEnum,
   IsMongoId,
@@ -8,6 +9,7 @@ import {
   IsObject,
   IsOptional,
   IsString,
+  MaxLength,
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
@@ -29,8 +31,8 @@ export class InspectionItemDto {
   @IsString()
   item!: string;
 
-  @IsEnum(['GOOD', 'WARNING', 'BAD'])
-  status!: 'GOOD' | 'WARNING' | 'BAD';
+  @IsEnum(['NOT_CHECKED', 'GOOD', 'WARNING', 'BAD'])
+  status!: 'NOT_CHECKED' | 'GOOD' | 'WARNING' | 'BAD';
 
   @IsOptional()
   @IsString()
@@ -87,7 +89,7 @@ export class CreateWorkOrderDto {
   expectedFinishDate?: string;
 
   @IsOptional()
-  @IsString()
+  @IsMongoId()
   advisor?: string;
 }
 
@@ -98,7 +100,17 @@ export class UpdateWorkOrderStatusDto {
   status!: EWorkOrderStatus;
 }
 
+export class RecordCustomerContactDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  note?: string;
+}
+
 export class GetWorkOrdersWithPaginationDto extends PaginationQuery {
+  @IsOptional()
+  @IsBooleanString()
+  myOnly?: string;
   @IsString({ message: 'sort must be a string' })
   @IsOptional()
   sort?: string;

@@ -7,10 +7,11 @@ import { PartIssueService } from './service/part-issue.service';
 import { PartIssueController } from './part-issue.controller';
 import { StockManagementModule } from '../stock-management/stock-management.module';
 import { TaskModule } from '../task/task.module';
+import { AccountingModule } from '../accounting/accounting.module';
 
 @Module({
   imports: [RepositoryModule,WorkOrderModule,
-ProductsModule,StockManagementModule,TaskModule],
+ProductsModule,StockManagementModule,TaskModule,AccountingModule],
   providers: [PartIssueService,DocumentNoService],
   controllers: [PartIssueController],
   exports:[PartIssueService]

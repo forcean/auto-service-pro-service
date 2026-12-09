@@ -28,6 +28,15 @@ describe('calculateWorkOrderProgress', () => {
     ).toBe(30);
   });
 
+  it('includes tasks without estimates when progress is weighted', () => {
+    expect(
+      calculateWorkOrderProgress([
+        { status: ETaskStatus.IN_PROGRESS, progress: 50, estimateMinute: 30 },
+        { status: ETaskStatus.FINISHED, progress: 100 },
+      ]).progress,
+    ).toBe(75);
+  });
+
   it('returns zero when there are no active tasks', () => {
     expect(
       calculateWorkOrderProgress([

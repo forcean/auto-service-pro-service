@@ -1,3 +1,61 @@
+export interface IPartIssueBillingRecord {
+  issueNo: string;
+  status?: string;
+  items?: Array<{
+    productId: string | { toString(): string };
+    issuedQty: number;
+    unitPrice?: number;
+    productName?: string;
+    sku?: string;
+    reason?: string;
+    isAdditionalCharge?: boolean;
+  }>;
+}
+
+export interface IAggregatedIssuedPart {
+  quantity: number;
+  unitPrice: number;
+  description: string;
+  issueNo: string;
+  issueNos: string[];
+  productId: string;
+  sku?: string;
+}
+
+export function aggregateBillableIssuedParts(
+  issues: readonly IPartIssueBillingRecord[],
+): Map<string, IAggregatedIssuedPart> {
+  const parts = new Map<string, IAggregatedIssuedPart>();
+  for (const issue of issues) {
+    for (const item of issue.items ?? []) {
+      if (
+        item.issuedQty <= 0 ||
+        (item.reason === 'ADDITIONAL' && item.isAdditionalCharge !== true)
+      ) {
+        continue;
+      }
+
+      const productId =
+        typeof item.productId === 'string'
+          ? item.productId
+          : item.productId.toString();
+      const current = parts.get(productId);
+      parts.set(productId, {
+        quantity: (current?.quantity ?? 0) + item.issuedQty,
+        unitPrice: Number(item.unitPrice ?? 0),
+        description: item.productName ?? '',
+        issueNo: current?.issueNo ?? issue.issueNo,
+        issueNos: current?.issueNos.includes(issue.issueNo)
+          ? current.issueNos
+          : [...(current?.issueNos ?? []), issue.issueNo],
+        productId,
+        sku: item.sku,
+      });
+    }
+  }
+  return parts;
+}
+
 export function calculateLaborFactor(
   tasks: Array<{ estimateMinute?: number; actualMinute?: number }>,
 ) {
@@ -22,4 +80,72 @@ export function calculateLineAmount(
     throw new Error('Line discount cannot exceed gross amount');
   }
   return Number((gross - discountAmount).toFixed(2));
+}
+
+export function hasUnresolvedPartIssues(
+  issues: ReadonlyArray<{ status: string }>,
+): boolean {
+  return issues.some(
+    (issue) =>
+      issue.status !== 'ISSUED' && issue.status !== 'CANCELLED',
+  );
+}
+
+export interface IAvailableCustomerCredit {
+  _id: { toString(): string };
+  creditNo: string;
+  amount: number;
+  usedAmount?: number;
+}
+
+export function allocateCustomerCredits(
+  credits: readonly IAvailableCustomerCredit[],
+  amountToApply: number,
+) {
+  let remaining = Math.max(0, amountToApply);
+  const allocations: Array<{
+    creditId: string;
+    creditNo: string;
+    amount: number;
+  }> = [];
+
+  for (const credit of credits) {
+    if (remaining <= 0) break;
+    const available = Math.max(
+      0,
+      Number(credit.amount) - Number(credit.usedAmount ?? 0),
+    );
+    const amount = Math.min(available, remaining);
+    if (amount <= 0) continue;
+    allocations.push({
+      creditId: credit._id.toString(),
+      creditNo: credit.creditNo,
+      amount,
+    });
+    remaining -= amount;
+  }
+
+  const appliedAmount = Number(
+    allocations.reduce((sum, allocation) => sum + allocation.amount, 0).toFixed(2),
+  );
+  return {
+    allocations,
+    appliedAmount,
+    remainingAmount: Number(Math.max(0, remaining).toFixed(2)),
+  };
+}
+
+export function getPaymentDateRange(paidFrom?: string, paidTo?: string) {
+  const toDate = (value: string, endOfDay: boolean): Date => {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      const time = endOfDay ? '23:59:59.999' : '00:00:00.000';
+      return new Date(`${value}T${time}+07:00`);
+    }
+    return new Date(value);
+  };
+
+  return {
+    ...(paidFrom ? { from: toDate(paidFrom, false) } : {}),
+    ...(paidTo ? { to: toDate(paidTo, true) } : {}),
+  };
 }

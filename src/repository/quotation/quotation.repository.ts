@@ -8,6 +8,7 @@ import {
   ApproveQuotationDto,
   CreateQuotationDto,
   getQuotationWithPaginationDto,
+  RejectQuotationDto,
   UpdateQuotationDto,
 } from 'src/routes/quotation/dtos/quotation.dto';
 import { SortCriterial } from 'src/common/pipes/parse-sort.pipe';
@@ -51,7 +52,7 @@ export class QuotationRepository {
     return quotation;
   }
 
-  async getQuotationById(id: string) {
+  async getQuotationById(id: string, session?: ClientSession) {
     return this.quotationEntity
       .findOne({
         _id: new Types.ObjectId(id),
@@ -61,16 +62,18 @@ export class QuotationRepository {
         path: 'workOrderId',
         select: 'workOrderNo vehicleId advisorId status',
       })
+      .session(session ?? null)
       .lean();
   }
 
-  async getByQuotationNo(quotationNo: string) {
+  async getByQuotationNo(quotationNo: string, session?: ClientSession) {
     return this.quotationEntity
       .findOne({ quotationNo, isDeleted: false })
       .populate({
         path: 'workOrderId',
         select: 'workOrderNo vehicleId advisorId status',
       })
+      .session(session ?? null)
       .lean();
   }
 
@@ -87,7 +90,12 @@ export class QuotationRepository {
     );
   }
 
-  async updateStatus(id: string, status: string, user: AuthUser) {
+  async updateStatus(
+    id: string,
+    status: string,
+    user: AuthUser,
+    session?: ClientSession,
+  ) {
     return this.quotationEntity.findByIdAndUpdate(
       id,
       {
@@ -96,6 +104,7 @@ export class QuotationRepository {
       },
       {
         new: true,
+        session,
       },
     );
   }
@@ -148,16 +157,28 @@ export class QuotationRepository {
 
   async rejectQuotation(
     id: string,
-    reason: string,
+    decision: RejectQuotationDto,
     user: AuthUser,
     session?: ClientSession,
   ) {
     return this.quotationEntity.findByIdAndUpdate(
       id,
       {
-        status: EQuotationStatus.REJECTED,
-        customerRemark: reason,
-        updatedBy: user.publicId,
+        $set: {
+          status: EQuotationStatus.REJECTED,
+          customerRemark: decision.reason,
+          updatedBy: user.publicId,
+        },
+        $push: {
+          approvalHistory: {
+            decision: ECustomerDecision.REJECTED,
+            customerName: decision.customerName || 'ไม่ระบุ',
+            method: decision.method,
+            approvedBy: user.publicId,
+            approvedAt: new Date(),
+            note: decision.reason,
+          },
+        },
       },
       {
         new: true,
@@ -202,6 +223,58 @@ export class QuotationRepository {
         session,
       },
     );
+  }
+
+  async recordPartialDecision(
+    quotationId: string,
+    customerName: string,
+    method: EApprovalMethod,
+    note: string | undefined,
+    user: AuthUser,
+    session?: ClientSession,
+  ) {
+    return this.quotationEntity.findByIdAndUpdate(
+      new Types.ObjectId(quotationId),
+      {
+        $push: {
+          approvalHistory: {
+            decision: ECustomerDecision.PARTIAL,
+            customerName,
+            method,
+            approvedBy: user.publicId,
+            approvedAt: new Date(),
+            note,
+          },
+        },
+        $set: { updatedBy: user.publicId },
+      },
+      { new: true, session },
+    );
+  }
+
+  async markLatestVersion(
+    quotationId: string,
+    user: AuthUser,
+    session?: ClientSession,
+  ) {
+    return this.quotationEntity.findByIdAndUpdate(
+      new Types.ObjectId(quotationId),
+      { isLatest: true, updatedBy: new Types.ObjectId(user.id) },
+      { new: true, session },
+    );
+  }
+
+  async findLatestApprovedByWorkOrder(
+    workOrderId: string,
+    excludedQuotationId: string,
+    session?: ClientSession,
+  ) {
+    return this.quotationEntity.findOne({
+      workOrderId: new Types.ObjectId(workOrderId),
+      _id: { $ne: new Types.ObjectId(excludedQuotationId) },
+      status: EQuotationStatus.APPROVED,
+      isDeleted: false,
+    }).sort({ version: -1 }).session(session ?? null).lean();
   }
 
   async approveQuotation(
@@ -252,6 +325,7 @@ export class QuotationRepository {
             validUntil: payload.validUntil,
             includeVat: payload.includeVat,
             taxPercent: payload.taxPercent,
+            taxExemptReason: payload.taxExemptReason,
             partTotal: payload.partTotal,
             laborTotal: payload.laborTotal,
             serviceTotal: payload.serviceTotal,

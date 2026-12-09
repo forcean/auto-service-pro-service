@@ -1,9 +1,18 @@
 import { Type } from 'class-transformer';
-import { IsDateString, IsNumber, IsOptional, IsString, Min } from 'class-validator';
+import { IsDateString, IsIn, IsNumber, IsOptional, IsString, Min } from 'class-validator';
 
 export class DailyReportQueryDto {
   @IsDateString()
   date!: string;
+}
+
+export class ManagementTrendQueryDto {
+  @IsDateString()
+  date!: string;
+
+  @Type(() => Number)
+  @IsIn([7, 30, 90])
+  days!: number;
 }
 
 export class CloseDailyDto extends DailyReportQueryDto {

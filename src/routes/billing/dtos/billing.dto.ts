@@ -7,6 +7,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  IsUUID,
   Min,
 } from 'class-validator';
 import { PaginationQuery } from 'src/common/dto/pagination.dto';
@@ -22,6 +23,10 @@ export class CreateInvoiceDto {
 }
 
 export class CreatePaymentDto {
+  @IsOptional()
+  @IsUUID()
+  idempotencyKey?: string;
+
   @IsNumber()
   @Min(0.01)
   amount!: number;
@@ -45,6 +50,10 @@ export class CreateWorkOrderPaymentDto extends CreatePaymentDto {
 }
 
 export class CreateRefundDto {
+  @IsOptional()
+  @IsUUID()
+  idempotencyKey?: string;
+
   @IsNumber()
   @Min(0.01)
   amount!: number;
@@ -56,6 +65,16 @@ export class CreateRefundDto {
   @IsOptional()
   @IsEnum(EPaymentMethod)
   method?: EPaymentMethod;
+}
+
+export class CreateCustomerCreditTransferDto {
+  @IsOptional()
+  @IsUUID()
+  idempotencyKey?: string;
+
+  @IsNumber()
+  @Min(0.01)
+  amount!: number;
 }
 
 export class VoidInvoiceDto {

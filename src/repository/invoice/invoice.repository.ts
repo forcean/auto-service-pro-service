@@ -16,6 +16,7 @@ import {
   PaymentListQueryDto,
 } from 'src/routes/billing/dtos/billing.dto';
 import { InvoiceDocument, InvoiceEntity } from './invoice.schema';
+import { getPaymentDateRange } from 'src/routes/billing/billing.utils';
 
 type PageInput = { page: number; limit: number; skip: number };
 
@@ -50,8 +51,69 @@ export class InvoiceRepository {
       .findOne({
         workOrderId: new Types.ObjectId(workOrderId),
         isDeleted: false,
+        status: { $ne: EInvoiceStatus.VOID },
       })
       .session(session ?? null)
+      .lean();
+  }
+
+  async findByWorkOrderNo(workOrderNo: string, session?: ClientSession) {
+    return this.model
+      .findOne({ workOrderNo, isDeleted: false, status: { $ne: EInvoiceStatus.VOID } })
+      .session(session ?? null)
+      .lean();
+  }
+
+  async findVoidedByWorkOrderId(workOrderId: string, session?: ClientSession) {
+    return this.model
+      .findOne({
+        workOrderId: new Types.ObjectId(workOrderId),
+        isDeleted: false,
+        status: EInvoiceStatus.VOID,
+      })
+      .session(session ?? null)
+      .lean();
+  }
+
+  async findVoidedByWorkOrderNo(workOrderNo: string, session?: ClientSession) {
+    return this.model
+      .findOne({ workOrderNo, isDeleted: false, status: EInvoiceStatus.VOID })
+      .session(session ?? null)
+      .lean();
+  }
+
+  async reissueVoided(
+    id: string,
+    payload: Record<string, unknown>,
+    previousInvoiceNo: string,
+    user: AuthUser,
+    session?: ClientSession,
+  ) {
+    const auditEvents = Array.isArray(payload.auditEvents) ? payload.auditEvents : [];
+    const invoiceFields = { ...payload };
+    delete invoiceFields.auditEvents;
+    return this.model
+      .findOneAndUpdate(
+        { _id: id, isDeleted: false, status: EInvoiceStatus.VOID },
+        {
+          $set: { ...invoiceFields, updatedBy: user.publicId },
+          $push: {
+            auditEvents: {
+              $each: [
+                {
+                  action: 'REISSUED',
+                  referenceNo: previousInvoiceNo,
+                  note: `Reissued as ${String(invoiceFields.invoiceNo ?? '')}`,
+                  performedBy: user.publicId,
+                  occurredAt: new Date(),
+                },
+                ...auditEvents,
+              ],
+            },
+          },
+        },
+        { new: true, session },
+      )
       .lean();
   }
 
@@ -69,6 +131,9 @@ export class InvoiceRepository {
           _id: id,
           isDeleted: false,
           status: { $nin: [EInvoiceStatus.PAID, EInvoiceStatus.VOID] },
+          ...(payment.idempotencyKey
+            ? { 'payments.idempotencyKey': { $ne: payment.idempotencyKey } }
+            : {}),
         },
         {
           $push: {
@@ -149,12 +214,12 @@ export class InvoiceRepository {
       0,
     );
     const outstandingAmount = rows
-      .filter((row) =>
-        [EInvoiceStatus.ISSUED, EInvoiceStatus.PARTIALLY_PAID].includes(
-          row._id,
-        ),
-      )
-      .reduce((sum, row) => sum + row.grandTotal - row.paidAmount, 0);
+      .filter((row) => row._id !== EInvoiceStatus.VOID)
+      .reduce(
+        (sum, row) =>
+          sum + Math.max(0, row.grandTotal - row.paidAmount + row.refundedAmount),
+        0,
+      );
     return {
       totalInvoices,
       totalAmount,
@@ -165,20 +230,31 @@ export class InvoiceRepository {
     };
   }
 
-  async voidInvoice(id: string, reason: string, user: AuthUser) {
+  async voidInvoice(
+    id: string,
+    reason: string,
+    user: AuthUser,
+    invoiceNo: string,
+    session?: ClientSession,
+  ) {
     return this.model
       .findOneAndUpdate(
         {
           _id: id,
           isDeleted: false,
           status: {
-            $in: [EInvoiceStatus.ISSUED, EInvoiceStatus.PARTIALLY_PAID],
+            $in: [
+              EInvoiceStatus.ISSUED,
+              EInvoiceStatus.PARTIALLY_PAID,
+              EInvoiceStatus.PAID,
+            ],
           },
         },
         {
           $push: {
             auditEvents: {
               action: 'VOIDED',
+              referenceNo: invoiceNo,
               note: reason,
               performedBy: user.publicId,
             },
@@ -188,7 +264,7 @@ export class InvoiceRepository {
             updatedBy: user.publicId,
           },
         },
-        { new: true },
+        { new: true, session },
       )
       .lean();
   }
@@ -206,8 +282,15 @@ export class InvoiceRepository {
         {
           _id: id,
           isDeleted: false,
+          ...(refund.idempotencyKey
+            ? { 'refunds.idempotencyKey': { $ne: refund.idempotencyKey } }
+            : {}),
           status: {
-            $in: [EInvoiceStatus.PAID, EInvoiceStatus.PARTIALLY_REFUNDED],
+            $in: [
+              EInvoiceStatus.PAID,
+              EInvoiceStatus.PARTIALLY_PAID,
+              EInvoiceStatus.PARTIALLY_REFUNDED,
+            ],
           },
         },
         {
@@ -237,6 +320,20 @@ export class InvoiceRepository {
   async findPaymentByNo(paymentNo: string) {
     return this.model
       .findOne({ isDeleted: false, 'payments.paymentNo': paymentNo })
+      .lean();
+  }
+
+  findRefundByIdempotencyKey(idempotencyKey: string, session?: ClientSession) {
+    return this.model
+      .findOne({ isDeleted: false, 'refunds.idempotencyKey': idempotencyKey })
+      .session(session ?? null)
+      .lean();
+  }
+
+  findPaymentByIdempotencyKey(idempotencyKey: string, session?: ClientSession) {
+    return this.model
+      .findOne({ isDeleted: false, 'payments.idempotencyKey': idempotencyKey })
+      .session(session ?? null)
       .lean();
   }
 
@@ -398,11 +495,10 @@ export class InvoiceRepository {
     const paymentMatch: Record<string, unknown> = {};
     if (query.method) paymentMatch['payments.method'] = query.method;
     if (query.paidFrom || query.paidTo) {
+      const dateRange = getPaymentDateRange(query.paidFrom, query.paidTo);
       paymentMatch['payments.paidAt'] = {
-        ...(query.paidFrom ? { $gte: new Date(query.paidFrom) } : {}),
-        ...(query.paidTo
-          ? { $lte: new Date(`${query.paidTo}T23:59:59.999Z`) }
-          : {}),
+        ...(dateRange.from ? { $gte: dateRange.from } : {}),
+        ...(dateRange.to ? { $lte: dateRange.to } : {}),
       };
     }
     if (query.keyword?.trim()) {

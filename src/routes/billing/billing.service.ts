@@ -1,7 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
-import { Connection } from 'mongoose';
+import { ClientSession, Connection } from 'mongoose';
 import { BusinessException } from 'src/common/exceptions/business.exception';
+import { roundMoney, sumMoney, toMinorUnits } from 'src/common/utils/money.util';
 import { DocumentNoService } from 'src/common/services/document-no.service';
 import { EDocumentType } from 'src/common/enums/document-type.enum';
 import { InvoiceRepository } from 'src/repository/invoice/invoice.repository';
@@ -9,6 +10,8 @@ import { WorkOrderRepository } from 'src/repository/work-order/work-order.reposi
 import { PartIssueRepository } from 'src/repository/part-issue/part-issue.repository';
 import { ServiceHistoryRepository } from 'src/repository/service-history/service-history.repository';
 import { WorkOrderPaymentRepository } from 'src/repository/work-order-payment/work-order-payment.repository';
+import { CustomerCreditRepository } from 'src/repository/customer-credit/customer-credit.repository';
+import { CustomerRepository } from 'src/repository/customer/customer.repository';
 import { AuthUser } from 'src/types/user.type';
 import { QuotationService } from '../quotation/services/quotation.service';
 import { WorkOrderService } from '../work-order/services/work-order.service';
@@ -23,15 +26,25 @@ import {
 } from './enums/billing.enum';
 import {
   CreatePaymentDto,
+  CreateCustomerCreditTransferDto,
   CreateRefundDto,
   CreateWorkOrderPaymentDto,
   InvoiceListQueryDto,
   PaymentListQueryDto,
   VoidInvoiceDto,
 } from './dtos/billing.dto';
-import { calculateLaborFactor, calculateLineAmount } from './billing.utils';
+import {
+  aggregateBillableIssuedParts,
+  allocateCustomerCredits,
+  calculateLaborFactor,
+  calculateLineAmount,
+  hasUnresolvedPartIssues,
+} from './billing.utils';
+import { getActiveRequiredExecutionTasks } from '../work-order/utils/work-order-progress.util';
 import { getPagination } from 'src/common/utils/pagination.util';
 import { SortCriterial } from 'src/common/pipes/parse-sort.pipe';
+import { AccountingService } from '../accounting/accounting.service';
+import { JournalLine } from 'src/repository/accounting/accounting.schema';
 
 type ReceiptPrintSize = 'a4' | '80mm' | '58mm';
 
@@ -56,6 +69,12 @@ export class BillingService {
     @Inject(TaskService) private readonly taskService: TaskService,
     @Inject(DocumentNoService)
     private readonly documentNoService: DocumentNoService,
+    @Inject(CustomerCreditRepository)
+    private readonly customerCreditRepository: CustomerCreditRepository,
+    @Inject(CustomerRepository)
+    private readonly customerRepository: CustomerRepository,
+    @Inject(AccountingService)
+    private readonly accountingService: AccountingService,
   ) {}
 
   async createInvoice(workOrderId: string, user: AuthUser) {
@@ -65,6 +84,12 @@ export class BillingService {
       await session.withTransaction(async () => {
         const workOrder: any =
           await this.workOrderService.getWorkOrderById(workOrderId);
+        if (workOrder.billingExempt === true) {
+          throw new BusinessException(
+            '4001',
+            'Warranty work orders are exempt from customer invoicing',
+          );
+        }
         if (
           workOrder.status !== 'COMPLETED' &&
           workOrder.status !== 'READY_DELIVERY'
@@ -77,18 +102,19 @@ export class BillingService {
         const tasks: any[] = await this.taskService.getTasksByWorkOrderNo(
           workOrder.workOrderNo,
         );
+        const billingTasks = getActiveRequiredExecutionTasks(tasks);
         if (
-          !tasks.length ||
-          tasks.some((task) => task.status !== ETaskStatus.FINISHED)
+          !billingTasks.length ||
+          billingTasks.some((task) => task.status !== ETaskStatus.FINISHED)
         ) {
           throw new BusinessException(
             '4001',
-            'All work order tasks must be finished before invoicing',
+            'All required active work order tasks must be finished before invoicing',
           );
         }
-        const laborFactor = calculateLaborFactor(tasks);
+        const laborFactor = calculateLaborFactor(billingTasks);
         if (
-          await this.invoiceRepository.findByWorkOrderId(workOrderId, session)
+          await this.findInvoiceForWorkOrder(workOrder, session)
         ) {
           throw new BusinessException(
             '4090',
@@ -113,71 +139,56 @@ export class BillingService {
             workOrder.workOrderNo,
             session,
           );
-        const issuedParts = new Map<
-          string,
-          {
-            quantity: number;
-            unitPrice: number;
-            description: string;
-            issueNo: string;
-            productId?: string;
-            sku?: string;
-          }
-        >();
-        for (const issue of issues) {
-          if (issue.status === 'CANCELLED') continue;
-          for (const item of issue.items ?? []) {
-            if (item.issuedQty <= 0) continue;
-            const key = item.productId.toString();
-            const current = issuedParts.get(key);
-            issuedParts.set(key, {
-              quantity: (current?.quantity ?? 0) + item.issuedQty,
-              unitPrice: Number(item.unitPrice ?? 0),
-              description: item.productName,
-              issueNo: current?.issueNo ?? issue.issueNo,
-              productId: key,
-              sku: item.sku,
-            });
-          }
+        if (hasUnresolvedPartIssues(issues)) {
+          throw new BusinessException(
+            '4001',
+            'All part issue requests must be issued or cancelled before invoicing',
+          );
         }
+        const issuedParts = aggregateBillableIssuedParts(issues);
+        const remainingIssuedQuantity = new Map(
+          Array.from(issuedParts, ([productId, part]) => [productId, part.quantity]),
+        );
 
         const items: any[] = [];
         for (const quoteItem of quotation.items ?? []) {
           if (quoteItem.itemType === EQuotationItemType.PART) {
-            const actual = issuedParts.get(
-              quoteItem.productId?.toString() ?? '',
-            );
+            const productId = quoteItem.productId?.toString() ?? '';
+            const actual = issuedParts.get(productId);
             if (!actual) {
               throw new BusinessException(
                 '4001',
                 `Part has not been issued for ${quoteItem.sku}`,
               );
             }
-            if (actual.quantity > quoteItem.quantity) {
-              throw new BusinessException(
-                '4001',
-                `Issued quantity exceeds quotation for ${quoteItem.sku}`,
-              );
-            }
+            const quantity = Math.min(
+              Number(quoteItem.quantity),
+              remainingIssuedQuantity.get(productId) ?? 0,
+            );
+            if (quantity <= 0) continue;
             const lineDiscount =
               Number(quoteItem.discountAmount ?? 0) *
-              (actual.quantity / quoteItem.quantity);
+              (quantity / quoteItem.quantity);
             items.push({
               itemType: EInvoiceItemType.PART,
               productId: quoteItem.productId,
               sku: quoteItem.sku,
               description: actual.description || quoteItem.description,
-              quantity: actual.quantity,
+              quantity,
               unitPrice: quoteItem.unitPrice,
               discountAmount: lineDiscount,
               totalAmount: calculateLineAmount(
-                actual.quantity,
+                quantity,
                 quoteItem.unitPrice,
                 lineDiscount,
               ),
               sourcePartIssueNo: actual.issueNo,
+              sourcePartIssueNos: actual.issueNos,
             });
-            issuedParts.delete(quoteItem.productId?.toString() ?? '');
+            remainingIssuedQuantity.set(
+              productId,
+              (remainingIssuedQuantity.get(productId) ?? 0) - quantity,
+            );
           } else {
             const quantity =
               quoteItem.itemType === EQuotationItemType.LABOR
@@ -201,28 +212,29 @@ export class BillingService {
             });
           }
         }
-        if (issuedParts.size > 0)
+        if (Array.from(remainingIssuedQuantity.values()).some((quantity) => quantity > 0.005))
           throw new BusinessException(
             '4001',
             'Issued parts do not match the approved quotation',
           );
 
-        const partTotal = items
+        const partTotal = sumMoney(items
           .filter((i) => i.itemType === EInvoiceItemType.PART)
-          .reduce((sum, i) => sum + i.totalAmount, 0);
-        const laborTotal = items
+          .map((i) => i.totalAmount));
+        const laborTotal = sumMoney(items
           .filter((i) => i.itemType === EInvoiceItemType.LABOR)
-          .reduce((sum, i) => sum + i.totalAmount, 0);
-        const serviceTotal = items
+          .map((i) => i.totalAmount));
+        const serviceTotal = sumMoney(items
           .filter((i) => i.itemType === EInvoiceItemType.SERVICE)
-          .reduce((sum, i) => sum + i.totalAmount, 0);
-        const subtotal = partTotal + laborTotal + serviceTotal;
-        const discountAmount = Number(quotation.discountAmount ?? 0);
+          .map((i) => i.totalAmount));
+        const subtotal = sumMoney([partTotal, laborTotal, serviceTotal]);
+        const discountAmount = this.money(Number(quotation.discountAmount ?? 0));
+        const beforeVat = this.money(subtotal - discountAmount);
         const vatAmount = quotation.includeVat
-          ? ((subtotal - discountAmount) * Number(quotation.taxPercent ?? 7)) /
-            100
+          ? this.money((beforeVat * Number(quotation.taxPercent ?? 7)) / 100)
           : 0;
-        const grandTotal = subtotal - discountAmount + vatAmount;
+        const grandTotal = sumMoney([beforeVat, vatAmount]);
+        const vehicle: any = workOrder.vehicleId;
         const availablePrepayments =
           await this.workOrderPaymentRepository.findAvailableByWorkOrderNo(
             workOrder.workOrderNo,
@@ -231,7 +243,11 @@ export class BillingService {
         let remainingToApply = grandTotal;
         const appliedPrepayments = availablePrepayments
           .map((payment: any) => {
-            const available = Number(payment.amount) - Number(payment.allocatedAmount ?? 0);
+            const available =
+              Number(payment.amount) -
+              Number(payment.allocatedAmount ?? 0) -
+              Number(payment.refundedAmount ?? 0) -
+              Number(payment.creditedAmount ?? 0);
             const amount = Math.min(Math.max(available, 0), remainingToApply);
             remainingToApply -= amount;
             return amount > 0
@@ -252,18 +268,34 @@ export class BillingService {
         const prepaymentAppliedAmount = Number(
           appliedPrepayments.reduce((sum, item) => sum + item.amount, 0).toFixed(2),
         );
+        const customerId = vehicle?.customerId
+          ? String(vehicle.customerId)
+          : undefined;
+        const availableCustomerCredits = customerId
+          ? await this.customerCreditRepository.findAvailableByCustomerId(
+              customerId,
+              session,
+            )
+          : [];
+        const customerCreditAllocation = allocateCustomerCredits(
+          availableCustomerCredits as any[],
+          remainingToApply,
+        );
+        const customerCreditAppliedAmount =
+          customerCreditAllocation.appliedAmount;
+        const totalAppliedAmount = Number(
+          (prepaymentAppliedAmount + customerCreditAppliedAmount).toFixed(2),
+        );
         const initialStatus =
-          prepaymentAppliedAmount >= grandTotal
+          totalAppliedAmount >= grandTotal
             ? EInvoiceStatus.PAID
-            : prepaymentAppliedAmount > 0
+            : totalAppliedAmount > 0
               ? EInvoiceStatus.PARTIALLY_PAID
               : EInvoiceStatus.ISSUED;
         const invoiceNo = await this.documentNoService.generate(
           EDocumentType.INVOICE,
         );
-        const vehicle: any = workOrder.vehicleId;
-        result = await this.invoiceRepository.create(
-          {
+        const invoicePayload: Record<string, unknown> = {
             invoiceNo,
             workOrderId,
             quotationId: quotation.id,
@@ -274,10 +306,17 @@ export class BillingService {
             serviceTotal,
             discountAmount,
             vatAmount,
+            includeVat: quotation.includeVat,
+            taxPercent: Number(quotation.taxPercent ?? 7),
+            taxExemptReason: quotation.taxExemptReason,
             grandTotal,
-            paidAmount: prepaymentAppliedAmount,
+            paidAmount: totalAppliedAmount,
             prepaymentAppliedAmount,
             appliedPrepayments: appliedPrepayments.map(({ paymentNo, type, amount }) => ({ paymentNo, type, amount })),
+            customerCreditAppliedAmount,
+            appliedCustomerCredits: customerCreditAllocation.allocations.map(
+              ({ creditNo, amount }) => ({ creditNo, amount }),
+            ),
             status: initialStatus,
             billingParty: {
               name:
@@ -311,11 +350,28 @@ export class BillingService {
                 performedBy: user.publicId,
                 occurredAt: new Date(),
               })),
+              ...customerCreditAllocation.allocations.map(({ creditNo, amount }) => ({
+                action: 'CUSTOMER_CREDIT_APPLIED' as const,
+                referenceNo: creditNo,
+                note: `Applied customer credit ${amount.toFixed(2)}`,
+                performedBy: user.publicId,
+                occurredAt: new Date(),
+              })),
             ],
-          },
-          user,
+          };
+        const voidedInvoice = await this.findVoidedInvoiceForWorkOrder(
+          workOrder,
           session,
         );
+        result = voidedInvoice
+          ? await this.invoiceRepository.reissueVoided(
+              String(voidedInvoice._id),
+              invoicePayload,
+              String(voidedInvoice.invoiceNo),
+              user,
+              session,
+            )
+          : await this.invoiceRepository.create(invoicePayload, user, session);
         if (!result)
           throw new BusinessException('5001', 'Failed to create invoice');
         for (const payment of appliedPrepayments) {
@@ -327,36 +383,53 @@ export class BillingService {
           if (!allocated)
             throw new BusinessException('4090', 'Prepayment balance changed; please retry');
         }
+        for (const credit of customerCreditAllocation.allocations) {
+          const allocated = await this.customerCreditRepository.allocateAmount(
+            credit.creditId,
+            {
+              invoiceId: result._id.toString(),
+              invoiceNo,
+              amount: credit.amount,
+            },
+            user,
+            session,
+          );
+          if (!allocated) {
+            throw new BusinessException(
+              '4090',
+              'Customer credit balance changed; please retry invoicing',
+            );
+          }
+        }
         await this.workOrderService.updateInvoice(
           workOrderId,
           result._id.toString(),
           user,
           session,
         );
-        if (initialStatus === EInvoiceStatus.PAID) {
-          await this.workOrderService.closeWorkOrder(
-            workOrder.workOrderNo,
-            user,
-            session,
-          );
-          await this.serviceHistoryRepository.create(
-            {
-              workOrderId: workOrder._id,
-              vehicleId: this.getVehicleId(workOrder.vehicleId),
-              invoiceId: result._id,
-              workOrderNo: workOrder.workOrderNo,
-              mileage: workOrder.mileage,
-              items: result.items.map((item: any) => ({
-                description: item.description,
-                quantity: item.quantity,
-                amount: item.totalAmount,
-              })),
-              totalAmount: result.grandTotal,
-            },
-            user,
-            session,
-          );
-        }
+        await this.accountingService.postSource({
+          date: new Date(),
+          description: `Invoice ${invoiceNo}`,
+          sourceType: 'INVOICE',
+          sourceId: invoiceNo,
+          createdBy: user.publicId,
+          lines: this.balanceInvoiceJournal([
+            { accountCode: '1200', debit: this.money(grandTotal), credit: 0 },
+            ...(discountAmount > 0 ? [{ accountCode: '4900', debit: this.money(discountAmount), credit: 0 }] : []),
+            ...(partTotal > 0 ? [{ accountCode: '4100', debit: 0, credit: this.money(partTotal) }] : []),
+            ...(laborTotal > 0 ? [{ accountCode: '4200', debit: 0, credit: this.money(laborTotal) }] : []),
+            ...(serviceTotal > 0 ? [{ accountCode: '4300', debit: 0, credit: this.money(serviceTotal) }] : []),
+            ...(vatAmount > 0 ? [{ accountCode: '2300', debit: 0, credit: this.money(vatAmount) }] : []),
+            ...(prepaymentAppliedAmount > 0 ? [
+              { accountCode: '2200', debit: this.money(prepaymentAppliedAmount), credit: 0 },
+              { accountCode: '1200', debit: 0, credit: this.money(prepaymentAppliedAmount) },
+            ] : []),
+            ...(customerCreditAppliedAmount > 0 ? [
+              { accountCode: '2210', debit: this.money(customerCreditAppliedAmount), credit: 0 },
+              { accountCode: '1200', debit: 0, credit: this.money(customerCreditAppliedAmount) },
+            ] : []),
+          ]),
+        }, session);
       });
       return result;
     } finally {
@@ -375,8 +448,23 @@ export class BillingService {
     dto: CreateWorkOrderPaymentDto,
     user: AuthUser,
   ) {
+    if (dto.idempotencyKey) {
+      const existing = await this.workOrderPaymentRepository.findByIdempotencyKey(
+        dto.idempotencyKey,
+      );
+      if (existing) {
+        this.assertPrepaymentReplayMatches(existing, workOrderNo, dto);
+        return existing;
+      }
+    }
     const workOrder: any = await this.workOrderService.getWorkOrderByNo(workOrderNo);
     if (!workOrder) throw new BusinessException('4040', 'Work order not found');
+    if (workOrder.billingExempt === true) {
+      throw new BusinessException(
+        '4001',
+        'Billing-exempt warranty work orders cannot receive customer prepayments',
+      );
+    }
     const acceptedStatuses = new Set([
       'WAITING_ASSIGNMENT',
       'IN_PROGRESS',
@@ -384,28 +472,297 @@ export class BillingService {
       'WAITING_QC',
       'REWORK',
       'QC_APPROVED',
-      'READY_DELIVERY',
     ]);
+    if (await this.findInvoiceForWorkOrder(workOrder)) {
+      throw new BusinessException(
+        '4001',
+        'An invoice already exists; record this payment against the invoice balance',
+      );
+    }
     if (!acceptedStatuses.has(workOrder.status)) {
       throw new BusinessException(
         '4001',
-        'Prepayment is available after quotation approval and before work order completion',
+        'Prepayment is available after quotation approval and before the work order is ready for delivery',
       );
     }
     const paymentNo = await this.documentNoService.generate(EDocumentType.PAYMENT);
-    return this.workOrderPaymentRepository.create(
-      {
-        ...dto,
-        paymentNo,
-        workOrderId: workOrder._id.toString(),
-        workOrderNo: workOrder.workOrderNo,
-      },
-      user,
-    );
+    const session = await this.connection.startSession();
+    try {
+      let result: unknown;
+      await session.withTransaction(async () => {
+        result = await this.workOrderPaymentRepository.create(
+          {
+            ...dto,
+            paymentNo,
+            workOrderId: workOrder._id.toString(),
+            workOrderNo: workOrder.workOrderNo,
+          },
+          user,
+          session,
+        );
+        await this.accountingService.postSource({
+          date: new Date(),
+          description: `Customer prepayment ${paymentNo}`,
+          sourceType: 'PREPAYMENT',
+          sourceId: paymentNo,
+          createdBy: user.publicId,
+          lines: [
+            { accountCode: this.cashAccount(dto.method), debit: dto.amount, credit: 0 },
+            { accountCode: '2200', debit: 0, credit: dto.amount },
+          ],
+        }, session);
+      });
+      return result;
+    } catch (error: unknown) {
+      if (dto.idempotencyKey && this.isDuplicateKey(error)) {
+        const existing = await this.workOrderPaymentRepository.findByIdempotencyKey(
+          dto.idempotencyKey,
+        );
+        if (existing) {
+          this.assertPrepaymentReplayMatches(existing, workOrderNo, dto);
+          return existing;
+        }
+      }
+      throw error;
+    } finally {
+      await session.endSession();
+    }
   }
 
   getWorkOrderPayments(workOrderNo: string) {
     return this.workOrderPaymentRepository.findByWorkOrderNo(workOrderNo);
+  }
+
+  async refundWorkOrderPrepayment(
+    workOrderNo: string,
+    paymentNo: string,
+    dto: CreateRefundDto,
+    user: AuthUser,
+  ) {
+    if (dto.idempotencyKey) {
+      const existing = await this.workOrderPaymentRepository.findByRefundIdempotencyKey(
+        dto.idempotencyKey,
+      );
+      if (existing) {
+        this.assertPrepaymentRefundReplayMatches(existing, workOrderNo, paymentNo, dto);
+        return existing;
+      }
+    }
+    const session = await this.connection.startSession();
+    try {
+      let result: any;
+      await session.withTransaction(async () => {
+        const workOrder: any = await this.workOrderService.getWorkOrderByNo(
+          workOrderNo,
+          session,
+        );
+        if (!workOrder) throw new BusinessException('4040', 'Work order not found');
+        const invoice: any = await this.findInvoiceForWorkOrder(workOrder, session);
+        if (!invoice) {
+          throw new BusinessException(
+            '4001',
+            'Prepayment surplus can only be refunded after the final invoice is issued',
+          );
+        }
+        const payment: any = await this.workOrderPaymentRepository.findByPaymentNo(
+          paymentNo,
+          workOrderNo,
+          session,
+        );
+        if (!payment) throw new BusinessException('4040', 'Work order payment not found');
+
+        const refundable = Number(payment.amount ?? 0) -
+          Number(payment.allocatedAmount ?? 0) -
+          Number(payment.refundedAmount ?? 0) -
+          Number(payment.creditedAmount ?? 0);
+        if (dto.amount > refundable + 0.005) {
+          throw new BusinessException(
+            '4001',
+            'Refund exceeds the unallocated prepayment surplus',
+          );
+        }
+
+        const refundNo = await this.documentNoService.generate(
+          EDocumentType.REFUND,
+        );
+        result = await this.workOrderPaymentRepository.addRefund(
+          payment._id.toString(),
+          workOrderNo,
+          {
+            ...dto,
+            method: dto.method ?? payment.method,
+            refundNo,
+            invoiceNo: invoice.invoiceNo,
+          },
+          user,
+          session,
+        );
+        if (!result) {
+          throw new BusinessException(
+            '4090',
+            'Prepayment surplus changed; refresh and retry the refund',
+          );
+        }
+        await this.accountingService.postSource({
+          date: new Date(),
+          description: `Prepayment refund ${refundNo}`,
+          sourceType: 'PREPAYMENT_REFUND',
+          sourceId: refundNo,
+          createdBy: user.publicId,
+          lines: [
+            { accountCode: '2200', debit: dto.amount, credit: 0 },
+            { accountCode: this.cashAccount(dto.method ?? payment.method), debit: 0, credit: dto.amount },
+          ],
+        }, session);
+      });
+      return result;
+    } catch (error: unknown) {
+      if (dto.idempotencyKey && this.isDuplicateKey(error)) {
+        const existing = await this.workOrderPaymentRepository.findByRefundIdempotencyKey(
+          dto.idempotencyKey,
+        );
+        if (existing) {
+          this.assertPrepaymentRefundReplayMatches(existing, workOrderNo, paymentNo, dto);
+          return existing;
+        }
+      }
+      throw error;
+    } finally {
+      await session.endSession();
+    }
+  }
+
+  async carryWorkOrderPrepaymentToCustomerCredit(
+    workOrderNo: string,
+    paymentNo: string,
+    dto: CreateCustomerCreditTransferDto,
+    user: AuthUser,
+  ) {
+    if (dto.idempotencyKey) {
+      const existing = await this.workOrderPaymentRepository.findByCreditTransferIdempotencyKey(
+        dto.idempotencyKey,
+      );
+      if (existing) {
+        this.assertCreditTransferReplayMatches(existing, workOrderNo, paymentNo, dto);
+        return existing;
+      }
+    }
+    await this.customerRepository.ensureLegacyBackfill();
+    const session = await this.connection.startSession();
+    try {
+      let result: any;
+      await session.withTransaction(async () => {
+        const workOrder: any = await this.workOrderService.getWorkOrderByNo(
+          workOrderNo,
+          session,
+        );
+        if (!workOrder) throw new BusinessException('4040', 'Work order not found');
+        const invoice: any = await this.findInvoiceForWorkOrder(workOrder, session);
+        if (!invoice) {
+          throw new BusinessException(
+            '4001',
+            'Prepayment surplus can only be carried forward after the final invoice is issued',
+          );
+        }
+
+        const vehicle: any = workOrder.vehicleId;
+        const customerIdValue = vehicle?.customerId;
+        const customerId = customerIdValue?._id
+          ? String(customerIdValue._id)
+          : customerIdValue
+            ? String(customerIdValue)
+            : '';
+        if (!customerId) {
+          throw new BusinessException(
+            '4001',
+            'Link this vehicle to a customer profile before carrying a balance forward',
+          );
+        }
+
+        const payment: any = await this.workOrderPaymentRepository.findByPaymentNo(
+          paymentNo,
+          workOrderNo,
+          session,
+        );
+        if (!payment) throw new BusinessException('4040', 'Work order payment not found');
+        const availableSurplus =
+          Number(payment.amount ?? 0) -
+          Number(payment.allocatedAmount ?? 0) -
+          Number(payment.refundedAmount ?? 0) -
+          Number(payment.creditedAmount ?? 0);
+        if (dto.amount > availableSurplus + 0.005) {
+          throw new BusinessException(
+            '4001',
+            'Credit transfer exceeds the remaining prepayment surplus',
+          );
+        }
+
+        const creditNo = await this.documentNoService.generate(
+          EDocumentType.CUSTOMER_CREDIT,
+        );
+        const credit = await this.customerCreditRepository.create(
+          {
+            idempotencyKey: dto.idempotencyKey,
+            creditNo,
+            customerId,
+            sourceWorkOrderNo: workOrderNo,
+            sourceInvoiceNo: invoice.invoiceNo,
+            sourcePaymentNo: paymentNo,
+            amount: dto.amount,
+          },
+          user,
+          session,
+        );
+        if (!credit) {
+          throw new BusinessException('5003', 'Failed to create customer credit');
+        }
+
+        result = await this.workOrderPaymentRepository.addCreditTransfer(
+          payment._id.toString(),
+          workOrderNo,
+          {
+            idempotencyKey: dto.idempotencyKey,
+            creditNo,
+            amount: dto.amount,
+            customerId,
+            invoiceNo: invoice.invoiceNo,
+          },
+          user,
+          session,
+        );
+        if (!result) {
+          throw new BusinessException(
+            '4090',
+            'Prepayment surplus changed; refresh and retry the credit transfer',
+          );
+        }
+        await this.accountingService.postSource({
+          date: new Date(),
+          description: `Customer credit transfer ${creditNo}`,
+          sourceType: 'CUSTOMER_CREDIT_TRANSFER',
+          sourceId: creditNo,
+          createdBy: user.publicId,
+          lines: [
+            { accountCode: '2200', debit: dto.amount, credit: 0 },
+            { accountCode: '2210', debit: 0, credit: dto.amount },
+          ],
+        }, session);
+      });
+      return result;
+    } catch (error: unknown) {
+      if (dto.idempotencyKey && this.isDuplicateKey(error)) {
+        const existing = await this.workOrderPaymentRepository.findByCreditTransferIdempotencyKey(
+          dto.idempotencyKey,
+        );
+        if (existing) {
+          this.assertCreditTransferReplayMatches(existing, workOrderNo, paymentNo, dto);
+          return existing;
+        }
+      }
+      throw error;
+    } finally {
+      await session.endSession();
+    }
   }
 
   async listInvoices(query: InvoiceListQueryDto, sortBy?: SortCriterial | null) {
@@ -425,15 +782,20 @@ export class BillingService {
     return Promise.all(
       workOrders.map(async (workOrder) => {
         const blockers: string[] = [];
-        if (await this.invoiceRepository.findByWorkOrderId(workOrder._id.toString())) {
+        if (await this.findInvoiceForWorkOrder(workOrder)) {
           blockers.push('INVOICE_ALREADY_EXISTS');
         }
         const tasks: any[] = await this.taskService.getTasksByWorkOrderNo(
           workOrder.workOrderNo,
         );
+        const billingTasks = getActiveRequiredExecutionTasks(tasks);
         if (!tasks.length) blockers.push('NO_TASKS');
-        else if (tasks.some((task) => task.status !== ETaskStatus.FINISHED))
+        else if (
+          !billingTasks.length ||
+          billingTasks.some((task) => task.status !== ETaskStatus.FINISHED)
+        ) {
           blockers.push('TASKS_NOT_FINISHED');
+        }
 
         if (!workOrder.currentQuotationId) {
           blockers.push('NO_QUOTATION');
@@ -442,10 +804,19 @@ export class BillingService {
             const quotation: any = await this.quotationService.getQuotationById(
               workOrder.currentQuotationId.toString(),
             );
-            if (quotation.status !== EQuotationStatus.APPROVED)
+            if (quotation.status !== EQuotationStatus.APPROVED) {
               blockers.push('QUOTATION_NOT_APPROVED');
-            else if (!(await this.hasMatchingIssuedParts(workOrder, quotation)))
-              blockers.push('PART_ISSUES_DO_NOT_MATCH_QUOTATION');
+            } else {
+              const issues: any[] =
+                await this.partIssueRepository.getPartIssueByWorkOrderNo(
+                  workOrder.workOrderNo,
+                );
+              if (hasUnresolvedPartIssues(issues)) {
+                blockers.push('PART_ISSUES_PENDING');
+              } else if (!this.hasMatchingIssuedParts(issues, quotation)) {
+                blockers.push('PART_ISSUES_DO_NOT_MATCH_QUOTATION');
+              }
+            }
           } catch {
             blockers.push('QUOTATION_NOT_FOUND');
           }
@@ -461,27 +832,74 @@ export class BillingService {
   }
 
   async voidInvoice(invoiceId: string, dto: VoidInvoiceDto, user: AuthUser) {
-    const invoice: any = await this.getInvoice(invoiceId);
-    if (Number(invoice.paidAmount ?? 0) > 0) {
-      throw new BusinessException(
-        '4001',
-        'Invoice with payment cannot be voided; use refund flow',
-      );
+    const session = await this.connection.startSession();
+    try {
+      let result: any;
+      await session.withTransaction(async () => {
+        const invoice: any = await this.invoiceRepository.findById(invoiceId, session);
+        if (!invoice) throw new BusinessException('4040', 'Invoice not found');
+        const directPaymentAmount = (invoice.payments ?? []).reduce(
+          (sum: number, payment: any) => sum + Number(payment.amount ?? 0),
+          0,
+        );
+        if (directPaymentAmount > 0.005 || Number(invoice.refundedAmount ?? 0) > 0.005) {
+          throw new BusinessException(
+            '4001',
+            'Invoice with direct payment or refund cannot be voided; use refund flow',
+          );
+        }
+
+        for (const allocation of invoice.appliedPrepayments ?? []) {
+          const released = await this.workOrderPaymentRepository.releaseAllocatedAmount(
+            allocation.paymentNo,
+            Number(allocation.amount),
+            session,
+          );
+          if (!released) {
+            throw new BusinessException('4090', 'Prepayment allocation changed; refresh and retry voiding');
+          }
+        }
+        for (const allocation of invoice.appliedCustomerCredits ?? []) {
+          const released = await this.customerCreditRepository.releaseAllocation(
+            allocation.creditNo,
+            invoice._id.toString(),
+            Number(allocation.amount),
+            session,
+          );
+          if (!released) {
+            throw new BusinessException('4090', 'Customer credit allocation changed; refresh and retry voiding');
+          }
+        }
+
+        result = await this.invoiceRepository.voidInvoice(
+          invoiceId,
+          dto.reason,
+          user,
+          String(invoice.invoiceNo),
+          session,
+        );
+        if (!result) {
+          throw new BusinessException('4001', 'Invoice cannot be voided in its current status');
+        }
+        await this.accountingService.reverseSource(
+          'INVOICE', String(invoice.invoiceNo), new Date(), user, session,
+          invoice.createdAt,
+        );
+      });
+      return result;
+    } finally {
+      await session.endSession();
     }
-    const result = await this.invoiceRepository.voidInvoice(
-      invoiceId,
-      dto.reason,
-      user,
-    );
-    if (!result)
-      throw new BusinessException(
-        '4001',
-        'Invoice cannot be voided in its current status',
-      );
-    return result;
   }
 
   async refundPayment(invoiceId: string, dto: CreateRefundDto, user: AuthUser) {
+    if (dto.idempotencyKey) {
+      const existing = await this.invoiceRepository.findRefundByIdempotencyKey(dto.idempotencyKey);
+      if (existing) {
+        this.assertInvoiceRefundReplayMatches(existing, invoiceId, dto);
+        return existing;
+      }
+    }
     const session = await this.connection.startSession();
     try {
       let result: any;
@@ -491,8 +909,12 @@ export class BillingService {
           session,
         );
         if (!invoice) throw new BusinessException('4040', 'Invoice not found');
+        const directPaymentAmount = (invoice.payments ?? []).reduce(
+          (sum: number, payment: any) => sum + Number(payment.amount ?? 0),
+          0,
+        );
         const refundable =
-          Number(invoice.paidAmount ?? 0) - Number(invoice.refundedAmount ?? 0);
+          directPaymentAmount - Number(invoice.refundedAmount ?? 0);
         if (dto.amount > refundable + 0.005)
           throw new BusinessException(
             '4001',
@@ -501,10 +923,13 @@ export class BillingService {
         const refundedAmount = Number(
           (Number(invoice.refundedAmount ?? 0) + dto.amount).toFixed(2),
         );
+        const netPaidAmount = Number(invoice.paidAmount ?? 0) - refundedAmount;
         const status =
-          refundedAmount >= Number(invoice.paidAmount)
+          netPaidAmount <= 0.005
             ? EInvoiceStatus.REFUNDED
-            : EInvoiceStatus.PARTIALLY_REFUNDED;
+            : netPaidAmount >= Number(invoice.grandTotal ?? 0) - 0.005
+              ? EInvoiceStatus.PAID
+              : EInvoiceStatus.PARTIALLY_PAID;
         const refundNo = await this.documentNoService.generate(
           EDocumentType.REFUND,
         );
@@ -518,8 +943,28 @@ export class BillingService {
         );
         if (!result)
           throw new BusinessException('5003', 'Failed to record refund');
+        await this.accountingService.postSource({
+          date: new Date(),
+          description: `Invoice refund ${refundNo}`,
+          sourceType: 'INVOICE_REFUND',
+          sourceId: refundNo,
+          createdBy: user.publicId,
+          lines: [
+            { accountCode: '1200', debit: dto.amount, credit: 0 },
+            { accountCode: this.cashAccount(dto.method ?? EPaymentMethod.CASH), debit: 0, credit: dto.amount },
+          ],
+        }, session);
       });
       return result;
+    } catch (error: unknown) {
+      if (dto.idempotencyKey && this.isDuplicateKey(error)) {
+        const existing = await this.invoiceRepository.findRefundByIdempotencyKey(dto.idempotencyKey);
+        if (existing) {
+          this.assertInvoiceRefundReplayMatches(existing, invoiceId, dto);
+          return existing;
+        }
+      }
+      throw error;
     } finally {
       await session.endSession();
     }
@@ -530,6 +975,12 @@ export class BillingService {
     if (Number(invoice.paidAmount ?? 0) <= 0)
       throw new BusinessException('4001', 'Receipt is available after payment');
     const paymentNo = invoice.payments?.[invoice.payments.length - 1]?.paymentNo;
+    if (!paymentNo) {
+      throw new BusinessException(
+        '4001',
+        'This invoice was settled with prepayment or customer credit; use the source receipt and invoice',
+      );
+    }
     return this.getPaymentReceipt(paymentNo);
   }
 
@@ -540,6 +991,15 @@ export class BillingService {
 
   async getPrintableInvoice(invoiceId: string) {
     const invoice: any = await this.getInvoice(invoiceId);
+    const sellerProfile: any = await this.accountingService.getTaxInvoiceProfileForDocument();
+    const hasSellerTaxProfile = Boolean(
+      sellerProfile?.sellerName && sellerProfile?.taxId &&
+      sellerProfile?.branchNo && sellerProfile?.address,
+    );
+    const hasCustomerTaxDetails = Boolean(
+      invoice.billingParty?.name && invoice.billingParty?.address,
+    );
+    const canPrintTaxInvoice = hasSellerTaxProfile && hasCustomerTaxDetails;
     const escapeHtml = (value: unknown) =>
       String(value ?? '').replace(
         /[&<>'"]/g,
@@ -579,16 +1039,22 @@ export class BillingService {
     const billingAddress = [
       invoice.billingParty?.address,
       invoice.billingParty?.branchNo
-        ? `สาขา ${invoice.billingParty.branchNo}`
+        ? invoice.billingParty.branchNo === '00000'
+          ? 'สำนักงานใหญ่'
+          : `สาขา ${invoice.billingParty.branchNo}`
         : undefined,
     ]
       .filter(Boolean)
       .join(' · ');
+    const sellerBranchLabel = sellerProfile?.branchNo === '00000'
+      ? 'สำนักงานใหญ่'
+      : `สาขา ${sellerProfile?.branchNo ?? '-'}`;
     const subtotal =
       Number(invoice.partTotal ?? 0) +
       Number(invoice.laborTotal ?? 0) +
       Number(invoice.serviceTotal ?? 0);
     const prepaymentAppliedAmount = Number(invoice.prepaymentAppliedAmount ?? 0);
+    const customerCreditAppliedAmount = Number(invoice.customerCreditAppliedAmount ?? 0);
     const outstandingAmount = Math.max(
       0,
       Number(invoice.grandTotal ?? 0) - Number(invoice.paidAmount ?? 0),
@@ -666,16 +1132,17 @@ export class BillingService {
           <div class="toolbar"><button class="print-button" onclick="window.print()">พิมพ์เอกสาร</button></div>
           <main class="paper">
             <header class="heading">
-              <div class="brand"><div class="brand-mark">A</div><div><p class="brand-name">AutoServicePro</p><p class="brand-subtitle">Automotive Workshop ERP</p></div></div>
-              <div class="document-title"><h1>INVOICE</h1><p>ใบแจ้งหนี้ / ใบกำกับค่าบริการ</p><span class="status">${escapeHtml(statusLabel[invoice.status] || invoice.status)}</span></div>
+              <div class="brand"><div class="brand-mark">A</div><div><p class="brand-name">${escapeHtml(hasSellerTaxProfile ? sellerProfile.sellerName : 'AutoServicePro')}</p><p class="brand-subtitle">${hasSellerTaxProfile ? `เลขประจำตัวผู้เสียภาษี ${escapeHtml(sellerProfile.taxId)} · ${escapeHtml(sellerBranchLabel)}` : 'Automotive Workshop ERP'}</p>${hasSellerTaxProfile ? `<p class="brand-subtitle">${escapeHtml(sellerProfile.address)}${sellerProfile.phone ? ` · โทร. ${escapeHtml(sellerProfile.phone)}` : ''}</p>` : ''}</div></div>
+              <div class="document-title"><h1>${canPrintTaxInvoice ? 'TAX INVOICE' : 'INVOICE'}</h1><p>${canPrintTaxInvoice ? 'ใบกำกับภาษี / ใบแจ้งหนี้' : 'ใบแจ้งหนี้ (ไม่ใช่ใบกำกับภาษี)'}</p><span class="status">${escapeHtml(statusLabel[invoice.status] || invoice.status)}</span></div>
             </header>
+            ${!canPrintTaxInvoice ? `<p class="paid-note" style="border-color:#fcd34d;background:#fffbeb;color:#92400e"><strong>${!hasSellerTaxProfile ? 'ยังไม่ได้ตั้งค่าข้อมูลผู้ขายสำหรับใบกำกับภาษี' : 'ยังขาดข้อมูลผู้รับใบกำกับภาษี'}</strong> · ${!hasSellerTaxProfile ? 'ACC ให้บันทึกชื่อ เลขผู้เสียภาษี สาขา และที่อยู่ในหน้าบัญชี' : 'กรอกชื่อลูกค้าและที่อยู่สำหรับออกเอกสารภาษี'}</p>` : ''}
             <section class="parties">
               <article class="info-card"><h2>Billing to</h2><strong>${escapeHtml(invoice.billingParty?.name || '-')}</strong><p>${escapeHtml(invoice.billingParty?.phone || '')}</p><p>${escapeHtml(invoice.billingParty?.taxId ? `เลขประจำตัวผู้เสียภาษี ${invoice.billingParty.taxId}` : '')}</p><p>${escapeHtml(billingAddress)}</p></article>
               <article class="info-card"><h2>Vehicle & document</h2><strong>${escapeHtml(invoice.vehicleSnapshot?.licensePlate || '-')} ${escapeHtml(invoice.vehicleSnapshot?.province || '')}</strong><p>${escapeHtml([invoice.vehicleSnapshot?.brand, invoice.vehicleSnapshot?.model].filter(Boolean).join(' ') || 'ไม่ระบุรุ่นรถ')}</p><div class="invoice-meta"><div><span>เลขที่ Invoice</span><b>${escapeHtml(invoice.invoiceNo)}</b></div><div><span>เลขที่ใบงาน</span><b>${escapeHtml(invoice.workOrderNo)}</b></div><div><span>วันที่ออกเอกสาร</span><b>${escapeHtml(issuedAt)}</b></div><div><span>สถานะ</span><b>${escapeHtml(statusLabel[invoice.status] || invoice.status)}</b></div></div></article>
             </section>
             <table><thead><tr><th>#</th><th>รายการ</th><th class="number">จำนวน</th><th class="number">ราคา/หน่วย</th><th class="number">จำนวนเงิน</th></tr></thead><tbody>${itemRows || '<tr><td colspan="5" style="text-align:center;color:#667085">ไม่มีรายการ</td></tr>'}</tbody></table>
-            <section class="summary-wrap"><div class="summary"><div class="summary-row"><span>ยอดรวมก่อนส่วนลด</span><b>${currency(subtotal)}</b></div><div class="summary-row discount"><span>ส่วนลด</span><b>− ${currency(invoice.discountAmount)}</b></div><div class="summary-row"><span>ภาษีมูลค่าเพิ่ม (VAT)</span><b>${currency(invoice.vatAmount)}</b></div><div class="grand-total"><span>ยอดสุทธิ</span><span>฿ ${currency(invoice.grandTotal)}</span></div>${prepaymentAppliedAmount > 0 ? `<div class="summary-row" style="margin-top:8px"><span>เครดิตมัดจำ/ชำระระหว่างซ่อม</span><b style="color:#0284c7">− ${currency(prepaymentAppliedAmount)}</b></div>` : ''}<div class="summary-row" style="border-top:1px solid #dce5ef;margin-top:6px;padding-top:9px"><span>ยอดคงเหลือที่ต้องชำระ</span><b style="font-size:14px;color:${outstandingAmount > 0 ? '#b45309' : '#047857'}">฿ ${currency(outstandingAmount)}</b></div></div></section>
-            ${invoice.status === 'PAID' ? '<div class="paid-note"><strong>ชำระเงินครบถ้วนแล้ว</strong> · ระบบได้ปิดใบสั่งงานและบันทึกประวัติการซ่อมเรียบร้อย</div>' : ''}
+            <section class="summary-wrap"><div class="summary"><div class="summary-row"><span>ยอดรวมก่อนส่วนลด</span><b>${currency(subtotal)}</b></div><div class="summary-row discount"><span>ส่วนลด</span><b>− ${currency(invoice.discountAmount)}</b></div><div class="summary-row"><span>${invoice.includeVat === false ? 'ยกเว้นภาษีมูลค่าเพิ่ม' : `ภาษีมูลค่าเพิ่ม (VAT ${Number(invoice.taxPercent ?? 7)}%)`}</span><b>${currency(invoice.vatAmount)}</b></div>${invoice.includeVat === false && invoice.taxExemptReason ? `<div class="summary-row"><span>เหตุผลยกเว้น</span><b>${escapeHtml(invoice.taxExemptReason)}</b></div>` : ''}<div class="grand-total"><span>ยอดสุทธิ</span><span>฿ ${currency(invoice.grandTotal)}</span></div>${prepaymentAppliedAmount > 0 ? `<div class="summary-row" style="margin-top:8px"><span>เครดิตมัดจำ/ชำระระหว่างซ่อม</span><b style="color:#0284c7">− ${currency(prepaymentAppliedAmount)}</b></div>` : ''}${customerCreditAppliedAmount > 0 ? `<div class="summary-row"><span>เครดิตลูกค้าจากใบงานก่อนหน้า</span><b style="color:#4f46e5">− ${currency(customerCreditAppliedAmount)}</b></div>` : ''}<div class="summary-row" style="border-top:1px solid #dce5ef;margin-top:6px;padding-top:9px"><span>ยอดคงเหลือที่ต้องชำระ</span><b style="font-size:14px;color:${outstandingAmount > 0 ? '#b45309' : '#047857'}">฿ ${currency(outstandingAmount)}</b></div></div></section>
+            ${invoice.status === 'PAID' ? '<div class="paid-note"><strong>ชำระเงินครบถ้วนแล้ว</strong> · พร้อมนัดส่งมอบรถและปิดใบสั่งงาน</div>' : ''}
             <footer class="footer"><span>เอกสารนี้สร้างจากระบบ AutoServicePro</span><span>Invoice ${escapeHtml(invoice.invoiceNo)}</span></footer>
           </main>
         </body>
@@ -701,27 +1168,137 @@ export class BillingService {
   }
 
   async listPayments(query: PaymentListQueryDto) {
-    return this.invoiceRepository.findPaymentsPaginated(getPagination(query), query);
+    const pagination = getPagination(query);
+    const sourcePagination = {
+      ...pagination,
+      page: 1,
+      limit: pagination.skip + pagination.limit,
+      skip: 0,
+    };
+    const [invoicePayments, prepayments] = await Promise.all([
+      this.invoiceRepository.findPaymentsPaginated(sourcePagination, query),
+      this.workOrderPaymentRepository.findPaymentsPaginated(sourcePagination, query),
+    ]);
+    const data = [...invoicePayments.data, ...prepayments.data]
+      .map((payment: any) => ({ source: 'INVOICE', ...payment }))
+      .sort((left: any, right: any) => {
+        const dateDifference =
+          new Date(right.paidAt ?? 0).getTime() - new Date(left.paidAt ?? 0).getTime();
+        return dateDifference || String(right.paymentNo).localeCompare(String(left.paymentNo));
+      })
+      .slice(pagination.skip, pagination.skip + pagination.limit);
+    const total = invoicePayments.total + prepayments.total;
+    return {
+      page: pagination.page,
+      limit: pagination.limit,
+      total,
+      totalPages: Math.ceil(total / pagination.limit),
+      data,
+    };
   }
 
   async getPaymentSummary(query: PaymentListQueryDto) {
-    return this.invoiceRepository.getPaymentsSummary(query);
+    const [invoiceSummary, prepaymentSummary] = await Promise.all([
+      this.invoiceRepository.getPaymentsSummary(query),
+      this.workOrderPaymentRepository.getPaymentsSummary(query),
+    ]);
+    const summaries = [invoiceSummary, prepaymentSummary];
+    const seriesByPeriod = new Map<string, { amount: number; transactions: number }>();
+    const methods = new Map<string, { amount: number; transactions: number }>();
+    for (const summary of summaries) {
+      for (const item of summary.series) {
+        const current = seriesByPeriod.get(item.period) ?? { amount: 0, transactions: 0 };
+        seriesByPeriod.set(item.period, {
+          amount: current.amount + Number(item.amount ?? 0),
+          transactions: current.transactions + Number(item.transactions ?? 0),
+        });
+      }
+      for (const item of summary.byMethod) {
+        const current = methods.get(item.method) ?? { amount: 0, transactions: 0 };
+        methods.set(item.method, {
+          amount: current.amount + Number(item.amount ?? 0),
+          transactions: current.transactions + Number(item.transactions ?? 0),
+        });
+      }
+    }
+    const interval = query.chartInterval ?? 'day';
+    const intervalLimit = interval === 'day' ? 14 : 12;
+    const series = Array.from(seriesByPeriod.entries())
+      .map(([period, values]) => ({ period, ...values }))
+      .sort((left, right) => left.period.localeCompare(right.period))
+      .slice(-intervalLimit);
+    const totalAmount = summaries.reduce((sum, item) => sum + Number(item.totalAmount ?? 0), 0);
+    const latestPaymentAt = summaries
+      .map((item) => item.latestPaymentAt)
+      .filter((value): value is string | Date => Boolean(value))
+      .sort((left, right) => {
+        const leftTime = left instanceof Date ? left.getTime() : new Date(left).getTime();
+        const rightTime = right instanceof Date ? right.getTime() : new Date(right).getTime();
+        return rightTime - leftTime;
+      })[0];
+    return {
+      interval,
+      totalAmount,
+      totalTransactions: summaries.reduce(
+        (sum, item) => sum + Number(item.totalTransactions ?? 0),
+        0,
+      ),
+      averagePeriodAmount: series.length
+        ? Number((series.reduce((sum, item) => sum + item.amount, 0) / series.length).toFixed(2))
+        : 0,
+      latestPaymentAt,
+      series,
+      byMethod: Array.from(methods.entries())
+        .map(([method, values]) => ({ method, ...values }))
+        .sort((left, right) => right.amount - left.amount),
+    };
   }
 
   async getPaymentReceipt(paymentNo: string) {
     const invoice: any = await this.invoiceRepository.findPaymentByNo(paymentNo);
-    if (!invoice) throw new BusinessException('4040', 'Payment not found');
-    const payment = invoice.payments?.find(
-      (item: any) => item.paymentNo === paymentNo,
-    );
+    if (invoice) {
+      const payment = invoice.payments?.find(
+        (item: any) => item.paymentNo === paymentNo,
+      );
+      if (!payment) throw new BusinessException('4040', 'Payment not found');
+      return {
+        receiptNo: payment.paymentNo,
+        invoiceId: invoice._id,
+        invoiceNo: invoice.invoiceNo,
+        workOrderNo: invoice.workOrderNo,
+        billingParty: invoice.billingParty,
+        vehicleSnapshot: invoice.vehicleSnapshot,
+        payment,
+        issuedAt: payment.paidAt,
+      };
+    }
+
+    const payment: any = await this.workOrderPaymentRepository.findByPaymentNo(paymentNo);
     if (!payment) throw new BusinessException('4040', 'Payment not found');
+    const workOrder: any = await this.workOrderService.getWorkOrderByNo(payment.workOrderNo);
+    const linkedInvoice: any = await this.findInvoiceForWorkOrder(workOrder);
+    const vehicle = workOrder.vehicleId;
     return {
       receiptNo: payment.paymentNo,
-      invoiceId: invoice._id,
-      invoiceNo: invoice.invoiceNo,
-      workOrderNo: invoice.workOrderNo,
-      billingParty: invoice.billingParty,
-      vehicleSnapshot: invoice.vehicleSnapshot,
+      invoiceId: linkedInvoice?._id,
+      invoiceNo: linkedInvoice?.invoiceNo ?? 'ก่อนออก Invoice',
+      workOrderNo: payment.workOrderNo,
+      billingParty: linkedInvoice?.billingParty ?? {
+        name:
+          vehicle?.billingName ||
+          [vehicle?.firstname, vehicle?.lastname].filter(Boolean).join(' ') ||
+          undefined,
+        phone: vehicle?.phoneNumber,
+        taxId: vehicle?.taxId,
+        address: vehicle?.billingAddress,
+        branchNo: vehicle?.branchNo,
+      },
+      vehicleSnapshot: linkedInvoice?.vehicleSnapshot ?? {
+        licensePlate: vehicle?.licensePlate,
+        province: vehicle?.province,
+        brand: vehicle?.vehicle?.brand,
+        model: vehicle?.vehicle?.model,
+      },
       payment,
       issuedAt: payment.paidAt,
     };
@@ -741,6 +1318,17 @@ export class BillingService {
     try {
       let result: any;
       await session.withTransaction(async () => {
+        if (dto.idempotencyKey) {
+          const existing = await this.invoiceRepository.findPaymentByIdempotencyKey(
+            dto.idempotencyKey,
+            session,
+          );
+          if (existing) {
+            this.assertInvoicePaymentReplayMatches(existing, invoiceId, dto);
+            result = existing;
+            return;
+          }
+        }
         const invoice: any = await this.invoiceRepository.findById(
           invoiceId,
           session,
@@ -751,8 +1339,13 @@ export class BillingService {
             '4001',
             'Void invoice cannot receive payment',
           );
-        const outstanding =
-          Number(invoice.grandTotal) - Number(invoice.paidAmount ?? 0);
+        const refundedAmount = Number(invoice.refundedAmount ?? 0);
+        const outstanding = Math.max(
+          0,
+          Number(invoice.grandTotal) -
+            Number(invoice.paidAmount ?? 0) +
+            refundedAmount,
+        );
         if (dto.amount > outstanding + 0.005)
           throw new BusinessException(
             '4001',
@@ -761,10 +1354,13 @@ export class BillingService {
         const paidAmount = Number(
           (Number(invoice.paidAmount ?? 0) + dto.amount).toFixed(2),
         );
+        const netPaidAmount = paidAmount - refundedAmount;
         const status =
-          paidAmount >= Number(invoice.grandTotal)
+          netPaidAmount >= Number(invoice.grandTotal)
             ? EInvoiceStatus.PAID
-            : EInvoiceStatus.PARTIALLY_PAID;
+            : netPaidAmount > 0
+              ? EInvoiceStatus.PARTIALLY_PAID
+              : EInvoiceStatus.ISSUED;
         const paymentNo = await this.documentNoService.generate(
           EDocumentType.PAYMENT,
         );
@@ -778,62 +1374,202 @@ export class BillingService {
         );
         if (!result)
           throw new BusinessException('5002', 'Failed to record payment');
-        if (status === EInvoiceStatus.PAID) {
-          const workOrder: any = await this.workOrderService.getWorkOrderById(
-            invoice.workOrderId.toString(),
-          );
-          if (workOrder.status !== 'COMPLETED') {
-            await this.workOrderService.closeWorkOrder(
-              invoice.workOrderNo,
-              user,
-              session,
-            );
-          }
-          await this.serviceHistoryRepository.create(
-            {
-              workOrderId: invoice.workOrderId,
-              vehicleId: this.getVehicleId(workOrder.vehicleId),
-              invoiceId: invoice._id,
-              workOrderNo: invoice.workOrderNo,
-              mileage: workOrder.mileage,
-              items: result.items.map((item: any) => ({
-                description: item.description,
-                quantity: item.quantity,
-                amount: item.totalAmount,
-              })),
-              totalAmount: result.grandTotal,
-            },
-            user,
-            session,
-          );
-        }
+        await this.accountingService.postSource({
+          date: new Date(),
+          description: `Invoice payment ${paymentNo}`,
+          sourceType: 'INVOICE_PAYMENT',
+          sourceId: paymentNo,
+          createdBy: user.publicId,
+          lines: [
+            { accountCode: this.cashAccount(dto.method), debit: dto.amount, credit: 0 },
+            { accountCode: '1200', debit: 0, credit: dto.amount },
+          ],
+        }, session);
       });
       return result;
+    } catch (error: unknown) {
+      if (dto.idempotencyKey && this.isDuplicateKey(error)) {
+        const existing = await this.invoiceRepository.findPaymentByIdempotencyKey(
+          dto.idempotencyKey,
+        );
+        if (existing) {
+          this.assertInvoicePaymentReplayMatches(existing, invoiceId, dto);
+          return existing;
+        }
+      }
+      throw error;
     } finally {
       await session.endSession();
     }
   }
 
-  private async hasMatchingIssuedParts(workOrder: any, quotation: any) {
-    const issues: any[] = await this.partIssueRepository.getPartIssueByWorkOrderNo(
-      workOrder.workOrderNo,
+  private assertInvoicePaymentReplayMatches(
+    invoice: any,
+    invoiceId: string,
+    dto: CreatePaymentDto,
+  ): void {
+    const payment = invoice.payments?.find(
+      (item: { idempotencyKey?: string }) => item.idempotencyKey === dto.idempotencyKey,
     );
-    const issuedParts = new Map<string, number>();
-    for (const issue of issues) {
-      if (issue.status === 'CANCELLED') continue;
-      for (const item of issue.items ?? []) {
-        if (item.issuedQty <= 0) continue;
-        const key = item.productId.toString();
-        issuedParts.set(key, (issuedParts.get(key) ?? 0) + item.issuedQty);
-      }
+    if (
+      String(invoice._id) !== String(invoiceId) ||
+      !payment ||
+      !this.paymentRequestMatches(payment, dto)
+    ) {
+      throw new BusinessException('4090', 'Idempotency key was already used for a different payment');
     }
+  }
+
+  private assertPrepaymentReplayMatches(
+    payment: any,
+    workOrderNo: string,
+    dto: CreateWorkOrderPaymentDto,
+  ): void {
+    if (
+      payment.isDeleted ||
+      payment.workOrderNo !== workOrderNo ||
+      payment.type !== dto.type ||
+      !this.paymentRequestMatches(payment, dto)
+    ) {
+      throw new BusinessException('4090', 'Idempotency key was already used for a different payment');
+    }
+  }
+
+  private assertPrepaymentRefundReplayMatches(
+    payment: any,
+    workOrderNo: string,
+    paymentNo: string,
+    dto: CreateRefundDto,
+  ): void {
+    const refund = payment.refunds?.find(
+      (item: { idempotencyKey?: string }) => item.idempotencyKey === dto.idempotencyKey,
+    );
+    if (
+      payment.workOrderNo !== workOrderNo || payment.paymentNo !== paymentNo || !refund ||
+      toMinorUnits(refund.amount) !== toMinorUnits(dto.amount) ||
+      refund.reason !== dto.reason || refund.method !== (dto.method ?? payment.method)
+    ) {
+      throw new BusinessException('4090', 'Idempotency key was already used for a different refund');
+    }
+  }
+
+  private assertInvoiceRefundReplayMatches(invoice: any, invoiceId: string, dto: CreateRefundDto): void {
+    const refund = invoice.refunds?.find(
+      (item: { idempotencyKey?: string }) => item.idempotencyKey === dto.idempotencyKey,
+    );
+    if (
+      String(invoice._id) !== String(invoiceId) || !refund ||
+      toMinorUnits(refund.amount) !== toMinorUnits(dto.amount) ||
+      refund.reason !== dto.reason || refund.method !== (dto.method ?? EPaymentMethod.CASH)
+    ) {
+      throw new BusinessException('4090', 'Idempotency key was already used for a different refund');
+    }
+  }
+
+  private assertCreditTransferReplayMatches(
+    payment: any,
+    workOrderNo: string,
+    paymentNo: string,
+    dto: CreateCustomerCreditTransferDto,
+  ): void {
+    const transfer = payment.creditTransfers?.find(
+      (item: { idempotencyKey?: string }) => item.idempotencyKey === dto.idempotencyKey,
+    );
+    if (
+      payment.workOrderNo !== workOrderNo || payment.paymentNo !== paymentNo || !transfer ||
+      toMinorUnits(transfer.amount) !== toMinorUnits(dto.amount)
+    ) {
+      throw new BusinessException('4090', 'Idempotency key was already used for a different credit transfer');
+    }
+  }
+
+  private paymentRequestMatches(
+    existing: { amount: number; method: EPaymentMethod; reference?: string; note?: string },
+    dto: CreatePaymentDto,
+  ): boolean {
+    return (
+      toMinorUnits(existing.amount) === toMinorUnits(dto.amount) &&
+      existing.method === dto.method &&
+      (existing.reference ?? undefined) === (dto.reference ?? undefined) &&
+      (existing.note ?? undefined) === (dto.note ?? undefined)
+    );
+  }
+
+  private isDuplicateKey(error: unknown): boolean {
+    return typeof error === 'object' && error !== null && 'code' in error && error.code === 11000;
+  }
+
+  private cashAccount(method: EPaymentMethod): string {
+    return method === EPaymentMethod.CASH ? '1000' : '1100';
+  }
+
+  private money(amount: number): number {
+    return roundMoney(amount);
+  }
+
+  private balanceInvoiceJournal(lines: JournalLine[]): JournalLine[] {
+    const debitCents = lines.reduce((sum, line) => sum + toMinorUnits(line.debit), 0);
+    const creditCents = lines.reduce((sum, line) => sum + toMinorUnits(line.credit), 0);
+    const difference = creditCents - debitCents;
+    if (Math.abs(difference) > 2) {
+      throw new BusinessException('4001', 'Invoice amounts do not balance for accounting');
+    }
+    if (difference !== 0) {
+      lines.push({
+        accountCode: '6990',
+        debit: difference > 0 ? difference / 100 : 0,
+        credit: difference < 0 ? -difference / 100 : 0,
+      });
+    }
+    return lines;
+  }
+
+  private async findInvoiceForWorkOrder(
+    workOrder: { _id: { toString(): string }; workOrderNo: string },
+    session?: ClientSession,
+  ) {
+    const invoiceById = await this.invoiceRepository.findByWorkOrderId(
+      workOrder._id.toString(),
+      session,
+    );
+    if (invoiceById) return invoiceById;
+
+    return this.invoiceRepository.findByWorkOrderNo(workOrder.workOrderNo, session);
+  }
+
+  private async findVoidedInvoiceForWorkOrder(
+    workOrder: { _id: { toString(): string }; workOrderNo: string },
+    session?: ClientSession,
+  ) {
+    const invoiceById = await this.invoiceRepository.findVoidedByWorkOrderId(
+      workOrder._id.toString(),
+      session,
+    );
+    if (invoiceById) return invoiceById;
+
+    return this.invoiceRepository.findVoidedByWorkOrderNo(
+      workOrder.workOrderNo,
+      session,
+    );
+  }
+
+  private hasMatchingIssuedParts(issues: any[], quotation: any) {
+    const issuedParts = aggregateBillableIssuedParts(issues);
+    const quotedQuantityByProduct = new Map<string, number>();
     for (const quoteItem of quotation.items ?? []) {
       if (quoteItem.itemType !== EQuotationItemType.PART) continue;
       const key = quoteItem.productId?.toString() ?? '';
-      const issued = issuedParts.get(key);
-      if (issued === undefined) return false;
-      if (issued > quoteItem.quantity) return false;
-      issuedParts.delete(key);
+      quotedQuantityByProduct.set(
+        key,
+        (quotedQuantityByProduct.get(key) ?? 0) + Number(quoteItem.quantity),
+      );
+    }
+    for (const [productId, quotedQuantity] of quotedQuantityByProduct) {
+      const issuedQuantity = issuedParts.get(productId)?.quantity;
+      if (issuedQuantity === undefined || issuedQuantity > quotedQuantity + 0.005) {
+        return false;
+      }
+      issuedParts.delete(productId);
     }
     return issuedParts.size === 0;
   }
@@ -1071,7 +1807,7 @@ export class BillingService {
 
       <table class="payment-table">
         <thead><tr><th>รายการรับชำระ</th><th>วิธีชำระเงิน</th><th>เลขอ้างอิง</th><th>จำนวนเงิน</th></tr></thead>
-        <tbody><tr><td><strong>${escapeHtml(receipt.receiptNo)}</strong><br><span style="color:#64748b;font-size:10px">Payment receipt</span></td><td class="method">${escapeHtml(methodLabel[payment.method] || payment.method || '-')}</td><td>${hasReference ? escapeHtml(payment.reference) : '-'}</td><td class="amount">฿ ${currency(payment.amount)}</td></tr></tbody>
+        <tbody><tr><td><strong>${escapeHtml(receipt.receiptNo)}</strong><br><span style="color:#64748b;font-size:10px">${escapeHtml(payment.type === 'DEPOSIT' ? 'เงินมัดจำ' : payment.type === 'PROGRESS' ? 'รับชำระระหว่างซ่อม' : 'Payment receipt')}</span></td><td class="method">${escapeHtml(methodLabel[payment.method] || payment.method || '-')}</td><td>${hasReference ? escapeHtml(payment.reference) : '-'}</td><td class="amount">฿ ${currency(payment.amount)}</td></tr></tbody>
       </table>
 
       <div class="amount-summary"><div class="amount-box"><span class="label">ยอดรับชำระสุทธิ / AMOUNT RECEIVED</span><span class="amount">฿ ${currency(payment.amount)}</span></div></div>

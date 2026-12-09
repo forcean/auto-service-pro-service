@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { ClientSession, Model, Types } from 'mongoose';
 
 import { AuthUser } from 'src/types/user.type';
 import {
@@ -14,6 +14,8 @@ type AppointmentPayload = {
   customerName: string;
   phoneNumber: string;
   licensePlate?: string;
+  vehicleId?: string;
+  workOrderNo?: string;
   province?: string;
   serviceType: string;
   appointmentType: AppointmentType;
@@ -45,12 +47,23 @@ export class AppointmentRepository {
       .lean();
   }
 
-  async findById(id: string) {
-    return this.model.findById(id).lean();
+  async findById(id: string, session?: ClientSession) {
+    return this.model.findById(id).session(session ?? null).lean();
   }
 
-  async create(payload: AppointmentPayload, user: AuthUser) {
-    const appointment = await this.model.create({
+  findBookedPickupByWorkOrderNo(workOrderNo: string, session?: ClientSession) {
+    return this.model
+      .findOne({
+        workOrderNo,
+        appointmentType: 'VEHICLE_PICKUP',
+        status: 'BOOKED',
+      })
+      .session(session ?? null)
+      .lean();
+  }
+
+  async create(payload: AppointmentPayload, user: AuthUser, session?: ClientSession) {
+    const record = {
       ...payload,
       createdBy: user.publicId,
       updatedBy: user.publicId,
@@ -58,7 +71,10 @@ export class AppointmentRepository {
       ...(payload.notificationStatus !== 'NOT_NOTIFIED'
         ? { notifiedAt: new Date(), notifiedBy: user.publicId }
         : {}),
-    });
+    };
+    const appointment = session
+      ? (await this.model.create([record], { session }))[0]
+      : await this.model.create(record);
     return appointment.toObject();
   }
 
@@ -66,12 +82,13 @@ export class AppointmentRepository {
     id: string,
     payload: AppointmentUpdatePayload,
     user: AuthUser,
+    session?: ClientSession,
   ) {
     return this.model
       .findByIdAndUpdate(
         id,
         { $set: { ...payload, updatedBy: user.publicId } },
-        { new: true },
+        { new: true, session },
       )
       .lean();
   }
@@ -100,6 +117,61 @@ export class AppointmentRepository {
           },
         },
         { new: true },
+      )
+      .lean();
+  }
+
+  async linkWorkOrder(
+    id: string,
+    workOrder: { _id: unknown; workOrderNo: string },
+    vehicleId: string,
+    user: AuthUser,
+    session?: ClientSession,
+  ) {
+    return this.model
+      .findOneAndUpdate(
+        {
+          _id: id,
+          status: 'CHECKED_IN',
+          workOrderId: { $exists: false },
+          workOrderNo: { $exists: false },
+        },
+        {
+          $set: {
+            workOrderId: workOrder._id,
+            workOrderNo: workOrder.workOrderNo,
+            vehicleId: new Types.ObjectId(vehicleId),
+            updatedBy: user.publicId,
+          },
+        },
+        { new: true, session },
+      )
+      .lean();
+  }
+
+  async completePickup(
+    id: string,
+    workOrderNo: string,
+    user: AuthUser,
+    session?: ClientSession,
+  ) {
+    return this.model
+      .findOneAndUpdate(
+        {
+          _id: id,
+          appointmentType: 'VEHICLE_PICKUP',
+          status: 'BOOKED',
+          workOrderNo,
+        },
+        {
+          $set: {
+            status: 'COMPLETED',
+            deliveredAt: new Date(),
+            deliveredBy: user.publicId,
+            updatedBy: user.publicId,
+          },
+        },
+        { new: true, session },
       )
       .lean();
   }

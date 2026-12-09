@@ -15,6 +15,10 @@ export class ServiceHistoryItem {
 
 @Schema({ timestamps: true, collection: 'service_histories' })
 export class ServiceHistoryEntity {
+  /** Operational branch assignment; unset for the current single-branch setup. */
+  @Prop({ type: Types.ObjectId, index: true })
+  branchId?: Types.ObjectId;
+
   @Prop({
     type: Types.ObjectId,
     ref: WorkOrderEntity.name,
@@ -34,10 +38,9 @@ export class ServiceHistoryEntity {
   @Prop({
     type: Types.ObjectId,
     ref: InvoiceEntity.name,
-    required: true,
     index: true,
   })
-  invoiceId!: Types.ObjectId;
+  invoiceId?: Types.ObjectId;
 
   @Prop({ required: true, index: true })
   workOrderNo!: string;
@@ -47,6 +50,9 @@ export class ServiceHistoryEntity {
 
   @Prop({ type: [ServiceHistoryItem], default: [] })
   items!: ServiceHistoryItem[];
+
+  @Prop({ type: [String], default: [] })
+  mechanicNames!: string[];
 
   @Prop({ required: true, min: 0 })
   totalAmount!: number;

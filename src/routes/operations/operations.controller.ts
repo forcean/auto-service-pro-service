@@ -5,7 +5,7 @@ import { BusinessException } from 'src/common/exceptions/business.exception';
 import { PermissionsGuard } from 'src/common/permission/permission.guard';
 import { ResponseMessage, ResponseResultCode } from 'src/common/response/response.decorator';
 import { ResponseInterceptor } from 'src/common/response/response.interceptor';
-import { CloseDailyDto, DailyReportQueryDto } from './dtos/operations.dto';
+import { CloseDailyDto, DailyReportQueryDto, ManagementTrendQueryDto } from './dtos/operations.dto';
 import { OperationsService } from './operations.service';
 
 @Controller('operations')
@@ -13,6 +13,32 @@ import { OperationsService } from './operations.service';
 @UseInterceptors(ResponseInterceptor)
 export class OperationsController {
   constructor(private readonly operationsService: OperationsService) {}
+
+  @Get('home')
+  @ResponseResultCode('2000')
+  @ResponseMessage('Get home workspace successful')
+  getHomeWorkspace(@Req() { authUser }: Request) {
+    this.ensureAuthenticated(authUser);
+    return this.operationsService.getHomeDashboard(authUser!);
+  }
+
+  @Get('control-center')
+  @ResponseResultCode('2000')
+  @ResponseMessage('Get management control center successful')
+  getManagementOverview(@Query() query: DailyReportQueryDto, @Req() { authUser }: Request) {
+    this.ensureAuthenticated(authUser);
+    this.operationsService.ensureLeadership(authUser!);
+    return this.operationsService.getManagementOverview(query.date, authUser!);
+  }
+
+  @Get('trend')
+  @ResponseResultCode('2000')
+  @ResponseMessage('Get management trend successful')
+  getManagementTrend(@Query() query: ManagementTrendQueryDto, @Req() { authUser }: Request) {
+    this.ensureAuthenticated(authUser);
+    this.operationsService.ensureLeadership(authUser!);
+    return this.operationsService.getManagementTrend(query.date, query.days, authUser!);
+  }
 
   @Get('reports/daily')
   @ResponseResultCode('2000')

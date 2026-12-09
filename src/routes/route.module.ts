@@ -18,6 +18,7 @@ import { WarrantyClaimModule } from './warranty-claim/warranty-claim.module';
 import { OperationsModule } from './operations/operations.module';
 import { CustomerCrmModule } from './customer-crm/customer-crm.module';
 import { CustomerModule } from './customer/customer.module';
+import { PurchaseOrderModule } from './purchase-order/purchase-order.module';
 import { AccountingModule } from './accounting/accounting.module';
 import { PlatformAdminModule } from './platform-admin/platform-admin.module';
 
@@ -40,6 +41,7 @@ import { PlatformAdminModule } from './platform-admin/platform-admin.module';
     TaskModule,
     PartIssueModule,
     BillingModule,
+    PurchaseOrderModule,
     AccountingModule,
     PlatformAdminModule,
   ],

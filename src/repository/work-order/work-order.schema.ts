@@ -24,8 +24,8 @@ export class InspectionItem {
 
   @Prop({
     type: String,
-    enum: ['GOOD', 'WARNING', 'BAD'],
-    default: 'GOOD',
+    enum: ['NOT_CHECKED', 'GOOD', 'WARNING', 'BAD'],
+    default: 'NOT_CHECKED',
   })
   status!: string;
 
@@ -33,11 +33,30 @@ export class InspectionItem {
   remark?: string;
 }
 
+@Schema({ _id: false })
+export class CustomerContactLog {
+  @Prop({ type: String, enum: ['PHONE'], required: true })
+  method!: 'PHONE';
+
+  @Prop({ required: true, default: Date.now })
+  contactedAt!: Date;
+
+  @Prop({ required: true })
+  contactedBy!: string;
+
+  @Prop({ maxlength: 500 })
+  note?: string;
+}
+
 @Schema({
   timestamps: true,
   collection: 'work_orders',
 })
 export class WorkOrderEntity {
+  /** Operational branch assignment; unset for the current single-branch setup. */
+  @Prop({ type: Types.ObjectId, index: true })
+  branchId?: Types.ObjectId;
+
   @Prop({
     required: true,
     unique: true,
@@ -52,6 +71,20 @@ export class WorkOrderEntity {
     index: true,
   })
   vehicleId!: Types.ObjectId;
+
+  /** Reception appointment that produced this job; absent for walk-ins/legacy jobs. */
+  @Prop({ type: Types.ObjectId, ref: 'AppointmentEntity', index: true })
+  appointmentId?: Types.ObjectId;
+
+  @Prop({ type: String, enum: ['STANDARD', 'WARRANTY'], default: 'STANDARD', index: true })
+  workOrderType!: 'STANDARD' | 'WARRANTY';
+
+  /** Warranty jobs are operational work but must never be invoiced to the customer. */
+  @Prop({ default: false, index: true })
+  billingExempt!: boolean;
+
+  @Prop({ type: Types.ObjectId, ref: 'WarrantyClaimEntity', index: true })
+  warrantyClaimId?: Types.ObjectId;
 
   @Prop({
     type: String,
@@ -92,11 +125,27 @@ export class WorkOrderEntity {
   @Prop()
   diagnosis?: string;
 
+  @Prop({ type: Date })
+  diagnosisUpdatedAt?: Date;
+
+  @Prop()
+  diagnosisUpdatedBy?: string;
+
+  @Prop({ type: Date })
+  inspectionDataUpdatedAt?: Date;
+
+  @Prop()
+  inspectionDataUpdatedBy?: string;
+
   @Prop()
   customerRemark?: string;
 
   @Prop()
   internalRemark?: string;
+
+  /** Manual record of customer calls made by the service team. */
+  @Prop({ type: [CustomerContactLog], default: [] })
+  customerContactLogs!: CustomerContactLog[];
 
   @Prop({
     type: [String],
@@ -112,6 +161,16 @@ export class WorkOrderEntity {
 
   @Prop()
   expectedFinishDate?: Date;
+
+  @Prop({ type: Date })
+  deliveredAt?: Date;
+
+  @Prop({ type: String })
+  deliveredBy?: string;
+
+  /** Reserved when a pickup is booked and retained when delivery is completed. */
+  @Prop({ type: Types.ObjectId, ref: 'AppointmentEntity' })
+  pickupAppointmentId?: Types.ObjectId;
 
   @Prop({
     type: Types.ObjectId,
@@ -151,7 +210,4 @@ export class WorkOrderEntity {
 
 export const WorkOrderSchema = SchemaFactory.createForClass(WorkOrderEntity);
 
-WorkOrderSchema.index({ workOrderNo: 1 });
-WorkOrderSchema.index({ vehicleId: 1 });
-WorkOrderSchema.index({ status: 1 });
 WorkOrderSchema.index({ createdAt: -1 });

@@ -23,6 +23,7 @@ import { BusinessException } from 'src/common/exceptions/business.exception';
 import { BillingService } from './billing.service';
 import {
   CreatePaymentDto,
+  CreateCustomerCreditTransferDto,
   CreateRefundDto,
   CreateWorkOrderPaymentDto,
   InvoiceListQueryDto,
@@ -96,6 +97,48 @@ export class BillingController {
       throw new BusinessException('4013', 'No auth user found');
     return this.billingService.recordWorkOrderPayment(
       workOrderNo,
+      dto,
+      req.authUser,
+    );
+  }
+
+  @Post('work-orders/:workOrderNo/prepayments/:paymentNo/customer-credits')
+  @Permissions('create:payment')
+  @UseInterceptors(ResponseInterceptor)
+  @ResponseResultCode('2000')
+  @ResponseMessage('Customer credit transfer successful')
+  carryPrepaymentToCustomerCredit(
+    @Param('workOrderNo') workOrderNo: string,
+    @Param('paymentNo') paymentNo: string,
+    @Body() dto: CreateCustomerCreditTransferDto,
+    @Req() req: Request,
+  ) {
+    if (!req.authUser)
+      throw new BusinessException('4013', 'No auth user found');
+    return this.billingService.carryWorkOrderPrepaymentToCustomerCredit(
+      workOrderNo,
+      paymentNo,
+      dto,
+      req.authUser,
+    );
+  }
+
+  @Post('work-orders/:workOrderNo/prepayments/:paymentNo/refunds')
+  @Permissions('create:refund')
+  @UseInterceptors(ResponseInterceptor)
+  @ResponseResultCode('2000')
+  @ResponseMessage('Work order prepayment refund recorded successfully')
+  refundWorkOrderPrepayment(
+    @Param('workOrderNo') workOrderNo: string,
+    @Param('paymentNo') paymentNo: string,
+    @Body() dto: CreateRefundDto,
+    @Req() req: Request,
+  ) {
+    if (!req.authUser)
+      throw new BusinessException('4013', 'No auth user found');
+    return this.billingService.refundWorkOrderPrepayment(
+      workOrderNo,
+      paymentNo,
       dto,
       req.authUser,
     );

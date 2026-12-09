@@ -72,6 +72,12 @@ export class CreateQuotationDto {
   @Min(0)
   taxPercent?: number;
 
+  @ValidateIf((quotation) => quotation.includeVat === false)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(500)
+  taxExemptReason?: string;
+
   @IsOptional()
   @IsNumber()
   @Min(0)
@@ -96,10 +102,29 @@ export class UpdateQuotationDto extends CreateQuotationDto {}
 
 export class CreateQuotationRevisionDto extends PartialType(CreateQuotationDto) {
   @IsOptional()
+  @IsMongoId()
+  additionalProblemId?: string;
+
+  @IsOptional()
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => CreateQuotationItemDto)
   additionalItems?: CreateQuotationItemDto[];
+
+  /** Required when a customer accepts only part of a pending quotation. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  customerName?: string;
+
+  @IsOptional()
+  @IsEnum(EApprovalMethod)
+  method?: EApprovalMethod;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  note?: string;
 }
 
 export class getQuotationWithPaginationDto extends PaginationQuery {
@@ -121,6 +146,15 @@ export class RejectQuotationDto {
   @IsNotEmpty()
   @MaxLength(500)
   reason!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  customerName?: string;
+
+  @IsOptional()
+  @IsEnum(EApprovalMethod)
+  method?: EApprovalMethod;
 }
 
 export class ApproveQuotationDto {

@@ -2,11 +2,13 @@ import {
   IsArray,
   IsBoolean,
   IsEnum,
+  IsIn,
   IsMongoId,
   IsNotEmpty,
   IsNumber,
   IsOptional,
   IsString,
+  MaxLength,
   IsUppercase,
   Matches,
   Min,
@@ -97,8 +99,9 @@ export class CreatePartIssueDto {
   })
   taskNo!: string;
 
+  @IsOptional()
   @IsMongoId()
-  quotationId!: string;
+  quotationId?: string;
 
   @IsArray()
   @IsNotEmpty()
@@ -164,6 +167,33 @@ export class CancelPartIssueDto {
   remark!: string;
 }
 
+export class ReturnPartIssueItemDto {
+  @IsMongoId()
+  productId!: string;
+
+  @IsNumber()
+  @Min(1)
+  returnedQty!: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  remark?: string;
+}
+
+export class ReturnPartIssueDto {
+  @IsArray()
+  @IsNotEmpty()
+  @ValidateNested({ each: true })
+  @Type(() => ReturnPartIssueItemDto)
+  items!: ReturnPartIssueItemDto[];
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  remark?: string;
+}
+
 /**
  * ============================================================
  * Get Part Issues
@@ -195,8 +225,10 @@ export class GetPartIssueWithPaginationDto extends PaginationQuery {
   taskNo?: string;
 
   @IsOptional()
-  @IsEnum(EPartIssueStatus)
-  status?: EPartIssueStatus;
+  @IsString()
+  @IsUppercase()
+  @IsIn([...Object.values(EPartIssueStatus), 'OPEN'])
+  status?: EPartIssueStatus | 'OPEN';
 
   @IsOptional()
   @IsEnum(EPartIssueReason)
@@ -206,4 +238,9 @@ export class GetPartIssueWithPaginationDto extends PaginationQuery {
   @IsString()
   @IsUppercase()
   sku?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  search?: string;
 }

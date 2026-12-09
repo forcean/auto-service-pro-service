@@ -3,6 +3,7 @@ import {
   IsDate,
   IsIn,
   IsInt,
+  IsMongoId,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -36,6 +37,16 @@ export class CreateAppointmentDto {
   @IsString()
   @MaxLength(40)
   licensePlate?: string;
+
+  @IsOptional()
+  @IsMongoId()
+  vehicleId?: string;
+
+  /** Required only when creating a vehicle-pickup appointment for an existing job. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  workOrderNo?: string;
 
   @IsOptional()
   @IsString()
@@ -88,6 +99,15 @@ export class UpdateAppointmentDto {
   @IsString()
   @MaxLength(40)
   licensePlate?: string;
+
+  @IsOptional()
+  @IsMongoId()
+  vehicleId?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  workOrderNo?: string;
 
   @IsOptional()
   @IsString()

@@ -65,7 +65,10 @@ export class PartIssueItem {
   })
   issuedQty!: number;
 
-  @Prop({ enum: EPartIssueReason, required: true })
+  @Prop({ type: Number, required: true, min: 0, default: 0 })
+  returnedQty!: number;
+
+  @Prop({ type: String, enum: EPartIssueReason, required: true })
   reason!: EPartIssueReason;
 
   @Prop({ required: true, default: false })
@@ -85,6 +88,10 @@ export const PartIssueItemSchema = SchemaFactory.createForClass(PartIssueItem);
   timestamps: true,
 })
 export class PartIssueEntity {
+  /** Operational branch assignment; unset for the current single-branch setup. */
+  @Prop({ type: Types.ObjectId, index: true })
+  branchId?: Types.ObjectId;
+
   @Prop({
     required: true,
     unique: true,
@@ -106,11 +113,11 @@ export class PartIssueEntity {
   })
   taskNo!: string;
 
-  @Prop({ type: Types.ObjectId, ref: QuotationEntity.name, required: true, index: true })
-  quotationId!: Types.ObjectId;
+  @Prop({ type: Types.ObjectId, ref: QuotationEntity.name, index: true })
+  quotationId?: Types.ObjectId;
 
-  @Prop({ required: true, index: true })
-  quotationNo!: string;
+  @Prop({ index: true })
+  quotationNo?: string;
 
   @Prop({
     type: [PartIssueItemSchema],
@@ -120,6 +127,7 @@ export class PartIssueEntity {
   items!: PartIssueItem[];
 
   @Prop({
+    type: String,
     enum: EPartIssueStatus,
     required: true,
     default: EPartIssueStatus.REQUESTED,
@@ -152,6 +160,7 @@ export class PartIssueEntity {
   issuedAt?: Date;
 
   @Prop({
+    type: String,
     enum: EPartIssueReason,
   })
   reason?: EPartIssueReason;

@@ -42,4 +42,36 @@ describe('OperationsService', () => {
       unclassifiedRefunds: 20,
     }), manager);
   });
+
+  it('builds the shared home workspace with Bangkok-day boundaries and the authenticated role', async () => {
+    const operationsRepository = {
+      getHomeDashboard: jest.fn().mockResolvedValue({ businessDate: '2026-11-23' }),
+    };
+    const service = new OperationsService(
+      operationsRepository as any,
+      {} as any,
+    );
+
+    const result = await service.getHomeDashboard(manager);
+
+    expect(result).toEqual({ businessDate: '2026-11-23' });
+    expect(operationsRepository.getHomeDashboard).toHaveBeenCalledWith(
+      expect.any(Date),
+      expect.any(Date),
+      expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      manager,
+    );
+  });
+
+  it('denies management control-center data to a non-leadership role', async () => {
+    const service = new OperationsService({} as any, {} as any);
+    const accountant = { ...manager, role: 'ACC' };
+
+    await expect(service.getManagementOverview('2026-11-23', accountant)).rejects.toMatchObject({
+      resultCode: '4030',
+      response: {
+        developerMessage: 'System owner, admin, or manager access is required',
+      },
+    });
+  });
 });

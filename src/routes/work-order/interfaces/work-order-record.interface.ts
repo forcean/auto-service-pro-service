@@ -27,6 +27,12 @@ export interface IWorkOrderRecord {
   diagnosis?: string;
   customerRemark?: string;
   internalRemark?: string;
+  customerContactLogs?: Array<{
+    method: 'PHONE';
+    contactedAt: Date;
+    contactedBy: string;
+    note?: string;
+  }>;
   images?: string[];
   expectedFinishDate?: Date;
   isDeleted: boolean;

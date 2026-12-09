@@ -19,16 +19,34 @@ export class ServiceHistoryRepository {
     _user: AuthUser,
     session?: ClientSession,
   ) {
-    const [history] = await this.model.create([payload], { session });
+    const [history] = await this.model.create(
+      [{
+        ...payload,
+        workOrderId: new Types.ObjectId(String(payload["workOrderId"])),
+        vehicleId: new Types.ObjectId(String(payload["vehicleId"])),
+      }],
+      { session },
+    );
     return history;
   }
 
-  async findByWorkOrder(workOrderId: string) {
+  async findByWorkOrder(workOrderId: string, session?: ClientSession) {
     return this.model
       .findOne({
-        workOrderId: new Types.ObjectId(workOrderId),
-        isDeleted: false,
+        $or: [
+          { workOrderId: new Types.ObjectId(workOrderId) },
+          {
+            $expr: {
+              $eq: [
+                { $convert: { input: "$workOrderId", to: "string", onError: null, onNull: null } },
+                workOrderId,
+              ],
+            },
+          },
+        ],
+        isDeleted: { $ne: true },
       })
+      .session(session ?? null)
       .lean();
   }
 
@@ -37,7 +55,7 @@ export class ServiceHistoryRepository {
 
     return this.model
       .find({
-        isDeleted: false,
+        isDeleted: { $ne: true },
         // New records store only the ObjectId. Older records were written
         // while the work order relation was populated, leaving the complete
         // vehicle object in this field. Keep both forms readable until the
@@ -45,6 +63,24 @@ export class ServiceHistoryRepository {
         $or: [
           { vehicleId: normalizedVehicleId },
           { 'vehicleId._id': normalizedVehicleId },
+          {
+            $expr: {
+              $or: [
+                {
+                  $eq: [
+                    { $convert: { input: "$vehicleId", to: "string", onError: null, onNull: null } },
+                    vehicleId,
+                  ],
+                },
+                {
+                  $eq: [
+                    { $convert: { input: "$vehicleId._id", to: "string", onError: null, onNull: null } },
+                    vehicleId,
+                  ],
+                },
+              ],
+            },
+          },
         ],
       })
       .populate({

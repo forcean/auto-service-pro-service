@@ -2,6 +2,8 @@ import { Controller, Get, Param, Query, Req, UseGuards, UseInterceptors } from '
 import type { Request } from 'express';
 
 import { BusinessException } from 'src/common/exceptions/business.exception';
+import { sanitizeCustomerDataForRole } from 'src/common/privacy/customer-data.util';
+import { Permissions } from 'src/common/permission/permission.decorator';
 import { PermissionsGuard } from 'src/common/permission/permission.guard';
 import { ResponseMessage, ResponseResultCode } from 'src/common/response/response.decorator';
 import { ResponseInterceptor } from 'src/common/response/response.interceptor';
@@ -15,19 +17,23 @@ export class CustomerCrmController {
   constructor(private readonly customerCrmService: CustomerCrmService) {}
 
   @Get()
+  @Permissions('view:customer-crm')
   @ResponseResultCode('2000')
   @ResponseMessage('Get customer CRM successful')
-  getCustomers(@Query() query: CustomerCrmListQueryDto, @Req() { authUser }: Request) {
+  async getCustomers(@Query() query: CustomerCrmListQueryDto, @Req() { authUser }: Request) {
     this.ensureAuthenticated(authUser);
-    return this.customerCrmService.findCustomers(query);
+    const result = await this.customerCrmService.findCustomers(query);
+    return sanitizeCustomerDataForRole(result, authUser!.role);
   }
 
   @Get(':phoneNumber')
+  @Permissions('view:customer-crm')
   @ResponseResultCode('2000')
   @ResponseMessage('Get customer profile successful')
-  getCustomer(@Param('phoneNumber') phoneNumber: string, @Req() { authUser }: Request) {
+  async getCustomer(@Param('phoneNumber') phoneNumber: string, @Req() { authUser }: Request) {
     this.ensureAuthenticated(authUser);
-    return this.customerCrmService.findCustomerDetail(phoneNumber);
+    const result = await this.customerCrmService.findCustomerDetail(phoneNumber);
+    return sanitizeCustomerDataForRole(result, authUser!.role);
   }
 
   private ensureAuthenticated(authUser: Request['authUser']): asserts authUser {

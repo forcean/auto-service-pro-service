@@ -38,10 +38,16 @@ export class InvoiceItem {
 
   @Prop()
   sourcePartIssueNo?: string;
+
+  @Prop({ type: [String], default: [] })
+  sourcePartIssueNos?: string[];
 }
 
 @Schema({ _id: false })
 export class PaymentRecord {
+  @Prop()
+  idempotencyKey?: string;
+
   @Prop({ required: true, unique: false })
   paymentNo!: string;
 
@@ -65,6 +71,9 @@ export class PaymentRecord {
 
 @Schema({ _id: false })
 export class RefundRecord {
+  @Prop()
+  idempotencyKey?: string;
+
   @Prop({ required: true })
   refundNo!: string;
 
@@ -122,7 +131,7 @@ export class VehicleSnapshot {
 @Schema({ _id: false })
 export class InvoiceAuditEvent {
   @Prop({ required: true })
-  action!: 'ISSUED' | 'PREPAYMENT_APPLIED' | 'PAYMENT_RECEIVED' | 'VOIDED' | 'REFUNDED';
+  action!: 'ISSUED' | 'PREPAYMENT_APPLIED' | 'CUSTOMER_CREDIT_APPLIED' | 'PAYMENT_RECEIVED' | 'VOIDED' | 'REFUNDED' | 'REISSUED';
 
   @Prop()
   referenceNo?: string;
@@ -149,14 +158,26 @@ export class AppliedPrepayment {
   amount!: number;
 }
 
+@Schema({ _id: false })
+export class AppliedCustomerCredit {
+  @Prop({ required: true })
+  creditNo!: string;
+
+  @Prop({ required: true, min: 0.01 })
+  amount!: number;
+}
+
 @Schema({ timestamps: true, collection: 'invoices' })
 export class InvoiceEntity {
+  /** Operational branch assignment; unset for the current single-branch setup. */
+  @Prop({ type: Types.ObjectId, index: true })
+  branchId?: Types.ObjectId;
+
   @Prop({ required: true, unique: true, index: true }) invoiceNo!: string;
   @Prop({
     type: Types.ObjectId,
     ref: WorkOrderEntity.name,
     required: true,
-    index: true,
   })
   workOrderId!: Types.ObjectId;
 
@@ -198,6 +219,15 @@ export class InvoiceEntity {
   @Prop({ default: 0 })
   vatAmount!: number;
 
+  @Prop({ default: true })
+  includeVat!: boolean;
+
+  @Prop({ default: 7 })
+  taxPercent!: number;
+
+  @Prop({ maxlength: 500 })
+  taxExemptReason?: string;
+
   @Prop({ default: 0 })
   grandTotal!: number;
 
@@ -209,6 +239,12 @@ export class InvoiceEntity {
 
   @Prop({ type: [AppliedPrepayment], default: [] })
   appliedPrepayments!: AppliedPrepayment[];
+
+  @Prop({ default: 0 })
+  customerCreditAppliedAmount!: number;
+
+  @Prop({ type: [AppliedCustomerCredit], default: [] })
+  appliedCustomerCredits!: AppliedCustomerCredit[];
 
   @Prop({ type: [PaymentRecord], default: [] }) payments!: PaymentRecord[];
 
@@ -235,4 +271,15 @@ InvoiceSchema.index(
   { workOrderId: 1 },
   { unique: true, partialFilterExpression: { isDeleted: false } },
 );
+InvoiceSchema.index(
+  { 'refunds.idempotencyKey': 1 },
+  { unique: true, partialFilterExpression: { 'refunds.idempotencyKey': { $type: 'string' } } },
+);
 InvoiceSchema.index({ status: 1, createdAt: -1 });
+InvoiceSchema.index(
+  { 'payments.idempotencyKey': 1 },
+  {
+    unique: true,
+    partialFilterExpression: { 'payments.idempotencyKey': { $type: 'string' } },
+  },
+);

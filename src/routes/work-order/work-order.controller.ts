@@ -20,11 +20,13 @@ import {
 } from 'src/common/response/response.decorator';
 import type { Request } from 'express';
 import { BusinessException } from 'src/common/exceptions/business.exception';
+import { sanitizeCustomerDataForRole } from 'src/common/privacy/customer-data.util';
 import {
   CreateWorkOrderDto,
   GetWorkOrdersWithPaginationDto,
   UpdateWorkOrderDto,
   UpdateWorkOrderStatusDto,
+  RecordCustomerContactDto,
 } from './dtos/work-order.dto';
 import { ParseSortPipe } from 'src/common/pipes/parse-sort.pipe';
 import type { SortCriterial } from 'src/common/pipes/parse-sort.pipe';
@@ -90,6 +92,23 @@ export class WorkOrderController {
     );
   }
 
+  @Post('/:workOrderNo/customer-contact')
+  @UseGuards(PermissionsGuard)
+  @Permissions('update:work-order')
+  @UseInterceptors(ResponseInterceptor)
+  @ResponseResultCode('2000')
+  @ResponseMessage('Customer phone contact recorded successfully')
+  async recordCustomerContact(
+    @Param('workOrderNo') workOrderNo: string,
+    @Body() dto: RecordCustomerContactDto,
+    @Req() { authUser }: Request,
+  ) {
+    if (!authUser) {
+      throw new BusinessException('4013', 'No auth user found');
+    }
+    return this.workOrderService.recordCustomerContact(workOrderNo, authUser, dto.note);
+  }
+
   @Post('/:workOrderNo/delete')
   @UseGuards(PermissionsGuard)
   @Permissions('delete:work-order')
@@ -139,7 +158,20 @@ export class WorkOrderController {
       throw new BusinessException('4013', 'No auth user found');
     }
 
-    return this.workOrderService.getWorkOrdersWithPagination(query, sortBy);
+    const result = await this.workOrderService.getWorkOrdersWithPagination(query, sortBy, authUser);
+    if (authUser.role === 'STC') {
+      return sanitizeCustomerDataForRole(
+        { ...result, data: result.data.map((order) => this.stockWorkOrderView(order)) },
+        authUser.role,
+      );
+    }
+    if (authUser.role === 'MEC') {
+      return sanitizeCustomerDataForRole(
+        { ...result, data: result.data.map((order) => this.mechanicWorkOrderView(order)) },
+        authUser.role,
+      );
+    }
+    return sanitizeCustomerDataForRole(result, authUser.role);
   }
 
   @Get('/:workOrderNo')
@@ -156,6 +188,78 @@ export class WorkOrderController {
       throw new BusinessException('4013', 'No auth user found');
     }
 
-    return this.workOrderService.getWorkOrderByNo(workOrderNo);
+    const order = await this.workOrderService.getWorkOrderForUser(workOrderNo, authUser);
+    if (authUser.role === 'STC') {
+      return sanitizeCustomerDataForRole(this.stockWorkOrderView(order), authUser.role);
+    }
+    if (authUser.role === 'MEC') {
+      return sanitizeCustomerDataForRole(this.mechanicWorkOrderView(order), authUser.role);
+    }
+    return sanitizeCustomerDataForRole(order, authUser.role);
+  }
+
+  private mechanicWorkOrderView(order: Record<string, unknown>) {
+    const { vehicle: rawVehicle, vehicleId: _vehicleId, ...safeOrder } = order;
+    const raw = rawVehicle ?? order.vehicleId;
+    const vehicle = raw && typeof raw === 'object' ? raw as Record<string, unknown> : null;
+    return {
+      ...safeOrder,
+      vehicle: vehicle
+        ? {
+            _id: vehicle._id,
+            firstname: vehicle.firstname,
+            lastname: vehicle.lastname,
+            billingName: vehicle.billingName,
+            licensePlate: vehicle.licensePlate,
+            province: vehicle.province,
+            vin: vehicle.vin,
+            vehicle: vehicle.vehicle,
+            engine_no: vehicle.engine_no,
+            color: vehicle.color,
+            mileage: vehicle.mileage,
+            registrationDt: vehicle.registrationDt,
+          }
+        : undefined,
+    };
+  }
+
+  private stockWorkOrderView(order: {
+    _id?: unknown;
+    workOrderNo: string;
+    status?: unknown;
+    workOrderType?: unknown;
+    checkInDate?: unknown;
+    expectedFinishDate?: unknown;
+    progress?: unknown;
+    taskSummary?: unknown;
+    vehicle?: unknown;
+    vehicleId?: unknown;
+  }) {
+    const rawVehicle = order.vehicle ?? order.vehicleId;
+    const vehicle = rawVehicle && typeof rawVehicle === 'object'
+      ? rawVehicle as Record<string, unknown> : null;
+    const vehicleView = vehicle
+      ? {
+          _id: vehicle._id,
+          firstname: vehicle.firstname,
+          lastname: vehicle.lastname,
+          billingName: vehicle.billingName,
+          licensePlate: vehicle.licensePlate,
+          province: vehicle.province,
+          vin: vehicle.vin,
+          vehicle: vehicle.vehicle,
+        }
+      : undefined;
+    return {
+      _id: order._id,
+      workOrderNo: order.workOrderNo,
+      status: order.status,
+      workOrderType: order.workOrderType,
+      checkInDate: order.checkInDate,
+      expectedFinishDate: order.expectedFinishDate,
+      progress: order.progress,
+      taskSummary: order.taskSummary,
+      vehicle: vehicleView,
+    };
   }
 }

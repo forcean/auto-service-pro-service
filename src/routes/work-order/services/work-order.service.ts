@@ -15,9 +15,17 @@ import { SortCriterial } from 'src/common/pipes/parse-sort.pipe';
 import { getPagination } from 'src/common/utils/pagination.util';
 import { WorkOrderTaskRepository } from 'src/repository/work-order-task/work-order-task.repository';
 import { InvoiceRepository } from 'src/repository/invoice/invoice.repository';
-import { calculateWorkOrderProgress } from '../utils/work-order-progress.util';
+import {
+  calculateWorkOrderProgress,
+  getActiveRequiredExecutionTasks,
+} from '../utils/work-order-progress.util';
+import { ETaskStatus } from 'src/routes/task/enums/task.enum';
 import { CustomersVehicleRepository } from 'src/repository/customers-vehicle/customers-vehicle.repository';
+import { ServiceHistoryRepository } from 'src/repository/service-history/service-history.repository';
+import { WorkOrderPaymentRepository } from 'src/repository/work-order-payment/work-order-payment.repository';
+import { PartIssueRepository } from 'src/repository/part-issue/part-issue.repository';
 import { EVehicleStatus } from 'src/routes/vehicles-management/enums/customers-vehicle.enum';
+import { UsersRepository } from 'src/repository/users/users.repository';
 
 @Injectable()
 export class WorkOrderService {
@@ -32,6 +40,14 @@ export class WorkOrderService {
     private readonly invoiceRepository: InvoiceRepository,
     @Inject(CustomersVehicleRepository)
     private readonly customersVehicleRepository: CustomersVehicleRepository,
+    @Inject(ServiceHistoryRepository)
+    private readonly serviceHistoryRepository: ServiceHistoryRepository,
+    @Inject(WorkOrderPaymentRepository)
+    private readonly workOrderPaymentRepository: WorkOrderPaymentRepository,
+    @Inject(PartIssueRepository)
+    private readonly partIssueRepository: PartIssueRepository,
+    @Inject(UsersRepository)
+    private readonly usersRepository: UsersRepository,
   ) {}
 
   // insert new work order
@@ -39,8 +55,16 @@ export class WorkOrderService {
     payload: CreateWorkOrderDto,
     user: AuthUser,
     session?: ClientSession,
+    systemFields?: {
+      appointmentId?: string;
+      workOrderType?: 'STANDARD' | 'WARRANTY';
+      billingExempt?: boolean;
+      warrantyClaimId?: string;
+      status?: EWorkOrderStatus;
+    },
   ) {
     try {
+      await this.validateAdvisor(payload.advisor);
       const workOrderNo = await this.documentNoService.generate(
         EDocumentType.WORK_ORDER,
       );
@@ -50,6 +74,7 @@ export class WorkOrderService {
         workOrderNo,
         user,
         session,
+        systemFields,
       );
 
       if (!workOrder) {
@@ -58,7 +83,7 @@ export class WorkOrderService {
 
       await this.syncVehicleStatus(
         workOrder.vehicleId.toString(),
-        EWorkOrderStatus.OPEN,
+        systemFields?.status ?? EWorkOrderStatus.OPEN,
         user,
         session,
       );
@@ -67,6 +92,20 @@ export class WorkOrderService {
     } catch (error) {
       throw error;
     }
+  }
+
+  async createWarrantyWorkOrder(
+    payload: CreateWorkOrderDto,
+    warrantyClaimId: string,
+    user: AuthUser,
+    session?: ClientSession,
+  ) {
+    return this.createWorkOrder(payload, user, session, {
+      workOrderType: 'WARRANTY',
+      billingExempt: true,
+      warrantyClaimId,
+      status: EWorkOrderStatus.WAITING_ASSIGNMENT,
+    });
   }
 
   async getWorkOrderById(id: string) {
@@ -84,10 +123,10 @@ export class WorkOrderService {
   }
 
   // call work order with work order number
-  async getWorkOrderByNo(workOrderNo: string) {
+  async getWorkOrderByNo(workOrderNo: string, session?: ClientSession) {
     try {
       const workOrder =
-        await this.workOrderRepository.getByWorkOrderNo(workOrderNo);
+        await this.workOrderRepository.getByWorkOrderNo(workOrderNo, session);
 
       if (!workOrder) {
         throw new BusinessException('4040', 'Work order not found');
@@ -99,6 +138,17 @@ export class WorkOrderService {
     }
   }
 
+  async getWorkOrderForUser(workOrderNo: string, user: AuthUser) {
+    if (user.role === 'MEC') {
+      const userId = String((user as AuthUser & { _id?: unknown })._id ?? user.id);
+      const assignedWorkOrderNos = await this.taskRepository.getAssignedWorkOrderNos(userId);
+      if (!assignedWorkOrderNos.includes(workOrderNo)) {
+        throw new BusinessException('4040', 'Work order not found');
+      }
+    }
+    return this.getWorkOrderByNo(workOrderNo);
+  }
+
   //  update data for work order
   async updateWorkOrder(
     workOrderNo: string,
@@ -108,6 +158,7 @@ export class WorkOrderService {
   ) {
     try {
       await this.getWorkOrderByNo(workOrderNo);
+      await this.validateAdvisor(payload.advisor);
       const workOrder = await this.workOrderRepository.updateWorkOrder(
         workOrderNo,
         payload,
@@ -125,10 +176,32 @@ export class WorkOrderService {
     }
   }
 
+  async recordCustomerContact(workOrderNo: string, user: AuthUser, note?: string) {
+    const workOrder = await this.workOrderRepository.recordCustomerContact(workOrderNo, user, note);
+    if (!workOrder) {
+      throw new BusinessException('4040', 'Work order not found');
+    }
+    return this.withProgress(workOrder);
+  }
+
+  private async validateAdvisor(advisorId?: string): Promise<void> {
+    if (advisorId == null || advisorId === '') return;
+
+    const advisor = await this.usersRepository.getUserById(advisorId);
+    const allowedRoles = new Set(['ADM', 'MNG', 'SO']);
+    if (!advisor || advisor.activeFlag === false || !allowedRoles.has(advisor.role)) {
+      throw new BusinessException(
+        '4001',
+        'Advisor must be an active admin, manager, or service officer',
+      );
+    }
+  }
+
   async updateStatus(
     workOrderNo: string,
     status: EWorkOrderStatus,
     user: AuthUser,
+    session?: ClientSession,
   ) {
     try {
       if (status === EWorkOrderStatus.COMPLETED) {
@@ -137,12 +210,42 @@ export class WorkOrderService {
           'Completed work order cannot be updated',
         );
       }
-      const foundWorkOrder = await this.getWorkOrderByNo(workOrderNo);
+      const foundWorkOrder = await this.getWorkOrderByNo(workOrderNo, session);
+      if (status === EWorkOrderStatus.QC_APPROVED &&
+          user.role !== 'ADM' && user.role !== 'MNG') {
+        throw new BusinessException('4030', 'Admin or manager approval is required');
+      }
+      const isResumingAdditionalProblemWork =
+        (foundWorkOrder.status === EWorkOrderStatus.HOLD ||
+          foundWorkOrder.status === EWorkOrderStatus.WAITING_ADDITIONAL_APPROVAL) &&
+        (status === EWorkOrderStatus.IN_PROGRESS ||
+          status === EWorkOrderStatus.REWORK);
+      if (
+        isResumingAdditionalProblemWork &&
+        await this.taskRepository.hasPendingAdditionalProblems(workOrderNo, session)
+      ) {
+        throw new BusinessException('4001', 'Resolve the pending additional problem before resuming this work order');
+      }
+      if (
+        status === EWorkOrderStatus.WAITING_QC &&
+        foundWorkOrder.status === EWorkOrderStatus.WAITING_QC
+      ) {
+        return foundWorkOrder;
+      }
       this.validateStatusTransition(foundWorkOrder.status, status);
+      if (status === EWorkOrderStatus.WAITING_QC) {
+        await this.ensureRequiredTasksSubmittedForQc(workOrderNo);
+      } else if (
+        status === EWorkOrderStatus.QC_APPROVED ||
+        status === EWorkOrderStatus.READY_DELIVERY
+      ) {
+        await this.ensureRequiredTasksFinished(workOrderNo);
+      }
       const workOrder = await this.workOrderRepository.updateStatus(
         foundWorkOrder._id.toString(),
         status,
         user,
+        session,
       );
 
       if (!workOrder) {
@@ -156,11 +259,50 @@ export class WorkOrderService {
         this.getVehicleId(foundWorkOrder.vehicleId),
         status,
         user,
+        session,
       );
 
       return workOrder;
     } catch (error) {
       throw error;
+    }
+  }
+
+  private async ensureRequiredTasksFinished(workOrderNo: string): Promise<void> {
+    if (await this.taskRepository.hasPendingAdditionalProblems(workOrderNo)) {
+      throw new BusinessException(
+        '4001',
+        'Resolve all pending additional problems before QC approval or vehicle delivery',
+      );
+    }
+    const tasks = await this.taskRepository.getByWorkOrderNo(workOrderNo);
+    const incompleteTasks = getActiveRequiredExecutionTasks(tasks).filter(
+      (task) => task.status !== ETaskStatus.FINISHED,
+    );
+    if (incompleteTasks.length) {
+      throw new BusinessException(
+        '4001',
+        'All required active work order tasks must be finished before QC approval or vehicle delivery',
+      );
+    }
+  }
+
+  private async ensureRequiredTasksSubmittedForQc(workOrderNo: string): Promise<void> {
+    if (await this.taskRepository.hasPendingAdditionalProblems(workOrderNo)) {
+      throw new BusinessException(
+        '4001',
+        'Resolve all pending additional problems before submitting the work order for QC',
+      );
+    }
+    const tasks = await this.taskRepository.getByWorkOrderNo(workOrderNo);
+    const notSubmitted = getActiveRequiredExecutionTasks(tasks).filter(
+      (task) => task.status !== ETaskStatus.QUALITY_CHECK && task.status !== ETaskStatus.FINISHED,
+    );
+    if (notSubmitted.length) {
+      throw new BusinessException(
+        '4001',
+        'All required active work order tasks must be submitted for QC first',
+      );
     }
   }
 
@@ -187,14 +329,22 @@ export class WorkOrderService {
   async getWorkOrdersWithPagination(
     query: GetWorkOrdersWithPaginationDto,
     sortBy: SortCriterial,
+    user?: AuthUser,
   ) {
     try {
       const { page, limit, skip } = getPagination(query);
+
+      const assignedWorkOrderNos = user?.role === 'MEC'
+        ? await this.taskRepository.getAssignedWorkOrderNos(
+            String((user as AuthUser & { _id?: unknown })._id ?? user.id),
+          )
+        : undefined;
 
       const result = await this.workOrderRepository.findAllWithPaginated(
         { page, limit, skip },
         query,
         sortBy,
+        assignedWorkOrderNos,
       );
 
       const data = await Promise.all(
@@ -265,6 +415,8 @@ export class WorkOrderService {
       ],
       [EWorkOrderStatus.WAITING_ADDITIONAL_APPROVAL]: [
         EWorkOrderStatus.IN_PROGRESS,
+        EWorkOrderStatus.REWORK,
+        EWorkOrderStatus.HOLD,
         EWorkOrderStatus.CANCELLED,
       ],
       [EWorkOrderStatus.WAITING_QC]: [
@@ -274,6 +426,7 @@ export class WorkOrderService {
       ],
       [EWorkOrderStatus.REWORK]: [
         EWorkOrderStatus.IN_PROGRESS,
+        EWorkOrderStatus.HOLD,
         EWorkOrderStatus.CANCELLED,
       ],
       [EWorkOrderStatus.QC_APPROVED]: [
@@ -284,6 +437,7 @@ export class WorkOrderService {
       [EWorkOrderStatus.CANCELLED]: [],
       [EWorkOrderStatus.HOLD]: [
         EWorkOrderStatus.IN_PROGRESS,
+        EWorkOrderStatus.REWORK,
         EWorkOrderStatus.CANCELLED,
       ],
     };
@@ -383,14 +537,71 @@ export class WorkOrderService {
     }
   }
 
-  async closeWorkOrder(workOrderNo: string, user: AuthUser, session?: ClientSession) {
+  async closeWorkOrder(
+    _workOrderNo: string,
+    _user: AuthUser,
+    _session?: ClientSession,
+  ) {
+    throw new BusinessException(
+      '4001',
+      'Work orders must be closed through a vehicle-pickup appointment',
+    );
+  }
+
+  async reservePickupAppointment(
+    workOrderNo: string,
+    pickupAppointmentId: string,
+    user: AuthUser,
+    session?: ClientSession,
+  ): Promise<boolean> {
+    const reserved = await this.workOrderRepository.reservePickupAppointment(
+      workOrderNo,
+      pickupAppointmentId,
+      user,
+      session,
+    );
+    return Boolean(reserved);
+  }
+
+  async releasePickupAppointment(
+    workOrderNo: string,
+    pickupAppointmentId: string,
+    user: AuthUser,
+    session?: ClientSession,
+  ): Promise<void> {
+    await this.workOrderRepository.releasePickupAppointment(
+      workOrderNo,
+      pickupAppointmentId,
+      user,
+      session,
+    );
+  }
+
+  async deliverWorkOrder(
+    workOrderNo: string,
+    user: AuthUser,
+    pickupAppointmentId: string,
+    session?: ClientSession,
+  ) {
     try {
-      ``;
-      const workOrder = await this.getWorkOrderByNo(workOrderNo);
+      if (!pickupAppointmentId?.trim()) {
+        throw new BusinessException(
+          '4001',
+          'A vehicle-pickup appointment is required to close a work order',
+        );
+      }
+      const workOrder = await this.getWorkOrderByNo(workOrderNo, session);
       if (!workOrder) {
         throw new BusinessException('4040', 'not found');
       }
       if (workOrder.status === EWorkOrderStatus.COMPLETED) {
+        const linkedPickupId = this.getVehicleId(
+          (workOrder as { pickupAppointmentId?: unknown }).pickupAppointmentId,
+        );
+        if (pickupAppointmentId && linkedPickupId === pickupAppointmentId) {
+          await this.ensureServiceHistory(workOrder, user, session);
+          return workOrder;
+        }
         throw new BusinessException('4002', 'Work order already completed');
       }
 
@@ -401,22 +612,60 @@ export class WorkOrderService {
         );
       }
 
-      const invoice = await this.invoiceRepository.findByWorkOrderId(
-        workOrder._id.toString(),
+      const reservedPickupId = (workOrder as { pickupAppointmentId?: unknown }).pickupAppointmentId;
+      if (reservedPickupId) {
+        const reservedPickup = this.getVehicleId(reservedPickupId);
+        if (reservedPickup !== pickupAppointmentId) {
+          throw new BusinessException(
+            '4090',
+            'A different vehicle-pickup appointment is linked to this work order',
+          );
+        }
+      }
+
+      await this.ensureRequiredTasksFinished(workOrderNo);
+
+      const partIssues = await this.partIssueRepository.getPartIssueByWorkOrderNo(
+        workOrder.workOrderNo,
         session,
       );
-
-      if (!invoice || invoice.status !== 'PAID') {
+      if (partIssues.some((issue) => issue.status !== 'ISSUED' && issue.status !== 'CANCELLED')) {
         throw new BusinessException(
           '4009',
-          'Paid invoice is required before closing work order',
+          'All part issue requests must be issued or cancelled before vehicle delivery',
         );
       }
 
-      const result = await this.workOrderRepository.updateStatus(
+      const invoice =
+        (await this.invoiceRepository.findByWorkOrderId(workOrder._id.toString(), session)) ??
+        (await this.invoiceRepository.findByWorkOrderNo(workOrder.workOrderNo, session));
+      if (!workOrder.billingExempt && (!invoice || invoice.status !== 'PAID')) {
+        throw new BusinessException('4009', 'Paid invoice is required before closing work order');
+      }
+
+      const prepayments = await this.workOrderPaymentRepository.findByWorkOrderNo(
+        workOrder.workOrderNo,
+        session,
+      );
+      const dispositionDue = prepayments.some(
+        (payment: any) =>
+          Number(payment.amount ?? 0) -
+            Number(payment.allocatedAmount ?? 0) -
+            Number(payment.refundedAmount ?? 0) -
+            Number(payment.creditedAmount ?? 0) >
+          0.005,
+      );
+      if (dispositionDue) {
+        throw new BusinessException(
+          '4009',
+          'All excess work order prepayments must be refunded or carried forward as customer credit before vehicle delivery',
+        );
+      }
+
+      const result = await this.workOrderRepository.markDelivered(
         workOrder._id.toString(),
-        EWorkOrderStatus.COMPLETED,
         user,
+        pickupAppointmentId,
         session,
       );
 
@@ -431,10 +680,84 @@ export class WorkOrderService {
         session,
       );
 
+      await this.ensureServiceHistory(workOrder, user, session);
+
       return result;
     } catch (error) {
       throw error;
     }
+  }
+
+  private async ensureServiceHistory(
+    workOrder: any,
+    user: AuthUser,
+    session?: ClientSession,
+  ) {
+    const existing = await this.serviceHistoryRepository.findByWorkOrder(
+      workOrder._id.toString(),
+      session,
+    );
+    if (existing) return existing;
+
+    const invoice =
+      (await this.invoiceRepository.findByWorkOrderId(
+        workOrder._id.toString(),
+        session,
+      )) ??
+      (await this.invoiceRepository.findByWorkOrderNo(workOrder.workOrderNo, session));
+    const partIssues = await this.partIssueRepository.getPartIssueByWorkOrderNo(
+      workOrder.workOrderNo,
+      session,
+    );
+    const finishedTasks = await this.taskRepository.getServiceHistoryTasksByWorkOrderNos(
+      [workOrder.workOrderNo],
+      session,
+    );
+    const mechanicNames = [
+      ...new Set(
+        finishedTasks.flatMap((task) =>
+          (task.mechanics ?? [])
+            .map((mechanic) => mechanic.mechanicName?.trim())
+            .filter((name): name is string => Boolean(name)),
+        ),
+      ),
+    ];
+    const historyItems = invoice?.items?.map((item: any) => ({
+      description: item.description,
+      quantity: item.quantity,
+      amount: item.totalAmount,
+    })) ?? [
+        ...finishedTasks
+          .filter((task) => task.title?.trim())
+          .map((task) => ({
+            description: task.title.trim(),
+            quantity: 1,
+            amount: 0,
+          })),
+        ...partIssues.flatMap((issue) =>
+          issue.items
+            .filter((item) => Number(item.issuedQty ?? 0) > 0)
+            .map((item) => ({
+              description: item.productName,
+              quantity: item.issuedQty,
+              amount: 0,
+            })),
+        ),
+      ];
+    return this.serviceHistoryRepository.create(
+      {
+        workOrderId: workOrder._id,
+        vehicleId: this.getVehicleId(workOrder.vehicleId),
+        ...(invoice ? { invoiceId: invoice._id } : {}),
+        workOrderNo: workOrder.workOrderNo,
+        mileage: workOrder.mileage,
+        items: historyItems,
+        mechanicNames,
+        totalAmount: invoice?.grandTotal ?? 0,
+      },
+      user,
+      session,
+    );
   }
 
   async cancelWorkOrder(workOrderNo: string, user: AuthUser) {

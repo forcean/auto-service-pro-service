@@ -70,7 +70,7 @@ export class TaskController {
       throw new BusinessException('4013', 'No auth user found');
     }
 
-    return this.taskService.getTasksWithPagination(query, sortBy);
+    return this.taskService.getTasksWithPagination(query, sortBy, authUser);
   }
 
   @Get('my-assignments')
@@ -89,6 +89,23 @@ export class TaskController {
     return this.taskService.getMyAssignments(query, authUser);
   }
 
+  @Get('additional-problems/pending')
+  @UseGuards(PermissionsGuard)
+  @Permissions('view:tasks')
+  @UseInterceptors(ResponseInterceptor)
+  @ResponseResultCode('2000')
+  @ResponseMessage('Get pending additional problems successful')
+  async getPendingAdditionalProblems(
+    @Query() query: getWorkOrderTasksWithPaginationDto,
+    @Req() { authUser }: Request,
+  ) {
+    if (!authUser) {
+      throw new BusinessException('4013', 'No auth user found');
+    }
+
+    return this.taskService.getPendingAdditionalProblems(query, authUser);
+  }
+
   // GET    /tasks/:taskNo
   @Get('/:taskNo')
   @UseGuards(PermissionsGuard)
@@ -104,7 +121,7 @@ export class TaskController {
       throw new BusinessException('4013', 'No auth user found');
     }
 
-    return this.taskService.getTaskByNo(taskNo);
+    return this.taskService.getTaskForUser(taskNo, authUser);
   }
 
   // PATCH  /tasks/:taskNo/status   <-- เปลี่ยนสถานะ
@@ -129,6 +146,8 @@ export class TaskController {
       authUser,
       dto.blockedReason,
       dto.remark,
+      dto.qcResult,
+      dto.qcReason,
     );
   }
 

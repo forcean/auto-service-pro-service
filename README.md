@@ -25,6 +25,13 @@
 
 [Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
 
+## AutoService workflows
+
+- STC creates supplier purchase orders. ADM or MNG approves them before STC receives goods. ACC records supplier payments.
+- Inventory uses moving average cost for new receipts and part issues. ACC should reconcile the physical stock value with the opening inventory balance at accounting activation.
+- ACC activates the ledger on the go-live date and enters balanced opening balances. Transactions before activation are not backfilled. ACC can post manual journals and close past periods; ADM and SO can view accounting reports.
+- Set `SYS_OWNER_CREATE_KEY` in the server environment before using the dedicated system-owner creation flow. Do not store its value in the repository.
+
 ## Project setup
 
 ```bash

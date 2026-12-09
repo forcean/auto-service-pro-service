@@ -6,6 +6,7 @@ import {
   CreatePartIssueDto,
   GetPartIssueWithPaginationDto,
   IssuePartIssueDto,
+  ReturnPartIssueDto,
 } from './dtos/part-issue.dto';
 import { PartIssueService } from './service/part-issue.service';
 
@@ -150,6 +151,19 @@ export class PartIssueController {
       throw new BusinessException('4013', 'No auth user found');
     }
     return this.partIssueService.issue(issueNo, dto, authUser);
+  }
+
+  @Post(':issueNo/return')
+  @Permissions('issue:issue')
+  @ResponseResultCode('2000')
+  @ResponseMessage('Return issued part to stock successful')
+  async returnIssuedParts(
+    @Param('issueNo') issueNo: string,
+    @Body() dto: ReturnPartIssueDto,
+    @Req() { authUser }: Request,
+  ) {
+    if (!authUser) throw new BusinessException('4013', 'No auth user found');
+    return this.partIssueService.returnIssuedParts(issueNo, dto, authUser);
   }
 
   /**

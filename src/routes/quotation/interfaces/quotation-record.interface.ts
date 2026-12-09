@@ -12,6 +12,7 @@ export interface IQuotationRecord {
   status: EQuotationStatus;
   version: number;
   isLatest: boolean;
+  additionalProblemId?: string;
   partTotal: number;
   laborTotal: number;
   serviceTotal: number;
@@ -21,6 +22,7 @@ export interface IQuotationRecord {
   internalRemark?: string;
   includeVat: boolean;
   taxPercent: number;
+  taxExemptReason?: string;
   discountAmount: number;
   vatAmount: number;
   items: IQuotationItemRecord[];

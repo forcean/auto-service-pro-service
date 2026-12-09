@@ -27,11 +27,17 @@ describe('AppointmentService', () => {
     const counterRepository = {
       getNextSequence: jest.fn().mockResolvedValue(7),
     };
+    const workOrderService = {
+      createWorkOrder: jest.fn(),
+      deliverWorkOrder: jest.fn(),
+    };
     const service = new AppointmentService(
       appointmentRepository as any,
       counterRepository as any,
+      workOrderService as any,
+      {} as any,
     );
-    return { service, appointmentRepository, counterRepository };
+    return { service, appointmentRepository, counterRepository, workOrderService };
   };
 
   it('assigns the next atomic daily queue number when a booked customer checks in', async () => {

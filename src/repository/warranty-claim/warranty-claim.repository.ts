@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { ClientSession, Model } from 'mongoose';
 
 import { AuthUser } from 'src/types/user.type';
 import {
@@ -17,6 +17,7 @@ type CreateClaimPayload = {
   description: string;
   warrantyDays: number;
   warrantyExpiresAt: Date;
+  createdAt: Date;
   isWithinWarranty: boolean;
 };
 
@@ -32,16 +33,43 @@ export class WarrantyClaimRepository {
     return claim.toObject();
   }
 
-  findById(id: string) {
-    return this.model.findById(id).lean();
+  findById(id: string, session?: ClientSession) {
+    const query = this.model.findById(id);
+    if (session) query.session(session);
+    return query.lean();
   }
 
   findAll(status?: WarrantyClaimStatus) {
-    return this.model.find(status ? { status } : {}).sort({ createdAt: -1 }).lean();
+    return this.model.aggregate([
+      { $match: status ? { status } : {} },
+      { $sort: { createdAt: -1 } },
+      {
+        $lookup: {
+          from: 'work_orders',
+          localField: 'followUpWorkOrderNo',
+          foreignField: 'workOrderNo',
+          as: 'followUpWorkOrder',
+        },
+      },
+      {
+        $addFields: {
+          followUpWorkOrderStatus: {
+            $arrayElemAt: ['$followUpWorkOrder.status', 0],
+          },
+        },
+      },
+      { $project: { followUpWorkOrder: 0 } },
+    ]).exec();
   }
 
-  approve(id: string, followUpWorkOrderNo: string, followUpWorkOrderId: string, user: AuthUser) {
-    return this.model.findOneAndUpdate(
+  approve(
+    id: string,
+    followUpWorkOrderNo: string,
+    followUpWorkOrderId: string,
+    user: AuthUser,
+    session?: ClientSession,
+  ) {
+    const query = this.model.findOneAndUpdate(
       { _id: id, status: 'OPEN' },
       {
         $set: {
@@ -52,8 +80,9 @@ export class WarrantyClaimRepository {
           reviewedAt: new Date(),
         },
       },
-      { new: true },
-    ).lean();
+      { new: true, session },
+    );
+    return query.lean();
   }
 
   reject(id: string, rejectionReason: string, user: AuthUser) {

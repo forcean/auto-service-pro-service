@@ -20,6 +20,7 @@ export class QuotationMapper {
       status: q.status,
       version: q.version,
       isLatest: q.isLatest,
+      additionalProblemId: q.additionalProblemId?.toString(),
       partTotal: q.partTotal,
       laborTotal: q.laborTotal,
       serviceTotal: q.serviceTotal,
@@ -29,6 +30,7 @@ export class QuotationMapper {
       internalRemark: q.internalRemark,
       includeVat: q.includeVat,
       taxPercent: q.taxPercent,
+      taxExemptReason: q.taxExemptReason,
       discountAmount: q.discountAmount,
       vatAmount: q.vatAmount,
       items: q.items.map((item) => ({

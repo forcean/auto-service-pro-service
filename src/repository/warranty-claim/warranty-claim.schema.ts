@@ -3,12 +3,17 @@ import { HydratedDocument, Types } from 'mongoose';
 
 import { WorkOrderEntity } from 'src/repository/work-order/work-order.schema';
 import { CustomersVehicleEntity } from 'src/repository/customers-vehicle/customers-vehicle.schema';
+import { DEFAULT_WARRANTY_PERIOD_DAYS, WARRANTY_PERIOD_DAYS_OPTIONS } from 'src/common/constants/warranty-policy.constant';
 
 export type WarrantyClaimDocument = HydratedDocument<WarrantyClaimEntity>;
 export type WarrantyClaimStatus = 'OPEN' | 'APPROVED' | 'REJECTED' | 'CLOSED';
 
 @Schema({ timestamps: true, collection: 'warranty_claims' })
 export class WarrantyClaimEntity {
+  /** Operational branch assignment; unset for the current single-branch setup. */
+  @Prop({ type: Types.ObjectId, index: true })
+  branchId?: Types.ObjectId;
+
   @Prop({ required: true, unique: true, index: true })
   claimNo!: string;
 
@@ -24,7 +29,7 @@ export class WarrantyClaimEntity {
   @Prop({ required: true, trim: true })
   description!: string;
 
-  @Prop({ required: true, min: 1, default: 90 })
+  @Prop({ required: true, enum: [...WARRANTY_PERIOD_DAYS_OPTIONS], default: DEFAULT_WARRANTY_PERIOD_DAYS })
   warrantyDays!: number;
 
   @Prop({ required: true })
@@ -59,6 +64,9 @@ export class WarrantyClaimEntity {
 
   @Prop({ required: true })
   createdBy!: string;
+
+  createdAt!: Date;
+  updatedAt!: Date;
 }
 
 export const WarrantyClaimSchema = SchemaFactory.createForClass(WarrantyClaimEntity);

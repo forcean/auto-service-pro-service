@@ -13,6 +13,7 @@ import {
   IsUppercase,
   Matches,
   Max,
+  MaxLength,
   Min,
   ValidateNested,
 } from 'class-validator';
@@ -20,6 +21,7 @@ import { Type } from 'class-transformer';
 import {
   ETaskBlockedReason,
   ETaskPriority,
+  ETaskQcResult,
   ETaskStatus,
   ETaskType,
 } from '../enums/task.enum';
@@ -163,6 +165,11 @@ export class UpdateWorkOrderTaskDto {
 
   @IsOptional()
   @IsString()
+  @MaxLength(1000)
+  handoffNote?: string;
+
+  @IsOptional()
+  @IsString()
   remark?: string;
 
   @IsOptional()
@@ -202,6 +209,15 @@ export class UpdateTaskStatusDto {
   @IsOptional()
   @IsEnum(ETaskBlockedReason)
   blockedReason?: ETaskBlockedReason;
+
+  @IsOptional()
+  @IsEnum(ETaskQcResult)
+  qcResult?: ETaskQcResult;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  qcReason?: string;
 }
 
 export class ReportAdditionalProblemDto {

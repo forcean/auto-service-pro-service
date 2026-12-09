@@ -4,6 +4,7 @@ import {
   ClientSession,
   FilterQuery,
   Model,
+  Types,
 } from 'mongoose';
 
 import { AuthUser } from 'src/types/user.type';
@@ -84,6 +85,19 @@ export class PartIssueRepository {
         isDeleted: false,
       })
       .session(session ?? null);
+  }
+
+  findAllocatableByProductId(productId: string) {
+    return this.partIssueEntity.find({
+      isDeleted: false,
+      status: {
+        $in: [EPartIssueStatus.REQUESTED, EPartIssueStatus.PARTIAL, EPartIssueStatus.RESERVED],
+      },
+      'items.productId': new Types.ObjectId(productId),
+    })
+      .select('issueNo workOrderNo taskNo status items')
+      .sort({ createdAt: 1 })
+      .lean();
   }
 
   /**
@@ -295,7 +309,23 @@ export class PartIssueRepository {
     }
 
     if (query.status) {
-      filter.status = query.status;
+      filter.status = query.status === 'OPEN'
+        ? { $nin: [EPartIssueStatus.ISSUED, EPartIssueStatus.CANCELLED] }
+        : query.status;
+    }
+
+    if (query.search?.trim()) {
+      const escapedSearch = query.search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const searchRegex = new RegExp(escapedSearch, 'i');
+      filter.$or = [
+        { issueNo: searchRegex },
+        { workOrderNo: searchRegex },
+        { taskNo: searchRegex },
+        { quotationNo: searchRegex },
+        { requestedByName: searchRegex },
+        { 'items.sku': searchRegex },
+        { 'items.productName': searchRegex },
+      ];
     }
 
     if (query.reason) {
@@ -306,7 +336,7 @@ export class PartIssueRepository {
       filter['items.sku'] = query.sku;
     }
 
-    const [data, total] = await Promise.all([
+    const [data, total, statusCounts] = await Promise.all([
       this.partIssueEntity
         .find(filter)
         .sort(sortBy)
@@ -315,13 +345,36 @@ export class PartIssueRepository {
         .lean(),
 
       this.partIssueEntity.countDocuments(filter),
+      this.partIssueEntity.aggregate<{ _id: EPartIssueStatus; count: number }>([
+        { $match: { isDeleted: false } },
+        { $group: { _id: '$status', count: { $sum: 1 } } },
+      ]).exec(),
     ]);
+
+    const countByStatus = new Map<EPartIssueStatus, number>(
+      statusCounts.map(({ _id, count }) => [_id, count] as [EPartIssueStatus, number]),
+    );
+    const requested = countByStatus.get(EPartIssueStatus.REQUESTED) ?? 0;
+    const reserved = countByStatus.get(EPartIssueStatus.RESERVED) ?? 0;
+    const partial = countByStatus.get(EPartIssueStatus.PARTIAL) ?? 0;
+    const issued = countByStatus.get(EPartIssueStatus.ISSUED) ?? 0;
+    const cancelled = countByStatus.get(EPartIssueStatus.CANCELLED) ?? 0;
 
     return {
       page,
       limit,
       total,
       totalPages: Math.ceil(total / limit),
+      counts: {
+        total: requested + reserved + partial + issued + cancelled,
+        open: requested + reserved + partial,
+        requested,
+        reserved,
+        partial,
+        readyToIssue: reserved + partial,
+        issued,
+        cancelled,
+      },
       data,
     };
   }

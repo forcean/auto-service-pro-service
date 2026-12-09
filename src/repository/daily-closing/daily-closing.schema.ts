@@ -1,11 +1,15 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument } from 'mongoose';
+import { HydratedDocument, Types } from 'mongoose';
 
 export type DailyClosingDocument = HydratedDocument<DailyClosingEntity>;
 
 /** Immutable end-of-day cash drawer snapshot. */
 @Schema({ timestamps: true, collection: 'daily_closings' })
 export class DailyClosingEntity {
+  /** Operational branch assignment; unset for the current single-branch setup. */
+  @Prop({ type: Types.ObjectId, index: true })
+  branchId?: Types.ObjectId;
+
   @Prop({ required: true, unique: true, index: true })
   businessDate!: string;
 

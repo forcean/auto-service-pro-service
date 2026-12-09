@@ -14,6 +14,14 @@ import { SortCriterial } from 'src/common/pipes/parse-sort.pipe';
 import { IWorkOrderRecord } from 'src/routes/work-order/interfaces/work-order-record.interface';
 import { CustomersVehicleEntity } from '../customers-vehicle/customers-vehicle.schema';
 
+type WorkOrderSystemFields = {
+  appointmentId?: string;
+  workOrderType?: 'STANDARD' | 'WARRANTY';
+  billingExempt?: boolean;
+  warrantyClaimId?: string;
+  status?: EWorkOrderStatus;
+};
+
 @Injectable()
 export class WorkOrderRepository {
   constructor(
@@ -28,11 +36,32 @@ export class WorkOrderRepository {
     workOrderNo: string,
     user: AuthUser,
     session?: ClientSession,
+    systemFields?: WorkOrderSystemFields,
   ) {
+    const { $set: payloadWithAdvisor } = this.mapAdvisorPayload(payload);
     const [doc] = await this.model.create(
       [
         {
-          ...payload,
+          ...payloadWithAdvisor,
+          ...(payload.diagnosis?.trim()
+            ? { diagnosisUpdatedAt: new Date(), diagnosisUpdatedBy: user.publicId }
+            : {}),
+          ...(payload.inspections?.length
+            ? { inspectionDataUpdatedAt: new Date(), inspectionDataUpdatedBy: user.publicId }
+            : {}),
+          ...(systemFields?.appointmentId
+            ? { appointmentId: new Types.ObjectId(systemFields.appointmentId) }
+            : {}),
+          ...(systemFields?.warrantyClaimId
+            ? { warrantyClaimId: new Types.ObjectId(systemFields.warrantyClaimId) }
+            : {}),
+          ...(systemFields?.workOrderType
+            ? { workOrderType: systemFields.workOrderType }
+            : {}),
+          ...(systemFields?.billingExempt !== undefined
+            ? { billingExempt: systemFields.billingExempt }
+            : {}),
+          ...(systemFields?.status ? { status: systemFields.status } : {}),
           vehicleId: new Types.ObjectId(payload.vehicleId),
           workOrderNo,
           createdBy: user.id,
@@ -51,11 +80,14 @@ export class WorkOrderRepository {
         isDeleted: false,
       })
       .populate('vehicleId')
-      .populate('advisorId')
+      .populate({
+        path: 'advisorId',
+        select: '_id firstname lastname publicId role activeFlag',
+      })
       .lean<IWorkOrderRecord>();
   }
 
-  async getByWorkOrderNo(workOrderNo: string) {
+  async getByWorkOrderNo(workOrderNo: string, session?: ClientSession) {
     return (
       this.model
         .findOne({
@@ -65,6 +97,11 @@ export class WorkOrderRepository {
         .populate({
           path: 'vehicleId',
         })
+        .populate({
+          path: 'advisorId',
+          select: '_id firstname lastname publicId role activeFlag',
+        })
+        .session(session ?? null)
         .lean()
     );
   }
@@ -82,20 +119,54 @@ export class WorkOrderRepository {
     user: AuthUser,
     session?: ClientSession,
   ) {
+    const payloadWithAdvisor = this.mapAdvisorPayload(payload);
+    const update: Record<string, unknown> = {
+      ...payloadWithAdvisor.$set,
+      updatedBy: user.id,
+      ...(payload.diagnosis !== undefined
+        ? { diagnosisUpdatedAt: new Date(), diagnosisUpdatedBy: user.publicId }
+        : {}),
+      ...(payload.inspections !== undefined
+        ? { inspectionDataUpdatedAt: new Date(), inspectionDataUpdatedBy: user.publicId }
+        : {}),
+    };
+    const updateDocument: Record<string, unknown> = { $set: update };
+    if (payloadWithAdvisor.$unset) {
+      updateDocument.$unset = payloadWithAdvisor.$unset;
+    }
     return this.model.findOneAndUpdate(
       {
         workOrderNo,
         isDeleted: false,
       },
-      {
-        ...payload,
-        updatedBy: user.id,
-      },
+      updateDocument,
       {
         new: true,
         session,
       },
     );
+  }
+
+  async recordCustomerContact(
+    workOrderNo: string,
+    user: AuthUser,
+    note?: string,
+  ) {
+    return this.model.findOneAndUpdate(
+      { workOrderNo, isDeleted: false },
+      {
+        $push: {
+          customerContactLogs: {
+            method: 'PHONE',
+            contactedAt: new Date(),
+            contactedBy: user.publicId,
+            ...(note?.trim() ? { note: note.trim() } : {}),
+          },
+        },
+        $set: { updatedBy: user.id },
+      },
+      { new: true },
+    ).lean();
   }
 
   async updateStatus(
@@ -112,6 +183,76 @@ export class WorkOrderRepository {
       },
       { new: true, session },
     );
+  }
+
+  async markDelivered(
+    id: string,
+    user: AuthUser,
+    pickupAppointmentId?: string,
+    session?: ClientSession,
+  ) {
+    return this.model.findOneAndUpdate(
+      {
+        _id: id,
+        status: EWorkOrderStatus.READY_DELIVERY,
+      },
+      {
+        status: EWorkOrderStatus.COMPLETED,
+        deliveredAt: new Date(),
+        deliveredBy: user.publicId,
+        ...(pickupAppointmentId
+          ? { pickupAppointmentId: new Types.ObjectId(pickupAppointmentId) }
+          : {}),
+        updatedBy: user.id,
+      },
+      { new: true, session },
+    );
+  }
+
+  async reservePickupAppointment(
+    workOrderNo: string,
+    pickupAppointmentId: string,
+    user: AuthUser,
+    session?: ClientSession,
+  ) {
+    return this.model.findOneAndUpdate(
+      {
+        workOrderNo,
+        isDeleted: false,
+        status: EWorkOrderStatus.READY_DELIVERY,
+        $or: [
+          { pickupAppointmentId: { $exists: false } },
+          { pickupAppointmentId: null },
+        ],
+      },
+      {
+        $set: {
+          pickupAppointmentId: new Types.ObjectId(pickupAppointmentId),
+          updatedBy: user.id,
+        },
+      },
+      { new: true, session },
+    ).lean();
+  }
+
+  async releasePickupAppointment(
+    workOrderNo: string,
+    pickupAppointmentId: string,
+    user: AuthUser,
+    session?: ClientSession,
+  ) {
+    return this.model.findOneAndUpdate(
+      {
+        workOrderNo,
+        isDeleted: false,
+        pickupAppointmentId: new Types.ObjectId(pickupAppointmentId),
+      },
+      {
+        $unset: { pickupAppointmentId: '' },
+        $set: { updatedBy: user.id },
+      },
+      { new: true, session },
+    ).lean();
   }
 
   async updateCurrentQuotation(
@@ -176,12 +317,17 @@ export class WorkOrderRepository {
     pagination: { page: number; limit: number; skip: number },
     query: GetWorkOrdersWithPaginationDto,
     sortBy: SortCriterial,
+    assignedWorkOrderNos?: string[],
   ) {
     const { page, limit, skip } = pagination;
 
     const filter: FilterQuery<WorkOrderEntity> = {
       isDeleted: false,
     };
+
+    if (assignedWorkOrderNos) {
+      filter.workOrderNo = { $in: assignedWorkOrderNos };
+    }
 
     if (query.status) {
       filter.status = query.status;
@@ -232,6 +378,10 @@ export class WorkOrderRepository {
           select:
             '_id licensePlate province vin vehicle firstname lastname phoneNumber billingName taxId billingAddress branchNo',
         })
+        .populate({
+          path: 'advisorId',
+          select: '_id firstname lastname publicId role activeFlag',
+        })
         .sort(sortBy ?? { checkInDate: 'desc' })
         .skip(skip)
         .limit(limit)
@@ -251,10 +401,26 @@ export class WorkOrderRepository {
     };
   }
 
+  private mapAdvisorPayload(
+    payload: CreateWorkOrderDto | UpdateWorkOrderDto,
+  ): { $set: Record<string, unknown>; $unset?: Record<string, ''> } {
+    const { advisor, ...rest } = payload;
+    if (advisor === undefined) return { $set: rest };
+    if (!advisor) return { $set: rest, $unset: { advisorId: '' } };
+
+    return {
+      $set: {
+        ...rest,
+        advisorId: new Types.ObjectId(advisor),
+      },
+    };
+  }
+
   async findBillingCandidates() {
     return this.model
       .find({
         isDeleted: false,
+        billingExempt: { $ne: true },
         status: {
           $in: [
             EWorkOrderStatus.COMPLETED,
@@ -267,10 +433,33 @@ export class WorkOrderRepository {
   }
 
   async findByVehicleId(vehicleId: string) {
+    const normalizedVehicleId = new Types.ObjectId(vehicleId);
     return this.model
       .find({
-        vehicleId: new Types.ObjectId(vehicleId),
-        isDeleted: false,
+        // Older work orders may not have the soft-delete flag. Treat missing
+        // values as active so completed jobs remain visible on vehicle pages.
+        isDeleted: { $ne: true },
+        // New work orders store an ObjectId. Keep legacy string/object-shaped
+        // relations readable so completed jobs remain visible on vehicle pages.
+        $or: [
+          { vehicleId: normalizedVehicleId },
+          {
+            $expr: {
+              $eq: [
+                { $convert: { input: '$vehicleId', to: 'string', onError: null, onNull: null } },
+                vehicleId,
+              ],
+            },
+          },
+          {
+            $expr: {
+              $eq: [
+                { $convert: { input: '$vehicleId._id', to: 'string', onError: null, onNull: null } },
+                vehicleId,
+              ],
+            },
+          },
+        ],
       })
       .populate({
         path: 'advisorId',

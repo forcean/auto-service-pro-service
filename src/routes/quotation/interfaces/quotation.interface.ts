@@ -20,6 +20,7 @@ export interface ICreateQuotation {
   validUntil?: string;
   includeVat: boolean;
   taxPercent: number;
+  taxExemptReason?: string;
   partTotal: number;
   laborTotal: number;
   serviceTotal: number;
@@ -30,4 +31,5 @@ export interface ICreateQuotation {
   internalRemark?: string;
   items: IQuotationItem[];
   status?: EQuotationStatus;
+  additionalProblemId?: string;
 }

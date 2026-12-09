@@ -111,8 +111,12 @@ import { VehicleDocumentRepository } from './vehicle-document/vehicle-document.r
 import { CustomerCrmRepository } from './customer-crm/customer-crm.repository';
 import { CustomerEntity, CustomerSchema } from './customer/customer.schema';
 import { CustomerRepository } from './customer/customer.repository';
+import { CustomerCreditEntity, CustomerCreditSchema } from './customer-credit/customer-credit.schema';
+import { CustomerCreditRepository } from './customer-credit/customer-credit.repository';
 import { SupplierEntity, SupplierSchema } from './supplier/supplier.schema';
 import { SupplierRepository } from './supplier/supplier.repository';
+import { PurchaseOrderEntity, PurchaseOrderSchema } from './purchase-order/purchase-order.schema';
+import { PurchaseOrderRepository } from './purchase-order/purchase-order.repository';
 import {
   AccountEntity, AccountSchema, AccountingPeriodEntity, AccountingPeriodSchema,
   JournalEntryEntity, JournalEntrySchema,
@@ -181,7 +185,9 @@ import { AuditLogRepository } from './audit-log/audit-log.repository';
         { name: DailyClosingEntity.name, schema: DailyClosingSchema },
         { name: VehicleDocumentEntity.name, schema: VehicleDocumentSchema },
         { name: CustomerEntity.name, schema: CustomerSchema },
+        { name: CustomerCreditEntity.name, schema: CustomerCreditSchema },
         { name: SupplierEntity.name, schema: SupplierSchema },
+        { name: PurchaseOrderEntity.name, schema: PurchaseOrderSchema },
         { name: AccountEntity.name, schema: AccountSchema },
         { name: JournalEntryEntity.name, schema: JournalEntrySchema },
         { name: AccountingPeriodEntity.name, schema: AccountingPeriodSchema },
@@ -226,7 +232,9 @@ import { AuditLogRepository } from './audit-log/audit-log.repository';
     VehicleDocumentRepository,
     CustomerCrmRepository,
     CustomerRepository,
+    CustomerCreditRepository,
     SupplierRepository,
+    PurchaseOrderRepository,
     AccountingRepository,
   ],
   exports: [
@@ -263,7 +271,9 @@ import { AuditLogRepository } from './audit-log/audit-log.repository';
     VehicleDocumentRepository,
     CustomerCrmRepository,
     CustomerRepository,
+    CustomerCreditRepository,
     SupplierRepository,
+    PurchaseOrderRepository,
     AccountingRepository,
   ],
 })
