@@ -289,6 +289,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Technical impact:** Orphaned reservations.
 - **Recommended solution:** One cancel use-case inside a transaction: reject if any part was issued (or require return first), cancel part issues (release reservations), cancel or expire open quotations, and require prepayment disposition, mirroring the delivery checks at `work-order.service.ts:650-672`.
 - **Dependencies:** F-019, F-034.
+- **Status 2026-12-09:** FIXED. `PATCH /work-order/:no/status` with `CANCELLED` now runs `cancelWorkOrder` in one transaction. Refused (`4009`) while parts are issued and not returned, an invoice is active, or a prepayment is not refunded or credited. Otherwise open part issues are cancelled with their reservations released, DRAFT/WAITING_APPROVAL/PENDING_APPROVAL quotations are cancelled, and the vehicle status is synced. Tests: `work-order.service.spec.ts` (cancel).
 - **Suggested tests:** Reserve 2 units then cancel the work order: stock reserved goes back to 0. Cancel with a prepayment: blocked or refunded.
 
 ### F-024 — Work-order status writes are not conditional on the current status
@@ -332,6 +333,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Business impact:** Confusing API.
 - **Technical impact:** Maintenance noise.
 - **Recommended solution:** Remove or document as deprecated (after front-end confirmation).
+- **Status 2026-12-09:** PARTIAL. `cancelWorkOrder` is now used (F-023). `POST /work-order/:no/close` still always throws; remove after front-end confirmation.
 - **Dependencies:** F-023 (reuse `cancelWorkOrder`).
 - **Suggested tests:** n/a.
 

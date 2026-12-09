@@ -18,6 +18,9 @@ describe('WorkOrderService advisor validation', () => {
       {} as any,
       {} as any,
       usersRepository as any,
+      {} as any,
+      {} as any,
+      {} as any,
     );
 
     await expect(
@@ -41,6 +44,9 @@ describe('WorkOrderService mechanic work order filter', () => {
       orders as any,
       {} as any,
       tasks as any,
+      {} as any,
+      {} as any,
+      {} as any,
       {} as any,
       {} as any,
       {} as any,
@@ -110,6 +116,9 @@ describe('WorkOrderService delivery refund guard', () => {
       workOrderPaymentRepository as any,
       { getPartIssueByWorkOrderNo: jest.fn().mockResolvedValue([]) } as any,
       { getUserById: jest.fn() } as any,
+      {} as any,
+      {} as any,
+      {} as any,
     );
     jest.spyOn(service, 'getWorkOrderByNo').mockResolvedValue({
       _id: { toString: () => 'work-order-id' },
@@ -166,6 +175,9 @@ describe('WorkOrderService delivery refund guard', () => {
       workOrderPaymentRepository as any,
       { getPartIssueByWorkOrderNo: jest.fn().mockResolvedValue([]) } as any,
       { getUserById: jest.fn() } as any,
+      {} as any,
+      {} as any,
+      {} as any,
     );
     jest.spyOn(service, 'getWorkOrderByNo').mockResolvedValue({
       _id: { toString: () => 'work-order-id' },
@@ -228,6 +240,9 @@ describe('WorkOrderService delivery refund guard', () => {
         ]),
       } as any,
       { getUserById: jest.fn() } as any,
+      {} as any,
+      {} as any,
+      {} as any,
     );
     const workOrderId = { toString: () => 'warranty-work-order-id' };
     const user = { id: 'staff-id', publicId: 'staff-1' };
@@ -299,6 +314,9 @@ describe('WorkOrderService additional-problem hold guard', () => {
         {} as any,
         {} as any,
         {} as any,
+        {} as any,
+        {} as any,
+        {} as any,
       );
       jest.spyOn(service, 'getWorkOrderByNo').mockResolvedValue({
         workOrderNo: 'WO-1',
@@ -345,6 +363,9 @@ describe('WorkOrderService completed delivery recovery', () => {
       {} as any,
       { getPartIssueByWorkOrderNo: jest.fn().mockResolvedValue([]) } as any,
       { getUserById: jest.fn() } as any,
+      {} as any,
+      {} as any,
+      {} as any,
     );
     const workOrder = {
       _id: { toString: () => 'work-order-id' },
@@ -400,6 +421,9 @@ describe('WorkOrderService pending parts delivery guard', () => {
           .mockResolvedValue([{ status: 'REQUESTED' }]),
       } as any,
       { getUserById: jest.fn() } as any,
+      {} as any,
+      {} as any,
+      {} as any,
     );
     jest.spyOn(service, 'getWorkOrderByNo').mockResolvedValue({
       _id: { toString: () => 'work-order-id' },
@@ -430,6 +454,9 @@ describe('WorkOrderService QC task guard', () => {
       workOrderRepository as any,
       {} as any,
       taskRepository as any,
+      {} as any,
+      {} as any,
+      {} as any,
       {} as any,
       {} as any,
       {} as any,
@@ -473,6 +500,9 @@ describe('WorkOrderService QC task guard', () => {
       {} as any,
       {} as any,
       { getUserById: jest.fn() } as any,
+      {} as any,
+      {} as any,
+      {} as any,
     );
     jest.spyOn(service, 'getWorkOrderByNo').mockResolvedValue({
       _id: { toString: () => 'work-order-id' },
@@ -515,6 +545,9 @@ describe('WorkOrderService QC task guard', () => {
       { findByWorkOrderNo: jest.fn().mockResolvedValue([]) } as any,
       { getPartIssueByWorkOrderNo: jest.fn().mockResolvedValue([]) } as any,
       { getUserById: jest.fn() } as any,
+      {} as any,
+      {} as any,
+      {} as any,
     );
     jest.spyOn(service, 'getWorkOrderByNo').mockResolvedValue({
       _id: { toString: () => 'work-order-id' },
@@ -533,5 +566,167 @@ describe('WorkOrderService QC task guard', () => {
     ).rejects.toThrow('Business Exception');
 
     expect(workOrderRepository.markDelivered).not.toHaveBeenCalled();
+  });
+});
+
+describe('WorkOrderService cancel (F-023)', () => {
+  const reservedIssue = {
+    issueNo: 'PI-1',
+    status: 'RESERVED',
+    items: [
+      {
+        productId: 'part-1',
+        sku: 'BP-1',
+        productName: 'Brake pad',
+        requestedQty: 2,
+        reservedQty: 2,
+        issuedQty: 0,
+        returnedQty: 0,
+        reason: 'NORMAL',
+        isAdditionalCharge: false,
+        unitPrice: 100,
+      },
+    ],
+  };
+
+  const build = (
+    overrides: {
+      issues?: unknown[];
+      invoice?: unknown;
+      prepayments?: unknown[];
+    } = {},
+  ) => {
+    const session = {
+      withTransaction: jest.fn(async (callback: () => Promise<unknown>) =>
+        callback(),
+      ),
+      endSession: jest.fn().mockResolvedValue(undefined),
+    };
+    const mocks = {
+      workOrders: {
+        getByWorkOrderNo: jest.fn().mockResolvedValue({
+          _id: { toString: () => 'wo-id' },
+          workOrderNo: 'WO-1',
+          status: 'IN_PROGRESS',
+          vehicleId: 'vehicle-1',
+        }),
+        updateStatus: jest.fn().mockResolvedValue({ status: 'CANCELLED' }),
+      },
+      tasks: { getByWorkOrderNo: jest.fn().mockResolvedValue([]) },
+      invoices: {
+        findByWorkOrderId: jest
+          .fn()
+          .mockResolvedValue(overrides.invoice ?? null),
+        findByWorkOrderNo: jest.fn().mockResolvedValue(null),
+      },
+      vehicles: { updateStatusById: jest.fn().mockResolvedValue({}) },
+      payments: {
+        findByWorkOrderNo: jest
+          .fn()
+          .mockResolvedValue(overrides.prepayments ?? []),
+      },
+      partIssues: {
+        getPartIssueByWorkOrderNo: jest
+          .fn()
+          .mockResolvedValue(overrides.issues ?? [reservedIssue]),
+        cancel: jest.fn().mockResolvedValue({ status: 'CANCELLED' }),
+      },
+      quotations: { cancelOpenByWorkOrderId: jest.fn().mockResolvedValue(1) },
+      stock: { releaseReservation: jest.fn().mockResolvedValue({}) },
+    };
+    const service = new WorkOrderService(
+      mocks.workOrders as any,
+      {} as any,
+      mocks.tasks as any,
+      mocks.invoices as any,
+      mocks.vehicles as any,
+      {} as any,
+      mocks.payments as any,
+      mocks.partIssues as any,
+      {} as any,
+      { startSession: jest.fn().mockResolvedValue(session) } as any,
+      mocks.quotations as any,
+      mocks.stock as any,
+    );
+    return { service, mocks };
+  };
+  const user = { publicId: 'adm-1', role: 'ADM' } as any;
+
+  it('releases reservations, cancels open part issues and quotations', async () => {
+    const { service, mocks } = build();
+
+    await service.updateStatus('WO-1', EWorkOrderStatus.CANCELLED, user);
+
+    expect(mocks.stock.releaseReservation).toHaveBeenCalledWith(
+      'part-1',
+      expect.objectContaining({ quantity: 2, referenceId: 'PI-1' }),
+      user,
+      expect.anything(),
+    );
+    expect(mocks.partIssues.cancel.mock.calls[0][1].items[0].reservedQty).toBe(
+      0,
+    );
+    expect(mocks.quotations.cancelOpenByWorkOrderId).toHaveBeenCalledWith(
+      'wo-id',
+      user,
+      expect.anything(),
+    );
+    expect(mocks.workOrders.updateStatus).toHaveBeenCalledWith(
+      'wo-id',
+      EWorkOrderStatus.CANCELLED,
+      user,
+      expect.anything(),
+    );
+  });
+
+  it('allows cancelling once issued parts were all returned', async () => {
+    const returned = {
+      ...reservedIssue,
+      status: 'ISSUED',
+      items: [
+        {
+          ...reservedIssue.items[0],
+          reservedQty: 0,
+          issuedQty: 2,
+          returnedQty: 2,
+        },
+      ],
+    };
+    const { service, mocks } = build({ issues: [returned] });
+
+    await service.cancelWorkOrder('WO-1', user);
+
+    expect(mocks.partIssues.cancel).not.toHaveBeenCalled();
+    expect(mocks.workOrders.updateStatus).toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      'parts are still issued',
+      {
+        issues: [
+          {
+            ...reservedIssue,
+            status: 'ISSUED',
+            items: [
+              { ...reservedIssue.items[0], reservedQty: 0, issuedQty: 1 },
+            ],
+          },
+        ],
+      },
+    ],
+    ['an invoice is active', { invoice: { status: 'ISSUED' } }],
+    [
+      'a prepayment is not refunded or credited',
+      { prepayments: [{ amount: 500, allocatedAmount: 0 }] },
+    ],
+  ])('refuses while %s', async (_label, overrides) => {
+    const { service, mocks } = build(overrides);
+
+    await expect(service.cancelWorkOrder('WO-1', user)).rejects.toMatchObject({
+      resultCode: '4009',
+    });
+    expect(mocks.stock.releaseReservation).not.toHaveBeenCalled();
+    expect(mocks.workOrders.updateStatus).not.toHaveBeenCalled();
   });
 });

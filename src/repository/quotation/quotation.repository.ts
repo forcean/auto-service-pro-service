@@ -187,6 +187,35 @@ export class QuotationRepository {
     );
   }
 
+  /**
+   * Cancels quotations of a work order that were never approved. Approved
+   * and closed quotations are kept as they are.
+   */
+  async cancelOpenByWorkOrderId(
+    workOrderId: string,
+    user: AuthUser,
+    session?: ClientSession,
+  ): Promise<number> {
+    const result = await this.quotationEntity.updateMany(
+      {
+        workOrderId: new Types.ObjectId(workOrderId),
+        isDeleted: false,
+        status: {
+          $in: [
+            EQuotationStatus.DRAFT,
+            EQuotationStatus.WAITING_APPROVAL,
+            EQuotationStatus.PENDING_APPROVAL,
+          ],
+        },
+      },
+      {
+        $set: { status: EQuotationStatus.CANCELLED, updatedBy: user.publicId },
+      },
+      { session },
+    );
+    return result.modifiedCount;
+  }
+
   async expireQuotation(session?: ClientSession) {
     return this.quotationEntity.updateMany(
       {

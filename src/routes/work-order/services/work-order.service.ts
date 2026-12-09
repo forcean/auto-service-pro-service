@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { InjectConnection } from '@nestjs/mongoose';
 import { WorkOrderRepository } from 'src/repository/work-order/work-order.repository';
 import { AuthUser } from 'src/types/user.type';
 import {
@@ -7,7 +8,7 @@ import {
   UpdateWorkOrderDto,
 } from '../dtos/work-order.dto';
 import { BusinessException } from 'src/common/exceptions/business.exception';
-import { ClientSession } from 'mongoose';
+import { ClientSession, Connection } from 'mongoose';
 import { DocumentNoService } from 'src/common/services/document-no.service';
 import { EDocumentType } from 'src/common/enums/document-type.enum';
 import { EWorkOrderStatus } from '../enums/work-order.enum';
@@ -26,6 +27,19 @@ import { WorkOrderPaymentRepository } from 'src/repository/work-order-payment/wo
 import { PartIssueRepository } from 'src/repository/part-issue/part-issue.repository';
 import { EVehicleStatus } from 'src/routes/vehicles-management/enums/customers-vehicle.enum';
 import { UsersRepository } from 'src/repository/users/users.repository';
+import { QuotationRepository } from 'src/repository/quotation/quotation.repository';
+import { StockManagementService } from 'src/routes/stock-management/stock-management.service';
+import { EStockReferenceType } from 'src/routes/stock-management/enums/stock.enum';
+import { EPartIssueStatus } from 'src/routes/part-issue/enums/part-issue.enum';
+import { toCancelledItems } from 'src/routes/part-issue/utils/part-issue-items.util';
+import { getNetIssuedQty } from 'src/routes/billing/billing.utils';
+
+/** Part-issue statuses that may still hold reserved stock. */
+const OPEN_PART_ISSUE_STATUSES: ReadonlySet<string> = new Set([
+  EPartIssueStatus.REQUESTED,
+  EPartIssueStatus.RESERVED,
+  EPartIssueStatus.PARTIAL,
+]);
 
 @Injectable()
 export class WorkOrderService {
@@ -48,6 +62,12 @@ export class WorkOrderService {
     private readonly partIssueRepository: PartIssueRepository,
     @Inject(UsersRepository)
     private readonly usersRepository: UsersRepository,
+    @InjectConnection('autoservice')
+    private readonly connection: Connection,
+    @Inject(QuotationRepository)
+    private readonly quotationRepository: QuotationRepository,
+    @Inject(StockManagementService)
+    private readonly stockManagementService: StockManagementService,
   ) {}
 
   // insert new work order
@@ -226,6 +246,9 @@ export class WorkOrderService {
           '4001',
           'Completed work order cannot be updated',
         );
+      }
+      if (status === EWorkOrderStatus.CANCELLED) {
+        return this.cancelWorkOrder(workOrderNo, user, session);
       }
       const foundWorkOrder = await this.getWorkOrderByNo(workOrderNo, session);
       if (
@@ -698,15 +721,7 @@ export class WorkOrderService {
           workOrder.workOrderNo,
           session,
         );
-      const dispositionDue = prepayments.some(
-        (payment: any) =>
-          Number(payment.amount ?? 0) -
-            Number(payment.allocatedAmount ?? 0) -
-            Number(payment.refundedAmount ?? 0) -
-            Number(payment.creditedAmount ?? 0) >
-          0.005,
-      );
-      if (dispositionDue) {
+      if (this.hasUndisposedPrepayment(prepayments)) {
         throw new BusinessException(
           '4009',
           'All excess work order prepayments must be refunded or carried forward as customer credit before vehicle delivery',
@@ -815,39 +830,174 @@ export class WorkOrderService {
     );
   }
 
-  async cancelWorkOrder(workOrderNo: string, user: AuthUser) {
+  /**
+   * Cancels a work order in one transaction: open part issues are cancelled
+   * and their reservations released, unapproved quotations are cancelled.
+   * Refused while parts are out of stock, an invoice is active or a
+   * prepayment still needs a refund or credit.
+   */
+  async cancelWorkOrder(
+    workOrderNo: string,
+    user: AuthUser,
+    session?: ClientSession,
+  ) {
+    if (session) return this.cancelInSession(workOrderNo, user, session);
+
+    const ownSession = await this.connection.startSession();
     try {
-      const workOrder = await this.getWorkOrderByNo(workOrderNo);
-      if (!workOrder) {
-        throw new BusinessException('4040', 'not found');
-      }
-      if (workOrder.status === EWorkOrderStatus.COMPLETED) {
-        throw new BusinessException(
-          '4003',
-          'Completed work order cannot be cancelled',
-        );
-      }
-
-      const result = await this.workOrderRepository.updateStatus(
-        workOrder._id.toString(),
-        EWorkOrderStatus.CANCELLED,
-        user,
+      return await ownSession.withTransaction(() =>
+        this.cancelInSession(workOrderNo, user, ownSession),
       );
-
-      if (!result) {
-        throw new BusinessException('5003', 'Failed to cancel work order');
-      }
-
-      await this.syncVehicleStatus(
-        this.getVehicleId(workOrder.vehicleId),
-        EWorkOrderStatus.CANCELLED,
-        user,
-      );
-
-      return result;
-    } catch (error) {
-      throw error;
+    } finally {
+      await ownSession.endSession();
     }
+  }
+
+  private async cancelInSession(
+    workOrderNo: string,
+    user: AuthUser,
+    session: ClientSession,
+  ) {
+    const workOrder = await this.getWorkOrderByNo(workOrderNo, session);
+    this.validateStatusTransition(workOrder.status, EWorkOrderStatus.CANCELLED);
+
+    const partIssues = await this.partIssueRepository.getPartIssueByWorkOrderNo(
+      workOrderNo,
+      session,
+    );
+    await this.assertCancellable(workOrder, partIssues, session);
+
+    const cancelRemark = `Released because work order ${workOrderNo} was cancelled`;
+    for (const issue of partIssues) {
+      if (!OPEN_PART_ISSUE_STATUSES.has(issue.status)) continue;
+      await this.cancelOpenPartIssue(issue, cancelRemark, user, session);
+    }
+    await this.quotationRepository.cancelOpenByWorkOrderId(
+      workOrder._id.toString(),
+      user,
+      session,
+    );
+
+    const result = await this.workOrderRepository.updateStatus(
+      workOrder._id.toString(),
+      EWorkOrderStatus.CANCELLED,
+      user,
+      session,
+    );
+    if (!result) {
+      throw new BusinessException('5003', 'Failed to cancel work order');
+    }
+    await this.syncVehicleStatus(
+      this.getVehicleId(workOrder.vehicleId),
+      EWorkOrderStatus.CANCELLED,
+      user,
+      session,
+    );
+    return result;
+  }
+
+  private async assertCancellable(
+    workOrder: { _id: { toString(): string }; workOrderNo: string },
+    partIssues: ReadonlyArray<{
+      items: ReadonlyArray<{ issuedQty: number; returnedQty?: number }>;
+    }>,
+    session: ClientSession,
+  ): Promise<void> {
+    const hasPartsOut = partIssues.some((issue) =>
+      issue.items.some((item) => getNetIssuedQty(item) > 0),
+    );
+    if (hasPartsOut) {
+      throw new BusinessException(
+        '4009',
+        'Return all issued parts to stock before cancelling the work order',
+      );
+    }
+
+    const invoice =
+      (await this.invoiceRepository.findByWorkOrderId(
+        workOrder._id.toString(),
+        session,
+      )) ??
+      (await this.invoiceRepository.findByWorkOrderNo(
+        workOrder.workOrderNo,
+        session,
+      ));
+    if (invoice) {
+      throw new BusinessException(
+        '4009',
+        'Void the invoice before cancelling the work order',
+      );
+    }
+
+    const prepayments = await this.workOrderPaymentRepository.findByWorkOrderNo(
+      workOrder.workOrderNo,
+      session,
+    );
+    if (this.hasUndisposedPrepayment(prepayments)) {
+      throw new BusinessException(
+        '4009',
+        'Refund or carry forward all work order prepayments as customer credit before cancelling',
+      );
+    }
+  }
+
+  private async cancelOpenPartIssue(
+    issue: {
+      issueNo: string;
+      items: Parameters<typeof toCancelledItems>[0];
+    },
+    remark: string,
+    user: AuthUser,
+    session: ClientSession,
+  ): Promise<void> {
+    for (const item of issue.items) {
+      if (item.reservedQty <= 0) continue;
+      await this.stockManagementService.releaseReservation(
+        item.productId.toString(),
+        {
+          quantity: item.reservedQty,
+          referenceType: EStockReferenceType.PART_ISSUE,
+          referenceId: issue.issueNo,
+          remark,
+        },
+        user,
+        session,
+      );
+    }
+    const cancelled = await this.partIssueRepository.cancel(
+      issue.issueNo,
+      {
+        items: toCancelledItems(issue.items),
+        remark,
+        updatedBy: user.publicId,
+      },
+      session,
+    );
+    if (!cancelled) {
+      throw new BusinessException(
+        '4090',
+        `Part issue ${issue.issueNo} changed; refresh and retry`,
+      );
+    }
+  }
+
+  /** True while any prepayment still has money not allocated, refunded or credited. */
+  private hasUndisposedPrepayment(
+    prepayments: ReadonlyArray<{
+      amount?: number;
+      allocatedAmount?: number;
+      refundedAmount?: number;
+      creditedAmount?: number;
+    }>,
+  ): boolean {
+    return prepayments.some(
+      (payment) =>
+        Number(payment.amount ?? 0) -
+          Number(payment.allocatedAmount ?? 0) -
+          Number(payment.refundedAmount ?? 0) -
+          Number(payment.creditedAmount ?? 0) >
+        0.005,
+    );
   }
 
   private async syncVehicleStatus(

@@ -19,6 +19,7 @@ import { EWorkOrderStatus } from 'src/routes/work-order/enums/work-order.enum';
 import { PartIssueRepository } from 'src/repository/part-issue/part-issue.repository';
 import { QuotationRepository } from 'src/repository/quotation/quotation.repository';
 import { InvoiceRepository } from 'src/repository/invoice/invoice.repository';
+import { toCancelledItems } from '../utils/part-issue-items.util';
 import {
   EQuotationItemType,
   EQuotationStatus,
@@ -805,21 +806,7 @@ export class PartIssueService {
           );
         }
 
-        const updatedItems = issue.items.map((item) => ({
-          productId: item.productId.toString(),
-          sku: item.sku,
-          productName: item.productName,
-
-          requestedQty: item.requestedQty,
-          reservedQty: 0,
-          issuedQty: item.issuedQty,
-          returnedQty: item.returnedQty ?? 0,
-
-          reason: item.reason,
-          isAdditionalCharge: item.isAdditionalCharge,
-          unitPrice: item.unitPrice,
-          remark: item.remark,
-        }));
+        const updatedItems = toCancelledItems(issue.items);
 
         result = await this.partIssueRepository.cancel(
           issueNo,
