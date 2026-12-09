@@ -56,6 +56,30 @@ import { JournalLine } from 'src/repository/accounting/accounting.schema';
 
 type ReceiptPrintSize = 'a4' | '80mm' | '58mm';
 
+/** The invoice fields that void and refund checks rely on. */
+export interface IBillingInvoice {
+  _id: { toString(): string };
+  invoiceNo: string;
+  status?: string;
+  createdAt?: Date;
+  paidAmount?: number;
+  grandTotal?: number;
+  refundedAmount?: number;
+  payments?: Array<{ amount?: number }>;
+  appliedPrepayments?: Array<{ paymentNo: string; amount: number }>;
+  appliedCustomerCredits?: Array<{ creditNo: string; amount: number }>;
+}
+
+/** The prepayment fields that refund checks rely on. */
+export interface IBillingPrepayment {
+  _id: { toString(): string };
+  method: EPaymentMethod;
+  amount?: number;
+  allocatedAmount?: number;
+  refundedAmount?: number;
+  creditedAmount?: number;
+}
+
 @Injectable()
 export class BillingService {
   constructor(
@@ -645,11 +669,16 @@ export class BillingService {
     return this.workOrderPaymentRepository.findByWorkOrderNo(workOrderNo);
   }
 
+  /**
+   * Posts a prepayment refund. Reached only through an approved billing
+   * approval request (F-063), which passes its transaction session.
+   */
   async refundWorkOrderPrepayment(
     workOrderNo: string,
     paymentNo: string,
     dto: CreateRefundDto,
     user: AuthUser,
+    outerSession?: ClientSession,
   ) {
     if (dto.idempotencyKey) {
       const existing =
@@ -666,51 +695,19 @@ export class BillingService {
         return existing;
       }
     }
-    const session = await this.connection.startSession();
     try {
-      let result: any;
-      await session.withTransaction(async () => {
-        const workOrder: any = await this.workOrderService.getWorkOrderByNo(
+      return await this.inTransaction(outerSession, async (session) => {
+        const { invoice, payment } = await this.loadRefundablePrepayment(
           workOrderNo,
+          paymentNo,
+          dto.amount,
           session,
         );
-        if (!workOrder)
-          throw new BusinessException('4040', 'Work order not found');
-        const invoice: any = await this.findInvoiceForWorkOrder(
-          workOrder,
-          session,
-        );
-        if (!invoice) {
-          throw new BusinessException(
-            '4001',
-            'Prepayment surplus can only be refunded after the final invoice is issued',
-          );
-        }
-        const payment: any =
-          await this.workOrderPaymentRepository.findByPaymentNo(
-            paymentNo,
-            workOrderNo,
-            session,
-          );
-        if (!payment)
-          throw new BusinessException('4040', 'Work order payment not found');
-
-        const refundable =
-          Number(payment.amount ?? 0) -
-          Number(payment.allocatedAmount ?? 0) -
-          Number(payment.refundedAmount ?? 0) -
-          Number(payment.creditedAmount ?? 0);
-        if (dto.amount > refundable + 0.005) {
-          throw new BusinessException(
-            '4001',
-            'Refund exceeds the unallocated prepayment surplus',
-          );
-        }
 
         const refundNo = await this.documentNoService.generate(
           EDocumentType.REFUND,
         );
-        result = await this.workOrderPaymentRepository.addRefund(
+        const result = await this.workOrderPaymentRepository.addRefund(
           payment._id.toString(),
           workOrderNo,
           {
@@ -746,10 +743,10 @@ export class BillingService {
           },
           session,
         );
+        return result;
       });
-      return result;
     } catch (error: unknown) {
-      if (dto.idempotencyKey && this.isDuplicateKey(error)) {
+      if (!outerSession && dto.idempotencyKey && this.isDuplicateKey(error)) {
         const existing =
           await this.workOrderPaymentRepository.findByRefundIdempotencyKey(
             dto.idempotencyKey,
@@ -765,8 +762,6 @@ export class BillingService {
         }
       }
       throw error;
-    } finally {
-      await session.endSession();
     }
   }
 
@@ -997,89 +992,83 @@ export class BillingService {
     );
   }
 
-  async voidInvoice(invoiceId: string, dto: VoidInvoiceDto, user: AuthUser) {
-    const session = await this.connection.startSession();
-    try {
-      let result: any;
-      await session.withTransaction(async () => {
-        const invoice: any = await this.invoiceRepository.findById(
-          invoiceId,
-          session,
-        );
-        if (!invoice) throw new BusinessException('4040', 'Invoice not found');
-        const directPaymentAmount = (invoice.payments ?? []).reduce(
-          (sum: number, payment: any) => sum + Number(payment.amount ?? 0),
-          0,
-        );
-        if (
-          directPaymentAmount > 0.005 ||
-          Number(invoice.refundedAmount ?? 0) > 0.005
-        ) {
+  /**
+   * Voids an invoice. Reached only through an approved billing approval
+   * request (F-063), which passes its transaction session.
+   */
+  async voidInvoice(
+    invoiceId: string,
+    dto: VoidInvoiceDto,
+    user: AuthUser,
+    outerSession?: ClientSession,
+  ) {
+    return this.inTransaction(outerSession, async (session) => {
+      const invoice = await this.loadVoidableInvoice(invoiceId, session);
+
+      for (const allocation of invoice.appliedPrepayments ?? []) {
+        const released =
+          await this.workOrderPaymentRepository.releaseAllocatedAmount(
+            allocation.paymentNo,
+            Number(allocation.amount),
+            session,
+          );
+        if (!released) {
           throw new BusinessException(
-            '4001',
-            'Invoice with direct payment or refund cannot be voided; use refund flow',
+            '4090',
+            'Prepayment allocation changed; refresh and retry voiding',
           );
         }
-
-        for (const allocation of invoice.appliedPrepayments ?? []) {
-          const released =
-            await this.workOrderPaymentRepository.releaseAllocatedAmount(
-              allocation.paymentNo,
-              Number(allocation.amount),
-              session,
-            );
-          if (!released) {
-            throw new BusinessException(
-              '4090',
-              'Prepayment allocation changed; refresh and retry voiding',
-            );
-          }
-        }
-        for (const allocation of invoice.appliedCustomerCredits ?? []) {
-          const released =
-            await this.customerCreditRepository.releaseAllocation(
-              allocation.creditNo,
-              invoice._id.toString(),
-              Number(allocation.amount),
-              session,
-            );
-          if (!released) {
-            throw new BusinessException(
-              '4090',
-              'Customer credit allocation changed; refresh and retry voiding',
-            );
-          }
-        }
-
-        result = await this.invoiceRepository.voidInvoice(
-          invoiceId,
-          dto.reason,
-          user,
-          String(invoice.invoiceNo),
+      }
+      for (const allocation of invoice.appliedCustomerCredits ?? []) {
+        const released = await this.customerCreditRepository.releaseAllocation(
+          allocation.creditNo,
+          invoice._id.toString(),
+          Number(allocation.amount),
           session,
         );
-        if (!result) {
+        if (!released) {
           throw new BusinessException(
-            '4001',
-            'Invoice cannot be voided in its current status',
+            '4090',
+            'Customer credit allocation changed; refresh and retry voiding',
           );
         }
-        await this.accountingService.reverseSource(
-          'INVOICE',
-          String(invoice.invoiceNo),
-          new Date(),
-          user,
-          session,
-          invoice.createdAt,
+      }
+
+      const result = await this.invoiceRepository.voidInvoice(
+        invoiceId,
+        dto.reason,
+        user,
+        String(invoice.invoiceNo),
+        session,
+      );
+      if (!result) {
+        throw new BusinessException(
+          '4001',
+          'Invoice cannot be voided in its current status',
         );
-      });
+      }
+      await this.accountingService.reverseSource(
+        'INVOICE',
+        String(invoice.invoiceNo),
+        new Date(),
+        user,
+        session,
+        invoice.createdAt,
+      );
       return result;
-    } finally {
-      await session.endSession();
-    }
+    });
   }
 
-  async refundPayment(invoiceId: string, dto: CreateRefundDto, user: AuthUser) {
+  /**
+   * Refunds a direct invoice payment. Reached only through an approved
+   * billing approval request (F-063), which passes its transaction session.
+   */
+  async refundPayment(
+    invoiceId: string,
+    dto: CreateRefundDto,
+    user: AuthUser,
+    outerSession?: ClientSession,
+  ) {
     if (dto.idempotencyKey) {
       const existing = await this.invoiceRepository.findRefundByIdempotencyKey(
         dto.idempotencyKey,
@@ -1089,26 +1078,13 @@ export class BillingService {
         return existing;
       }
     }
-    const session = await this.connection.startSession();
     try {
-      let result: any;
-      await session.withTransaction(async () => {
-        const invoice: any = await this.invoiceRepository.findById(
+      return await this.inTransaction(outerSession, async (session) => {
+        const invoice = await this.loadRefundableInvoice(
           invoiceId,
+          dto.amount,
           session,
         );
-        if (!invoice) throw new BusinessException('4040', 'Invoice not found');
-        const directPaymentAmount = (invoice.payments ?? []).reduce(
-          (sum: number, payment: any) => sum + Number(payment.amount ?? 0),
-          0,
-        );
-        const refundable =
-          directPaymentAmount - Number(invoice.refundedAmount ?? 0);
-        if (dto.amount > refundable + 0.005)
-          throw new BusinessException(
-            '4001',
-            'Refund exceeds refundable amount',
-          );
         const refundedAmount = Number(
           (Number(invoice.refundedAmount ?? 0) + dto.amount).toFixed(2),
         );
@@ -1122,7 +1098,7 @@ export class BillingService {
         const refundNo = await this.documentNoService.generate(
           EDocumentType.REFUND,
         );
-        result = await this.invoiceRepository.addRefund(
+        const result = await this.invoiceRepository.addRefund(
           invoiceId,
           { ...dto, method: dto.method ?? EPaymentMethod.CASH, refundNo },
           refundedAmount,
@@ -1152,10 +1128,10 @@ export class BillingService {
           },
           session,
         );
+        return result;
       });
-      return result;
     } catch (error: unknown) {
-      if (dto.idempotencyKey && this.isDuplicateKey(error)) {
+      if (!outerSession && dto.idempotencyKey && this.isDuplicateKey(error)) {
         const existing =
           await this.invoiceRepository.findRefundByIdempotencyKey(
             dto.idempotencyKey,
@@ -1166,8 +1142,6 @@ export class BillingService {
         }
       }
       throw error;
-    } finally {
-      await session.endSession();
     }
   }
 
@@ -1789,6 +1763,115 @@ export class BillingService {
 
   private cashAccount(method: EPaymentMethod): string {
     return method === EPaymentMethod.CASH ? '1000' : '1100';
+  }
+
+  /**
+   * Checks made when a void is requested and again when it is approved, so
+   * both steps apply the same rule.
+   */
+  async loadVoidableInvoice(
+    invoiceId: string,
+    session?: ClientSession,
+  ): Promise<IBillingInvoice> {
+    const invoice: IBillingInvoice | null =
+      await this.invoiceRepository.findById(invoiceId, session);
+    if (!invoice) throw new BusinessException('4040', 'Invoice not found');
+    if (invoice.status === EInvoiceStatus.VOID) {
+      throw new BusinessException('4090', 'Invoice is already void');
+    }
+    if (
+      this.getDirectPaymentAmount(invoice) > 0.005 ||
+      Number(invoice.refundedAmount ?? 0) > 0.005
+    ) {
+      throw new BusinessException(
+        '4001',
+        'Invoice with direct payment or refund cannot be voided; use refund flow',
+      );
+    }
+    return invoice;
+  }
+
+  async loadRefundableInvoice(
+    invoiceId: string,
+    amount: number,
+    session?: ClientSession,
+  ): Promise<IBillingInvoice> {
+    const invoice: IBillingInvoice | null =
+      await this.invoiceRepository.findById(invoiceId, session);
+    if (!invoice) throw new BusinessException('4040', 'Invoice not found');
+    const refundable =
+      this.getDirectPaymentAmount(invoice) -
+      Number(invoice.refundedAmount ?? 0);
+    if (amount > refundable + 0.005) {
+      throw new BusinessException('4001', 'Refund exceeds refundable amount');
+    }
+    return invoice;
+  }
+
+  async loadRefundablePrepayment(
+    workOrderNo: string,
+    paymentNo: string,
+    amount: number,
+    session?: ClientSession,
+  ): Promise<{ invoice: IBillingInvoice; payment: IBillingPrepayment }> {
+    const workOrder = await this.workOrderService.getWorkOrderByNo(
+      workOrderNo,
+      session,
+    );
+    if (!workOrder) throw new BusinessException('4040', 'Work order not found');
+    const invoice: IBillingInvoice | null = await this.findInvoiceForWorkOrder(
+      workOrder,
+      session,
+    );
+    if (!invoice) {
+      throw new BusinessException(
+        '4001',
+        'Prepayment surplus can only be refunded after the final invoice is issued',
+      );
+    }
+    const payment: IBillingPrepayment | null =
+      await this.workOrderPaymentRepository.findByPaymentNo(
+        paymentNo,
+        workOrderNo,
+        session,
+      );
+    if (!payment)
+      throw new BusinessException('4040', 'Work order payment not found');
+    const refundable =
+      Number(payment.amount ?? 0) -
+      Number(payment.allocatedAmount ?? 0) -
+      Number(payment.refundedAmount ?? 0) -
+      Number(payment.creditedAmount ?? 0);
+    if (amount > refundable + 0.005) {
+      throw new BusinessException(
+        '4001',
+        'Refund exceeds the unallocated prepayment surplus',
+      );
+    }
+    return { invoice, payment };
+  }
+
+  private getDirectPaymentAmount(invoice: {
+    payments?: Array<{ amount?: number }>;
+  }): number {
+    return (invoice.payments ?? []).reduce(
+      (sum, payment) => sum + Number(payment.amount ?? 0),
+      0,
+    );
+  }
+
+  /** Runs work in the caller's transaction, or in a new one. */
+  private async inTransaction<T>(
+    outerSession: ClientSession | undefined,
+    work: (session: ClientSession) => Promise<T>,
+  ): Promise<T> {
+    if (outerSession) return work(outerSession);
+    const session = await this.connection.startSession();
+    try {
+      return await session.withTransaction(() => work(session));
+    } finally {
+      await session.endSession();
+    }
   }
 
   private money(amount: number): number {

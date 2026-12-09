@@ -75,6 +75,11 @@ import { PartIssueRepository } from './part-issue/part-issue.repository';
 import { InvoiceEntity, InvoiceSchema } from './invoice/invoice.schema';
 import { InvoiceRepository } from './invoice/invoice.repository';
 import {
+  BillingApprovalEntity,
+  BillingApprovalSchema,
+} from './billing-approval/billing-approval.schema';
+import { BillingApprovalRepository } from './billing-approval/billing-approval.repository';
+import {
   ServiceHistoryEntity,
   ServiceHistorySchema,
 } from './service-history/service-history.schema';
@@ -196,6 +201,7 @@ import { AuditLogRepository } from './audit-log/audit-log.repository';
         { name: WorkOrderTaskEntity.name, schema: WorkOrderTaskSchema },
         { name: PartIssueEntity.name, schema: PartIssueSchema },
         { name: InvoiceEntity.name, schema: InvoiceSchema },
+        { name: BillingApprovalEntity.name, schema: BillingApprovalSchema },
         { name: ServiceHistoryEntity.name, schema: ServiceHistorySchema },
         { name: WorkOrderPaymentEntity.name, schema: WorkOrderPaymentSchema },
         { name: AppointmentEntity.name, schema: AppointmentSchema },
@@ -244,6 +250,7 @@ import { AuditLogRepository } from './audit-log/audit-log.repository';
     WorkOrderTaskRepository,
     PartIssueRepository,
     InvoiceRepository,
+    BillingApprovalRepository,
     ServiceHistoryRepository,
     WorkOrderPaymentRepository,
     AppointmentRepository,
@@ -283,6 +290,7 @@ import { AuditLogRepository } from './audit-log/audit-log.repository';
     WorkOrderTaskRepository,
     PartIssueRepository,
     InvoiceRepository,
+    BillingApprovalRepository,
     ServiceHistoryRepository,
     WorkOrderPaymentRepository,
     AppointmentRepository,

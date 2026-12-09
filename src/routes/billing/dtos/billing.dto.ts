@@ -8,6 +8,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  MaxLength,
   Min,
 } from 'class-validator';
 import { PaginationQuery } from 'src/common/dto/pagination.dto';
@@ -16,6 +17,7 @@ import {
   EPaymentMethod,
   EWorkOrderPaymentType,
 } from '../enums/billing.enum';
+import { EBillingApprovalStatus } from '../enums/billing-approval.enum';
 
 export class CreateInvoiceDto {
   @IsMongoId()
@@ -121,4 +123,24 @@ export class PaymentListQueryDto extends PaginationQuery {
   @IsOptional()
   @IsIn(['day', 'week', 'month'])
   chartInterval?: 'day' | 'week' | 'month';
+}
+
+export class BillingApprovalListQueryDto extends PaginationQuery {
+  @IsOptional()
+  @IsEnum(EBillingApprovalStatus)
+  status?: EBillingApprovalStatus;
+}
+
+export class ApproveBillingRequestDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  note?: string;
+}
+
+export class RejectBillingRequestDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(500)
+  reason!: string;
 }

@@ -13,6 +13,7 @@ export const DOCUMENT_PREFIX: Record<EDocumentType, string> = {
   [EDocumentType.PAYMENT_VOUCHER]: 'PV',
   [EDocumentType.PART_ISSUE]: 'PI',
   [EDocumentType.WARRANTY_CLAIM]: 'WC',
+  [EDocumentType.BILLING_APPROVAL]: 'BA',
 };
 
 export const SEQUENCE_PREFIX = {

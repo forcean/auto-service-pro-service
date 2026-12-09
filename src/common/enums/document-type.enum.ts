@@ -11,6 +11,7 @@ export enum EDocumentType {
   PAYMENT_VOUCHER = 'PAYMENT_VOUCHER',
   PART_ISSUE = 'PART_ISSUE',
   WARRANTY_CLAIM = 'WARRANTY_CLAIM',
+  BILLING_APPROVAL = 'BILLING_APPROVAL',
 }
 
 export enum ESequenceType {

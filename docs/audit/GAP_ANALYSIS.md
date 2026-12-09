@@ -808,6 +808,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
   - Reuse the expense maker-checker pattern rather than building a new framework.
   - Approvers: SO, ADM, MNG (owner confirmed, D16). Never the requester.
 - **Dependencies:** F-034 (credit notes, may change the void flow), D16.
+- **Status 2026-12-09:** FIXED (D16). `PATCH /billing/invoices/:id/void`, `POST /billing/invoices/:id/refunds` and `POST /billing/invoices/work-orders/:no/prepayments/:paymentNo/refunds` now only validate and record a PENDING request in `billing_approval_requests` (number `BA…`); nothing touches the invoice, payment or ledger. New `GET /billing/approval-requests` (`view:invoices`), `POST /billing/approval-requests/:id/approve` and `/reject`: SO, ADM, MNG only, never the requester (403). Approval marks the request with a status-conditional update and runs the original void/refund logic in the same transaction, then stores the produced refund or invoice number; a second approval gets 409 and posts nothing. A partial unique index allows one pending request per invoice or prepayment. Not done: the requester cannot withdraw a pending request (an approver rejects it instead), and there is no notification to approvers.
 - **Suggested tests:** Requester approves own request: 403. A different approver: posted once. Rejecting: no ledger entry. Double approval: idempotent.
 
 ---

@@ -21,6 +21,7 @@ import {
 } from 'src/common/response/response.decorator';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { BillingService } from './billing.service';
+import { BillingApprovalService } from './billing-approval.service';
 import {
   CreatePaymentDto,
   CreateCustomerCreditTransferDto,
@@ -35,7 +36,10 @@ import type { SortCriterial } from 'src/common/pipes/parse-sort.pipe';
 @Controller('billing/invoices')
 @UseGuards(PermissionsGuard)
 export class BillingController {
-  constructor(private readonly billingService: BillingService) {}
+  constructor(
+    private readonly billingService: BillingService,
+    private readonly billingApprovalService: BillingApprovalService,
+  ) {}
 
   @Post('from-work-order/:workOrderId')
   @Permissions('create:invoice')
@@ -127,7 +131,7 @@ export class BillingController {
   @Permissions('create:refund')
   @UseInterceptors(ResponseInterceptor)
   @ResponseResultCode('2000')
-  @ResponseMessage('Work order prepayment refund recorded successfully')
+  @ResponseMessage('Prepayment refund requested; awaiting approval')
   refundWorkOrderPrepayment(
     @Param('workOrderNo') workOrderNo: string,
     @Param('paymentNo') paymentNo: string,
@@ -136,7 +140,7 @@ export class BillingController {
   ) {
     if (!req.authUser)
       throw new BusinessException('4013', 'No auth user found');
-    return this.billingService.refundWorkOrderPrepayment(
+    return this.billingApprovalService.requestPrepaymentRefund(
       workOrderNo,
       paymentNo,
       dto,
@@ -171,7 +175,7 @@ export class BillingController {
   @Permissions('void:invoice')
   @UseInterceptors(ResponseInterceptor)
   @ResponseResultCode('2000')
-  @ResponseMessage('Void invoice successful')
+  @ResponseMessage('Invoice void requested; awaiting approval')
   void(
     @Param('id') id: string,
     @Body() dto: VoidInvoiceDto,
@@ -179,14 +183,14 @@ export class BillingController {
   ) {
     if (!req.authUser)
       throw new BusinessException('4013', 'No auth user found');
-    return this.billingService.voidInvoice(id, dto, req.authUser);
+    return this.billingApprovalService.requestVoid(id, dto, req.authUser);
   }
 
   @Post(':id/refunds')
   @Permissions('create:refund')
   @UseInterceptors(ResponseInterceptor)
   @ResponseResultCode('2000')
-  @ResponseMessage('Refund successful')
+  @ResponseMessage('Refund requested; awaiting approval')
   refund(
     @Param('id') id: string,
     @Body() dto: CreateRefundDto,
@@ -194,7 +198,11 @@ export class BillingController {
   ) {
     if (!req.authUser)
       throw new BusinessException('4013', 'No auth user found');
-    return this.billingService.refundPayment(id, dto, req.authUser);
+    return this.billingApprovalService.requestInvoiceRefund(
+      id,
+      dto,
+      req.authUser,
+    );
   }
 
   @Get(':id/receipt')

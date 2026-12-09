@@ -8,6 +8,8 @@ import { BillingService } from './billing.service';
 import { BillingController } from './billing.controller';
 import { BillingPaymentController } from './billing-payment.controller';
 import { AccountingModule } from '../accounting/accounting.module';
+import { BillingApprovalService } from './billing-approval.service';
+import { BillingApprovalController } from './billing-approval.controller';
 
 @Module({
   imports: [
@@ -17,8 +19,12 @@ import { AccountingModule } from '../accounting/accounting.module';
     TaskModule,
     AccountingModule,
   ],
-  providers: [BillingService, DocumentNoService],
-  controllers: [BillingController, BillingPaymentController],
+  providers: [BillingService, BillingApprovalService, DocumentNoService],
+  controllers: [
+    BillingController,
+    BillingPaymentController,
+    BillingApprovalController,
+  ],
   exports: [BillingService],
 })
 export class BillingModule {}
