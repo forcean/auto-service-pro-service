@@ -569,7 +569,7 @@ describe('WorkOrderService QC task guard', () => {
   });
 });
 
-describe('WorkOrderService cancel (F-023)', () => {
+describe('WorkOrderService cancel and delete (F-023, F-022)', () => {
   const reservedIssue = {
     issueNo: 'PI-1',
     status: 'RESERVED',
@@ -593,6 +593,7 @@ describe('WorkOrderService cancel (F-023)', () => {
     overrides: {
       issues?: unknown[];
       invoice?: unknown;
+      voidedInvoice?: unknown;
       prepayments?: unknown[];
     } = {},
   ) => {
@@ -611,6 +612,9 @@ describe('WorkOrderService cancel (F-023)', () => {
           vehicleId: 'vehicle-1',
         }),
         updateStatus: jest.fn().mockResolvedValue({ status: 'CANCELLED' }),
+        softDeleteByWorkOrderNo: jest
+          .fn()
+          .mockResolvedValue({ isDeleted: true }),
       },
       tasks: { getByWorkOrderNo: jest.fn().mockResolvedValue([]) },
       invoices: {
@@ -618,6 +622,9 @@ describe('WorkOrderService cancel (F-023)', () => {
           .fn()
           .mockResolvedValue(overrides.invoice ?? null),
         findByWorkOrderNo: jest.fn().mockResolvedValue(null),
+        findVoidedByWorkOrderId: jest
+          .fn()
+          .mockResolvedValue(overrides.voidedInvoice ?? null),
       },
       vehicles: { updateStatusById: jest.fn().mockResolvedValue({}) },
       payments: {
@@ -728,5 +735,55 @@ describe('WorkOrderService cancel (F-023)', () => {
     });
     expect(mocks.stock.releaseReservation).not.toHaveBeenCalled();
     expect(mocks.workOrders.updateStatus).not.toHaveBeenCalled();
+  });
+
+  it('deletes an untouched work order by number and releases reservations', async () => {
+    const { service, mocks } = build();
+
+    await expect(service.deleteWorkOrder('WO-1', user)).resolves.toEqual({
+      success: true,
+    });
+    expect(mocks.stock.releaseReservation).toHaveBeenCalled();
+    expect(mocks.workOrders.softDeleteByWorkOrderNo).toHaveBeenCalledWith(
+      'WO-1',
+      user,
+      expect.anything(),
+    );
+  });
+
+  it.each([
+    [
+      'parts were issued, even if returned',
+      {
+        issues: [
+          {
+            ...reservedIssue,
+            status: 'ISSUED',
+            items: [
+              {
+                ...reservedIssue.items[0],
+                reservedQty: 0,
+                issuedQty: 1,
+                returnedQty: 1,
+              },
+            ],
+          },
+        ],
+      },
+    ],
+    ['a voided invoice exists', { voidedInvoice: { status: 'VOID' } }],
+    [
+      'a prepayment was recorded, even if refunded',
+      { prepayments: [{ amount: 500, refundedAmount: 500 }] },
+    ],
+  ])('refuses to delete when %s (409)', async (_label, overrides) => {
+    const { service, mocks } = build(overrides);
+
+    await expect(service.deleteWorkOrder('WO-1', user)).rejects.toMatchObject({
+      resultCode: '4090',
+      status: 409,
+    });
+    expect(mocks.workOrders.softDeleteByWorkOrderNo).not.toHaveBeenCalled();
+    expect(mocks.stock.releaseReservation).not.toHaveBeenCalled();
   });
 });

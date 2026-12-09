@@ -278,6 +278,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Technical impact:** 500 errors.
 - **Recommended solution:** **Owner decision D5: deletion is allowed.** Look up by `workOrderNo`. Allow only when there is no invoice, no payment/prepayment and no issued parts (guard to be confirmed). In the same transaction, release reservations and cancel open part issues and quotations. Keep it a soft delete.
 - **Dependencies:** F-023 (shared cleanup logic).
+- **Status 2026-12-09:** FIXED. Looks up by `workOrderNo` in one transaction. Refused with `4090` (HTTP 409) for a completed order, or when any part was ever issued, any invoice exists (including voided), or any prepayment was recorded; the message points to cancelling instead. Otherwise the same cleanup as cancel runs (open part issues and reservations, unapproved quotations), then soft delete and vehicle status sync. Tests: `work-order.service.spec.ts`.
 - **Suggested tests:** Delete an OPEN empty work order: OK. Delete one with a prepayment: 409.
 
 ### F-023 — Cancelling a work order does no cleanup

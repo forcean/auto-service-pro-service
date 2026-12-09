@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
 import { WorkOrderRepository } from 'src/repository/work-order/work-order.repository';
 import { AuthUser } from 'src/types/user.type';
@@ -31,8 +31,17 @@ import { QuotationRepository } from 'src/repository/quotation/quotation.reposito
 import { StockManagementService } from 'src/routes/stock-management/stock-management.service';
 import { EStockReferenceType } from 'src/routes/stock-management/enums/stock.enum';
 import { EPartIssueStatus } from 'src/routes/part-issue/enums/part-issue.enum';
-import { toCancelledItems } from 'src/routes/part-issue/utils/part-issue-items.util';
+import {
+  IStoredPartIssueItem,
+  toCancelledItems,
+} from 'src/routes/part-issue/utils/part-issue-items.util';
 import { getNetIssuedQty } from 'src/routes/billing/billing.utils';
+
+interface IWorkOrderPartIssue {
+  issueNo: string;
+  status: string;
+  items: IStoredPartIssueItem[];
+}
 
 /** Part-issue statuses that may still hold reserved stock. */
 const OPEN_PART_ISSUE_STATUSES: ReadonlySet<string> = new Set([
@@ -365,24 +374,98 @@ export class WorkOrderService {
     }
   }
 
+  /**
+   * Owner decision D5: a work order may be deleted only when it has no
+   * financial or stock history (no invoice, even voided; no prepayment,
+   * even refunded; no part ever issued). Open reservations, part issues and
+   * quotations are cleaned up in the same transaction. Soft delete.
+   */
   async deleteWorkOrder(workOrderNo: string, user: AuthUser) {
+    const session = await this.connection.startSession();
     try {
-      await this.getWorkOrderByNo(workOrderNo);
-      const workOrder = await this.workOrderRepository.softDelete(
-        workOrderNo,
-        user,
+      await session.withTransaction(() =>
+        this.deleteInSession(workOrderNo, user, session),
       );
-
-      if (!workOrder) {
-        throw new BusinessException('5004', 'Failed to delete work order');
-      }
-
-      return {
-        success: true,
-      };
-    } catch (error) {
-      throw error;
+      return { success: true };
+    } finally {
+      await session.endSession();
     }
+  }
+
+  private async deleteInSession(
+    workOrderNo: string,
+    user: AuthUser,
+    session: ClientSession,
+  ): Promise<void> {
+    const workOrder = await this.getWorkOrderByNo(workOrderNo, session);
+    if (workOrder.status === EWorkOrderStatus.COMPLETED) {
+      throw this.deleteBlocked('A completed work order cannot be deleted');
+    }
+
+    const partIssues = await this.partIssueRepository.getPartIssueByWorkOrderNo(
+      workOrderNo,
+      session,
+    );
+    await this.assertDeletable(workOrder, partIssues, session);
+    await this.releaseOpenWork(workOrder, partIssues, user, session);
+
+    const deleted = await this.workOrderRepository.softDeleteByWorkOrderNo(
+      workOrderNo,
+      user,
+      session,
+    );
+    if (!deleted) {
+      throw new BusinessException('5004', 'Failed to delete work order');
+    }
+    if (workOrder.status !== EWorkOrderStatus.CANCELLED) {
+      await this.syncVehicleStatus(
+        this.getVehicleId(workOrder.vehicleId),
+        EWorkOrderStatus.CANCELLED,
+        user,
+        session,
+      );
+    }
+  }
+
+  private async assertDeletable(
+    workOrder: { _id: { toString(): string }; workOrderNo: string },
+    partIssues: ReadonlyArray<{
+      items: ReadonlyArray<{ issuedQty: number }>;
+    }>,
+    session: ClientSession,
+  ): Promise<void> {
+    const hasEverIssuedParts = partIssues.some((issue) =>
+      issue.items.some((item) => item.issuedQty > 0),
+    );
+    if (hasEverIssuedParts) {
+      throw this.deleteBlocked(
+        'Parts were issued for this work order; cancel it instead of deleting',
+      );
+    }
+
+    const workOrderId = workOrder._id.toString();
+    const [activeInvoice, voidedInvoice, prepayments] = await Promise.all([
+      this.invoiceRepository.findByWorkOrderId(workOrderId, session),
+      this.invoiceRepository.findVoidedByWorkOrderId(workOrderId, session),
+      this.workOrderPaymentRepository.findByWorkOrderNo(
+        workOrder.workOrderNo,
+        session,
+      ),
+    ]);
+    if (activeInvoice || voidedInvoice) {
+      throw this.deleteBlocked(
+        'An invoice was issued for this work order; cancel it instead of deleting',
+      );
+    }
+    if (prepayments.length) {
+      throw this.deleteBlocked(
+        'Payments were recorded for this work order; cancel it instead of deleting',
+      );
+    }
+  }
+
+  private deleteBlocked(message: string): BusinessException {
+    return new BusinessException('4090', message, HttpStatus.CONFLICT);
   }
 
   async getWorkOrdersWithPagination(
@@ -867,16 +950,7 @@ export class WorkOrderService {
     );
     await this.assertCancellable(workOrder, partIssues, session);
 
-    const cancelRemark = `Released because work order ${workOrderNo} was cancelled`;
-    for (const issue of partIssues) {
-      if (!OPEN_PART_ISSUE_STATUSES.has(issue.status)) continue;
-      await this.cancelOpenPartIssue(issue, cancelRemark, user, session);
-    }
-    await this.quotationRepository.cancelOpenByWorkOrderId(
-      workOrder._id.toString(),
-      user,
-      session,
-    );
+    await this.releaseOpenWork(workOrder, partIssues, user, session);
 
     const result = await this.workOrderRepository.updateStatus(
       workOrder._id.toString(),
@@ -894,6 +968,25 @@ export class WorkOrderService {
       session,
     );
     return result;
+  }
+
+  /** Cancels open part issues (releasing reservations) and unapproved quotations. */
+  private async releaseOpenWork(
+    workOrder: { _id: { toString(): string }; workOrderNo: string },
+    partIssues: readonly IWorkOrderPartIssue[],
+    user: AuthUser,
+    session: ClientSession,
+  ): Promise<void> {
+    const remark = `Released because work order ${workOrder.workOrderNo} was closed without delivery`;
+    for (const issue of partIssues) {
+      if (!OPEN_PART_ISSUE_STATUSES.has(issue.status)) continue;
+      await this.cancelOpenPartIssue(issue, remark, user, session);
+    }
+    await this.quotationRepository.cancelOpenByWorkOrderId(
+      workOrder._id.toString(),
+      user,
+      session,
+    );
   }
 
   private async assertCancellable(
@@ -942,10 +1035,7 @@ export class WorkOrderService {
   }
 
   private async cancelOpenPartIssue(
-    issue: {
-      issueNo: string;
-      items: Parameters<typeof toCancelledItems>[0];
-    },
+    issue: IWorkOrderPartIssue,
     remark: string,
     user: AuthUser,
     session: ClientSession,

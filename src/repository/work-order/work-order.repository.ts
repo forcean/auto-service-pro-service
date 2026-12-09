@@ -304,16 +304,16 @@ export class WorkOrderRepository {
     );
   }
 
-  async softDelete(id: string, user: AuthUser) {
-    return this.model.findByIdAndUpdate(
-      id,
-      {
-        isDeleted: true,
-        updatedBy: user.publicId,
-      },
-      {
-        new: true,
-      },
+  /** Looks up by work order number (not ObjectId); only a live order. */
+  async softDeleteByWorkOrderNo(
+    workOrderNo: string,
+    user: AuthUser,
+    session?: ClientSession,
+  ) {
+    return this.model.findOneAndUpdate(
+      { workOrderNo, isDeleted: false },
+      { $set: { isDeleted: true, updatedBy: user.publicId } },
+      { new: true, session },
     );
   }
 
