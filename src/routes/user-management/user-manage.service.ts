@@ -9,6 +9,13 @@ import { getPagination } from 'src/common/utils/pagination.util';
 import { AuthUser } from 'src/types/user.type';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { IGetUser, IGetUserWithPagination } from './interfaces/user-management.interface';
+import { EUserRole } from 'src/common/dto/roles.enum';
+
+/** Accounts that only a system owner may create, change, reset or deactivate. */
+const OWNER_MANAGED_ROLES: ReadonlySet<string> = new Set([
+  EUserRole.SystemOwner,
+  EUserRole.Admin,
+]);
 
 @Injectable()
 export class UserManageService {
@@ -23,6 +30,8 @@ export class UserManageService {
         throw new BusinessException('4030', 'System owner must use the dedicated creation flow');
       }
       
+      this.assertCanManageRole(authUser, registerDto.role);
+
       const isUserExist = await this.usersRepository.getUserByPublicId(registerDto.publicId);
       if (isUserExist) {
         throw new BusinessException('4090', 'User already exists');
@@ -91,6 +100,7 @@ export class UserManageService {
     }
     const user = await this.usersRepository.getUserById(userId);
     if (!user) throw new BusinessException('4040', 'User does not exist');
+    this.assertCanManageRole(authUser, user.role);
     if (
       user.role === 'SO' &&
       !activeFlag &&
@@ -167,6 +177,8 @@ export class UserManageService {
       if (data.role === 'SO') {
         throw new BusinessException('4030', 'System owner role cannot be assigned through user update');
       }
+      this.assertCanUpdateUser(authUser, isUserExist, changesRoleOrManager);
+      if (data.role) this.assertCanManageRole(authUser, data.role);
 
       let permissions: string[] | undefined;
       if (data.role) {
@@ -264,6 +276,7 @@ export class UserManageService {
       if (!user || user.activeFlag === false) {
         throw new BusinessException('4040', 'User does not exist or inactive');
       }
+      this.assertCanManageRole(authUser, user.role);
 
       const hashedNewPassword = await bcrypt.hash(newPainTextPassword, 10);
       const resetPassword = await this.usersRepository.resetPassword(hashedNewPassword, authUser.publicId, userId);
@@ -304,5 +317,26 @@ export class UserManageService {
       console.log(`Get user permission failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
       throw error;
     }
+  }
+
+  /**
+   * Owner decision D11: only a system owner may manage system owner and admin
+   * accounts. An admin manages MNG, ACC, SAL, STC and MEC only.
+   */
+  private assertCanManageRole(actor: AuthUser, targetRole: string): void {
+    if (OWNER_MANAGED_ROLES.has(targetRole) && actor.role !== EUserRole.SystemOwner) {
+      throw new BusinessException('4030', 'Only system owner can manage system owner or admin accounts');
+    }
+  }
+
+  /** An admin may still edit their own profile details, but not their own role or manager. */
+  private assertCanUpdateUser(
+    actor: AuthUser,
+    target: { publicId: string; role: string },
+    changesRoleOrManager: boolean,
+  ): void {
+    const isSelfProfileEdit = target.publicId === actor.publicId && !changesRoleOrManager;
+    if (isSelfProfileEdit) return;
+    this.assertCanManageRole(actor, target.role);
   }
 }

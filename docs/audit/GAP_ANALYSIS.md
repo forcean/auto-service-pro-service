@@ -102,6 +102,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Technical impact:** The role hierarchy is not enforced.
 - **Recommended solution:** Add a target-role rule. **Owner decision D11:** only SO may create, update, reset, change role of, or deactivate **SO and ADM** accounts. ADM manages MNG, ACC, SAL, STC, MEC only.
 - **Dependencies:** none (D1 and D11 decided).
+- **Status 2026-12-09:** FIXED. Target-role rule in `user-manage.service.ts` (`assertCanManageRole`, `assertCanUpdateUser`) applied to create, update, reset, activate/deactivate. ADM may still edit own name/email/phone. Tests: `user-manage.service.spec.ts`.
 - **Suggested tests:** ADM resets an SO password: expect 403. ADM resets another ADM: expect 403. ADM deactivates an SO: expect 403. ADM promotes a user to ADM: expect 403. SO resets an ADM: OK. ADM resets a MEC: OK.
 
 ### F-006 — `managerId` is never validated
