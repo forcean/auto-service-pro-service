@@ -58,7 +58,7 @@ describe('QuotationService work-order status flow', () => {
     expect(result.grandTotal).toBe(0.16);
   });
 
-  it('requires an accountant and a reason to exempt VAT', async () => {
+  it('requires exempt-vat:quotation and a reason to exempt VAT (D12)', async () => {
     const service = new QuotationService(
       {} as any,
       {} as any,
@@ -80,24 +80,32 @@ describe('QuotationService work-order status flow', () => {
       taxPercent: 7,
       taxExemptReason: 'Tax-exempt transaction reference',
     };
+    const sales = { role: 'SAL', permissions: ['create:quotation'] };
+    const manager = { role: 'MNG', permissions: ['exempt-vat:quotation'] };
 
     await expect(
-      (service as any).prepareQuotation(quotation, { role: 'SAL' }),
-    ).rejects.toThrow('Business Exception');
+      (service as any).prepareQuotation(quotation, sales),
+    ).rejects.toMatchObject({ resultCode: '4030', status: 403 });
     await expect(
       (service as any).prepareQuotation(
         { ...quotation, taxExemptReason: undefined },
-        { role: 'ACC' },
+        manager,
       ),
-    ).rejects.toThrow('Business Exception');
+    ).rejects.toMatchObject({ resultCode: '4001' });
 
-    const result = await (service as any).prepareQuotation(quotation, {
-      role: 'ACC',
-    });
+    const result = await (service as any).prepareQuotation(quotation, manager);
     expect(result.includeVat).toBe(false);
     expect(result.taxPercent).toBe(7);
     expect(result.taxExemptReason).toBe(quotation.taxExemptReason);
     expect(result.vatAmount).toBe(0);
+
+    // Keeping an exemption that was already approved needs no permission.
+    const kept = await (service as any).prepareQuotation(
+      quotation,
+      sales,
+      true,
+    );
+    expect(kept.includeVat).toBe(false);
   });
 
   it('rejects VAT rates other than the current registered rate', async () => {
@@ -669,5 +677,169 @@ describe('QuotationService work-order status flow', () => {
       );
       expect(quotationRepository.approveQuotation).not.toHaveBeenCalled();
     });
+  });
+
+  describe('setVatExemption (D12)', () => {
+    const draft = {
+      id: 'quote-id',
+      quotationNo: 'QT-1',
+      status: EQuotationStatus.DRAFT,
+      partTotal: 600,
+      laborTotal: 400,
+      serviceTotal: 0,
+      discountAmount: 100,
+      taxPercent: 7,
+      includeVat: true,
+      workOrder: { id: 'wo-id', workOrderNo: 'WO-1' },
+    };
+    const accountant = {
+      id: 'acc-id',
+      publicId: 'acc-1',
+      role: 'ACC',
+      permissions: ['exempt-vat:quotation'],
+    } as any;
+    const build = (quote: Record<string, unknown> = draft) => {
+      const session = {
+        withTransaction: jest.fn((fn: () => Promise<unknown>) => fn()),
+        endSession: jest.fn().mockResolvedValue(undefined),
+      };
+      const quotationRepository = {
+        updateDraftQuotation: jest.fn().mockResolvedValue({ _id: 'quote-id' }),
+      };
+      const service = new QuotationService(
+        { startSession: jest.fn().mockResolvedValue(session) } as any,
+        quotationRepository as any,
+        {} as any,
+        {} as any,
+        {} as any,
+        {} as any,
+      );
+      jest.spyOn(service, 'getQuotationByNo').mockResolvedValue(quote as any);
+      return { service, quotationRepository, session };
+    };
+
+    it('exempts a draft and recalculates only the VAT totals', async () => {
+      const { service, quotationRepository, session } = build();
+
+      await service.setVatExemption(
+        'QT-1',
+        { exempt: true, reason: 'Embassy' },
+        accountant,
+      );
+
+      expect(quotationRepository.updateDraftQuotation).toHaveBeenCalledWith(
+        'quote-id',
+        {
+          includeVat: false,
+          taxExemptReason: 'Embassy',
+          vatAmount: 0,
+          grandTotal: 900,
+        },
+        accountant,
+        session,
+      );
+    });
+
+    it('puts VAT back when the exemption is removed', async () => {
+      const { service, quotationRepository } = build({
+        ...draft,
+        includeVat: false,
+      });
+
+      await service.setVatExemption('QT-1', { exempt: false }, accountant);
+
+      expect(quotationRepository.updateDraftQuotation).toHaveBeenCalledWith(
+        'quote-id',
+        expect.objectContaining({
+          includeVat: true,
+          vatAmount: 63,
+          grandTotal: 963,
+        }),
+        accountant,
+        expect.anything(),
+      );
+    });
+
+    it('refuses a user without exempt-vat:quotation (403)', async () => {
+      const { service, quotationRepository } = build();
+
+      await expect(
+        service.setVatExemption('QT-1', { exempt: true, reason: 'x' }, {
+          role: 'SAL',
+          permissions: ['update:quotation'],
+        } as any),
+      ).rejects.toMatchObject({ resultCode: '4030', status: 403 });
+      expect(quotationRepository.updateDraftQuotation).not.toHaveBeenCalled();
+    });
+
+    it('refuses a quotation that is not a draft (409)', async () => {
+      const { service } = build({
+        ...draft,
+        status: EQuotationStatus.PENDING_APPROVAL,
+      });
+
+      await expect(
+        service.setVatExemption(
+          'QT-1',
+          { exempt: true, reason: 'x' },
+          accountant,
+        ),
+      ).rejects.toMatchObject({ resultCode: '4090', status: 409 });
+    });
+
+    it('requires a reason to exempt', async () => {
+      const { service } = build();
+
+      await expect(
+        service.setVatExemption('QT-1', { exempt: true }, accountant),
+      ).rejects.toMatchObject({ resultCode: '4001' });
+    });
+  });
+
+  it('keeps an approved VAT exemption when a draft is edited without VAT fields', async () => {
+    const session = createSession();
+    const service = new QuotationService(
+      { startSession: jest.fn().mockResolvedValue(session) } as any,
+      {
+        updateDraftQuotation: jest.fn().mockResolvedValue({ _id: 'quote-id' }),
+      } as any,
+      {
+        getWorkOrderByNo: jest.fn().mockResolvedValue({
+          workOrderNo: 'WO-1',
+          status: EWorkOrderStatus.WAITING_QUOTATION,
+        }),
+      } as any,
+      {} as any,
+      {} as any,
+      {
+        hasPendingAdditionalProblems: jest.fn().mockResolvedValue(false),
+      } as any,
+    );
+    jest.spyOn(service, 'getQuotationByNo').mockResolvedValue({
+      id: 'quote-id',
+      status: EQuotationStatus.DRAFT,
+      includeVat: false,
+      taxExemptReason: 'Embassy',
+      workOrder: { id: 'wo-id', workOrderNo: 'WO-1' },
+    } as any);
+    const prepare = jest
+      .spyOn(service as any, 'prepareQuotation')
+      .mockResolvedValue({ items: [] });
+    const sales = { role: 'SAL', permissions: ['update:quotation'] } as any;
+
+    await service.updateQuotation(
+      'QT-1',
+      { workOrderId: 'wo-id', items: [] } as any,
+      sales,
+    );
+
+    expect(prepare).toHaveBeenCalledWith(
+      expect.objectContaining({
+        includeVat: false,
+        taxExemptReason: 'Embassy',
+      }),
+      sales,
+      true,
+    );
   });
 });

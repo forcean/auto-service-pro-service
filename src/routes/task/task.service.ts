@@ -32,6 +32,12 @@ import { EQuotationStatus } from '../quotation/enums/quotation.enum';
 import { EWorkOrderStatus } from '../work-order/enums/work-order.enum';
 import { getActiveRequiredExecutionTasks } from '../work-order/utils/work-order-progress.util';
 
+const ADDITIONAL_PROBLEM_APPROVER_ROLES: ReadonlySet<string> = new Set([
+  EUserRole.SystemOwner,
+  EUserRole.Admin,
+  EUserRole.Manager,
+]);
+
 @Injectable()
 export class TaskService {
   constructor(
@@ -702,7 +708,7 @@ export class TaskService {
     payload: ApproveAdditionalProblemDto,
     user: AuthUser,
   ) {
-    this.ensureRepairApprover(user);
+    this.ensureAdditionalProblemApprover(user);
     const session = await this.connection.startSession();
     try {
       let reworkTask: any;
@@ -893,7 +899,7 @@ export class TaskService {
     payload: RejectAdditionalProblemDto,
     user: AuthUser,
   ) {
-    this.ensureRepairApprover(user);
+    this.ensureAdditionalProblemApprover(user);
     const session = await this.connection.startSession();
     try {
       let result: any;
@@ -1132,6 +1138,15 @@ export class TaskService {
         'Admin or manager approval is required',
       );
     }
+  }
+
+  /** Owner decision D13: SO may also decide on additional problems. */
+  private ensureAdditionalProblemApprover(user: AuthUser): void {
+    if (ADDITIONAL_PROBLEM_APPROVER_ROLES.has(user.role)) return;
+    throw new BusinessException(
+      '4030',
+      'System owner, admin or manager approval is required',
+    );
   }
 
   private ensureAssignedMechanic(

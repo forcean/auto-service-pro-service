@@ -717,3 +717,63 @@ describe('TaskService repair lifecycle', () => {
     expect(workOrderService.updateStatus).not.toHaveBeenCalled();
   });
 });
+
+describe('TaskService additional-problem approvers (D13)', () => {
+  const stopAfterRoleCheck = new Error('role check passed');
+  const build = () =>
+    new TaskService(
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      { startSession: jest.fn().mockRejectedValue(stopAfterRoleCheck) } as any,
+    );
+
+  it.each(['SO', 'ADM', 'MNG'])('lets %s decide on a problem', async (role) => {
+    const service = build();
+
+    await expect(
+      service.approveAdditionalProblem(
+        'T-1',
+        'p-1',
+        {} as any,
+        {
+          role,
+        } as any,
+      ),
+    ).rejects.toBe(stopAfterRoleCheck);
+    await expect(
+      service.rejectAdditionalProblem(
+        'T-1',
+        'p-1',
+        {} as any,
+        {
+          role,
+        } as any,
+      ),
+    ).rejects.toBe(stopAfterRoleCheck);
+  });
+
+  it.each(['SAL', 'MEC', 'ACC'])('refuses %s', async (role) => {
+    const service = build();
+
+    await expect(
+      service.approveAdditionalProblem(
+        'T-1',
+        'p-1',
+        {} as any,
+        {
+          role,
+        } as any,
+      ),
+    ).rejects.toMatchObject({ resultCode: '4030' });
+  });
+
+  it('keeps QC decisions with ADM and MNG', () => {
+    const service = build() as any;
+
+    expect(() => service.ensureRepairApprover({ role: 'SO' })).toThrow(
+      expect.objectContaining({ resultCode: '4030' }),
+    );
+  });
+});

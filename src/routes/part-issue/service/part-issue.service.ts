@@ -96,8 +96,10 @@ export class PartIssueService {
    * ยังไม่ตัด Stock
    */
   async createIssue(payload: CreatePartIssueDto, user: AuthUser) {
-    const { quotation, billingExempt } =
-      await this.validateCreateIssue(payload);
+    const { quotation, billingExempt } = await this.validateCreateIssue(
+      payload,
+      user,
+    );
     const issueNo = await this.documentNoService.generate(
       EDocumentType.PART_ISSUE,
     );
@@ -833,7 +835,10 @@ export class PartIssueService {
   // VALIDATION
   // ============================================================
 
-  private async validateCreateIssue(payload: CreatePartIssueDto) {
+  private async validateCreateIssue(
+    payload: CreatePartIssueDto,
+    user: AuthUser,
+  ) {
     /**
      * Work Order
      */
@@ -850,7 +855,8 @@ export class PartIssueService {
      * Task
      */
     if (payload.taskNo) {
-      const task = await this.taskService.getTaskByNo(payload.taskNo);
+      // A mechanic may request parts only for a task assigned to them (F-062).
+      const task = await this.taskService.getTaskForUser(payload.taskNo, user);
 
       if (!task) {
         throw new BusinessException('4041', 'Task not found');

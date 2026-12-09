@@ -14,8 +14,10 @@ import {
   CreateQuotationRevisionDto,
   getQuotationWithPaginationDto,
   RejectQuotationDto,
+  SetVatExemptionDto,
   UpdateQuotationDto,
 } from '../dtos/quotation.dto';
+import { EXEMPT_VAT_PERMISSION } from '../constants/quotation-permissions.constant';
 import { ProductsService } from 'src/routes/products/products.service';
 import { IQuotationRecord } from '../interfaces/quotation-record.interface';
 import { InjectConnection } from '@nestjs/mongoose';
@@ -130,9 +132,14 @@ export class QuotationService {
     }
   }
 
+  /**
+   * @param approvedExemption true when the quotation being edited or revised
+   *   was already VAT-exempt, so keeping that exemption needs no new approval.
+   */
   private async prepareQuotation(
     payload: CreateQuotationDto | UpdateQuotationDto,
     user: AuthUser,
+    approvedExemption = false,
   ) {
     const items = await this.buildQuotationItems(payload.items);
 
@@ -169,11 +176,8 @@ export class QuotationService {
       );
     }
     const taxExemptReason = payload.taxExemptReason?.trim();
-    if (!includeVat && user.role !== 'ACC') {
-      throw new BusinessException(
-        '4030',
-        'Only an accountant may mark a quotation as VAT-exempt',
-      );
+    if (!includeVat && !approvedExemption) {
+      this.assertCanExemptVat(user);
     }
     if (!includeVat && !taxExemptReason) {
       throw new BusinessException(
@@ -819,7 +823,11 @@ export class QuotationService {
           );
         }
       }
-      const quotationData = await this.prepareQuotation(revisionPayload, user);
+      const quotationData = await this.prepareQuotation(
+        revisionPayload,
+        user,
+        oldQuotation.includeVat === false,
+      );
 
       const newQuotationNo = await this.documentNoService.generate(
         EDocumentType.QUOTATION,
@@ -949,7 +957,11 @@ export class QuotationService {
       );
       await this.assertAdditionalProblemLink(quotation, workOrder, session);
 
-      const quotationData = await this.prepareQuotation(payload, user);
+      const quotationData = await this.prepareQuotation(
+        this.withCurrentVatSetting(payload, quotation),
+        user,
+        quotation.includeVat === false,
+      );
       const result = await this.quotationRepository.updateDraftQuotation(
         quotation.id,
         {
@@ -1043,6 +1055,96 @@ export class QuotationService {
     if (new Date(quotation.validUntil).getTime() >= Date.now()) return;
     throw this.quotationConflict(
       'The quotation has expired; create a revision with a new validity date',
+    );
+  }
+
+  /**
+   * Owner decision D12: marks a draft quotation VAT-exempt, or removes the
+   * exemption, without general quotation edit rights. Only the VAT and the
+   * totals that depend on it change.
+   */
+  async setVatExemption(
+    quotationNo: string,
+    payload: SetVatExemptionDto,
+    user: AuthUser,
+  ): Promise<IQuotationRecord> {
+    this.assertCanExemptVat(user);
+    const session = await this.connection.startSession();
+    try {
+      return await session.withTransaction(async () => {
+        const quotation = await this.getQuotationByNo(quotationNo, session);
+        if (quotation.status !== EQuotationStatus.DRAFT) {
+          throw this.quotationConflict(
+            'VAT exemption can only be changed on a draft quotation',
+          );
+        }
+        const reason = payload.reason?.trim();
+        if (payload.exempt && !reason) {
+          throw new BusinessException(
+            '4001',
+            'A reason is required when a quotation is VAT-exempt',
+          );
+        }
+
+        const updated = await this.quotationRepository.updateDraftQuotation(
+          quotation.id,
+          this.calculateVatTotals(quotation, !payload.exempt, reason),
+          user,
+          session,
+        );
+        if (!updated) {
+          throw this.quotationConflict(
+            'The quotation is no longer a draft; reload and try again',
+          );
+        }
+        return this.getQuotationByNo(quotationNo, session);
+      });
+    } finally {
+      await session.endSession();
+    }
+  }
+
+  private calculateVatTotals(
+    quotation: IQuotationRecord,
+    includeVat: boolean,
+    reason?: string,
+  ) {
+    const subtotal = sumMoney([
+      quotation.partTotal,
+      quotation.laborTotal,
+      quotation.serviceTotal,
+    ]);
+    const beforeVat = roundMoney(subtotal - quotation.discountAmount);
+    const vatAmount = includeVat
+      ? roundMoney((beforeVat * quotation.taxPercent) / 100)
+      : 0;
+    return {
+      includeVat,
+      taxExemptReason: includeVat ? undefined : reason,
+      vatAmount,
+      grandTotal: sumMoney([beforeVat, vatAmount]),
+    };
+  }
+
+  /** Keeps the draft's VAT setting when an edit does not mention it. */
+  private withCurrentVatSetting(
+    payload: UpdateQuotationDto,
+    quotation: IQuotationRecord,
+  ): UpdateQuotationDto {
+    if (payload.includeVat !== undefined) return payload;
+    return {
+      ...payload,
+      includeVat: quotation.includeVat,
+      taxExemptReason: payload.taxExemptReason ?? quotation.taxExemptReason,
+    };
+  }
+
+  private assertCanExemptVat(user: AuthUser): void {
+    if (user.permissions?.includes(EXEMPT_VAT_PERMISSION)) return;
+    throw new BusinessException(
+      '4030',
+      'You do not have permission to mark a quotation as VAT-exempt',
+      HttpStatus.FORBIDDEN,
     );
   }
 

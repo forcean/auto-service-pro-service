@@ -182,3 +182,14 @@ export class ApproveQuotationDto {
   @MaxLength(500)
   note?: string;
 }
+
+export class SetVatExemptionDto {
+  @IsBoolean()
+  exempt!: boolean;
+
+  @ValidateIf((dto: SetVatExemptionDto) => dto.exempt)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(500)
+  reason?: string;
+}

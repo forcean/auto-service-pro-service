@@ -29,8 +29,10 @@ import {
   CreateQuotationRevisionDto,
   getQuotationWithPaginationDto,
   RejectQuotationDto,
+  SetVatExemptionDto,
   UpdateQuotationDto,
 } from './dtos/quotation.dto';
+import { EXEMPT_VAT_PERMISSION } from './constants/quotation-permissions.constant';
 
 @Controller('quotation')
 export class QuotationController {
@@ -186,6 +188,24 @@ export class QuotationController {
     }
 
     return this.quotationService.getQuotationByNo(quotationNo);
+  }
+
+  @Patch(':quotationNo/vat-exemption')
+  @UseGuards(PermissionsGuard)
+  @Permissions(EXEMPT_VAT_PERMISSION)
+  @UseInterceptors(ResponseInterceptor)
+  @ResponseResultCode('2000')
+  @ResponseMessage('Update quotation VAT exemption successful')
+  async setVatExemption(
+    @Param('quotationNo') quotationNo: string,
+    @Body() dto: SetVatExemptionDto,
+    @Req() { authUser }: Request,
+  ) {
+    if (!authUser) {
+      throw new BusinessException('4013', 'No auth user found');
+    }
+
+    return this.quotationService.setVatExemption(quotationNo, dto, authUser);
   }
 
   @Patch(':quotationNo')

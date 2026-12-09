@@ -757,6 +757,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Recommended solution:** Base the check on the `exempt-vat:quotation` permission instead of the ACC role. Then either grant ACC quotation edit, or add a dedicated "mark VAT-exempt" action for ACC on a DRAFT quotation (owner choice).
 - **Dependencies:** F-028 (edit lock), F-061.
 - **Owner decision (D12):** a dedicated "mark VAT-exempt" action, allowed to ACC, SO, ADM and MNG (holders of `exempt-vat:quotation`). ACC does not get general quotation edit.
+- **Status 2026-12-09:** FIXED in code (D12). New `PATCH /quotation/:no/vat-exemption` (`{ exempt, reason }`), guarded by `exempt-vat:quotation`, works on DRAFT only (409 otherwise) and recalculates only VAT and grand total. Create, edit and revision check the permission instead of the ACC role (403 without it); keeping an exemption that the previous version already had needs no permission, and an edit that omits the VAT fields keeps the draft's setting. **Policy:** add `exempt-vat:quotation` to SO, ADM, MNG (script `scripts/policies/2026-12-09-owner-decisions.mongosh.js`).
 - **Suggested tests:** User holding `exempt-vat:quotation` saves an exempt quotation with a reason: 200. SAL tries: 403.
 
 ### F-061 — Policy data and code disagree
@@ -779,6 +780,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
   - Long term: enforce these actions via permissions instead of hard-coded role lists (F-010).
 - **Dependencies:** F-009, F-010.
 - **Owner decisions:** D13 SO may approve additional problems (add SO to the code check). D14 ACC may not open the control centre (remove `view:operations` from ACC). D15 quotation approve/reject uses `approve:quotation`, held by SO, ADM, MNG, SAL.
+- **Status 2026-12-09:** PARTIAL. Code: D13 done (SO, ADM, MNG approve and reject additional problems; QC decisions stay ADM/MNG), D15 done (F-031), D12 done (F-060). Policy data: script `scripts/policies/2026-12-09-owner-decisions.mongosh.js` applies D8, D12, D14 and D15; **not yet run**. The long-term move from role lists to permissions (F-010) is open.
 - **Suggested tests:** Permission matrix test generated from ROLE_PERMISSION_MATRIX.md.
 
 ### F-062 — Mechanics can request parts for any work order
@@ -789,6 +791,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Business impact:** Parts reserved against jobs the mechanic is not working on.
 - **Technical impact:** Missing resource-level check.
 - **Recommended solution:** For MEC, require `taskNo` and reuse the assigned-mechanic check.
+- **Status 2026-12-09:** FIXED. `createIssue` resolves the task with `taskService.getTaskForUser`, which applies the assigned-mechanic check for MEC (4030). `taskNo` was already required by the DTO.
 - **Dependencies:** none.
 - **Suggested tests:** MEC requests parts on an unassigned task: 403. On an assigned task: 200.
 

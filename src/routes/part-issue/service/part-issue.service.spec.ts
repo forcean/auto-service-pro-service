@@ -282,7 +282,7 @@ describe('PartIssueService billing-exempt warranty requests', () => {
         }),
       } as any,
       {
-        getTaskByNo: jest.fn().mockResolvedValue({
+        getTaskForUser: jest.fn().mockResolvedValue({
           taskNo: 'WO2026000001-T001',
           workOrderNo: 'WO2026000001',
         }),
@@ -333,7 +333,7 @@ describe('PartIssueService billing-exempt warranty requests', () => {
         }),
       } as any,
       {
-        getTaskByNo: jest.fn().mockResolvedValue({
+        getTaskForUser: jest.fn().mockResolvedValue({
           taskNo: 'WO2026000001-T001',
           workOrderNo: 'WO2026000001',
         }),
@@ -443,5 +443,45 @@ describe('PartIssueService returns', () => {
     expect(
       partIssueRepository.updateItems.mock.calls[0][1].items[0].returnedQty,
     ).toBe(1);
+  });
+});
+
+describe('PartIssueService mechanic scope (F-062)', () => {
+  const build = (getTaskForUser: jest.Mock) => {
+    const partIssueRepository = { createPartIssue: jest.fn() };
+    const workOrderService = {
+      getWorkOrderByNo: jest
+        .fn()
+        .mockResolvedValue({ status: 'IN_PROGRESS', billingExempt: true }),
+    };
+    const service = new PartIssueService(
+      {} as any,
+      partIssueRepository as any,
+      {} as any,
+      {} as any,
+      workOrderService as any,
+      { getTaskForUser } as any,
+      {} as any,
+      {} as any,
+      {} as any,
+    );
+    return { service, partIssueRepository };
+  };
+  const payload = {
+    workOrderNo: 'WO2026000001',
+    taskNo: 'WO2026000001-T001',
+    items: [],
+  } as any;
+  const mechanic = { role: 'MEC', publicId: 'mec-1' } as any;
+
+  it('checks the task through the user-scoped lookup', async () => {
+    const getTaskForUser = jest.fn().mockRejectedValue({ resultCode: '4030' });
+    const { service, partIssueRepository } = build(getTaskForUser);
+
+    await expect(service.createIssue(payload, mechanic)).rejects.toEqual({
+      resultCode: '4030',
+    });
+    expect(getTaskForUser).toHaveBeenCalledWith('WO2026000001-T001', mechanic);
+    expect(partIssueRepository.createPartIssue).not.toHaveBeenCalled();
   });
 });
