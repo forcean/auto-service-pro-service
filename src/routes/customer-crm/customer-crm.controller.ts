@@ -1,3 +1,4 @@
+import { AuditRead } from 'src/common/audit/audit-read.decorator';
 import {
   Controller,
   Get,
@@ -36,22 +37,27 @@ export class CustomerCrmController {
     @Req() { authUser }: Request,
   ) {
     this.ensureAuthenticated(authUser);
-    const result = await this.customerCrmService.findCustomers(query);
-    return sanitizeCustomerDataForRole(result, authUser!.role);
+    const result = await this.customerCrmService.findCustomers(
+      query,
+      authUser.role,
+    );
+    return sanitizeCustomerDataForRole(result, authUser.role);
   }
 
-  @Get(':phoneNumber')
+  // Looked up by customer id so no phone number appears in URLs or access
+  // logs (F-054). The route never matched phone numbers: they returned 404.
+  @Get(':customerId')
+  @AuditRead()
   @Permissions('view:customer-crm')
   @ResponseResultCode('2000')
   @ResponseMessage('Get customer profile successful')
   async getCustomer(
-    @Param('phoneNumber') phoneNumber: string,
+    @Param('customerId') customerId: string,
     @Req() { authUser }: Request,
   ) {
     this.ensureAuthenticated(authUser);
-    const result =
-      await this.customerCrmService.findCustomerDetail(phoneNumber);
-    return sanitizeCustomerDataForRole(result, authUser!.role);
+    const result = await this.customerCrmService.findCustomerDetail(customerId);
+    return sanitizeCustomerDataForRole(result, authUser.role);
   }
 
   private ensureAuthenticated(authUser: Request['authUser']): asserts authUser {

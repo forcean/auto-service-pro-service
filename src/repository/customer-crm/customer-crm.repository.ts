@@ -8,7 +8,12 @@ import { WorkOrderEntity } from 'src/repository/work-order/work-order.schema';
 import { InvoiceEntity } from 'src/repository/invoice/invoice.schema';
 import { CustomerCreditEntity } from 'src/repository/customer-credit/customer-credit.schema';
 
-type CustomerListQuery = { page: number; limit: number; search?: string };
+type CustomerListQuery = {
+  page: number;
+  limit: number;
+  search?: string;
+  allowPhoneSearch?: boolean;
+};
 
 /** CRM reads the canonical customer profile; vehicles retain a synced snapshot only. */
 @Injectable()

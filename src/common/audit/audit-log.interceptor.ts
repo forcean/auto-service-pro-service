@@ -6,23 +6,32 @@ import {
   Logger,
   NestInterceptor,
 } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
 import type { Request, Response } from 'express';
 import { catchError, from, mergeMap, Observable, throwError } from 'rxjs';
 import { AuditLogService } from './audit-log.service';
+import { AUDIT_READ_KEY } from './audit-read.decorator';
+
+const MUTATING_METHODS = new Set(['POST', 'PATCH', 'PUT', 'DELETE']);
 
 @Injectable()
 export class AuditLogInterceptor implements NestInterceptor {
   private readonly logger = new Logger(AuditLogInterceptor.name);
 
-  constructor(private readonly auditLog: AuditLogService) {}
+  constructor(
+    private readonly auditLog: AuditLogService,
+    private readonly reflector: Reflector,
+  ) {}
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
     const http = context.switchToHttp();
     const request = http.getRequest<Request>();
     const response = http.getResponse<Response>();
-    if (
-      !['POST', 'PATCH', 'PUT', 'DELETE'].includes(request.method.toUpperCase())
-    ) {
+    const isAuditedRead = this.reflector.getAllAndOverride<boolean>(
+      AUDIT_READ_KEY,
+      [context.getHandler(), context.getClass()],
+    );
+    if (!MUTATING_METHODS.has(request.method.toUpperCase()) && !isAuditedRead) {
       return next.handle();
     }
 
@@ -104,10 +113,16 @@ export class AuditLogInterceptor implements NestInterceptor {
     const candidates = Object.values(request.params ?? {}).filter(
       (value): value is string => typeof value === 'string',
     );
-    return candidates.find(
+    const documentId = candidates.find(
       (value) =>
         /^[a-fA-F0-9]{24}$/.test(value) || /^[A-Z]{2}\d{10,}$/.test(value),
     );
+    if (documentId) return documentId;
+    // Vehicle routes are keyed by province and plate rather than an id.
+    const { province, licensePlate } = request.params ?? {};
+    return typeof province === 'string' && typeof licensePlate === 'string'
+      ? `${province}/${licensePlate}`
+      : undefined;
   }
 
   private async writeSafely(

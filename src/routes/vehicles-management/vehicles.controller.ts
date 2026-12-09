@@ -1,3 +1,4 @@
+import { AuditRead } from 'src/common/audit/audit-read.decorator';
 import {
   Body,
   Controller,
@@ -179,6 +180,7 @@ export class VehiclesController {
   }
 
   @Get('customer/:province/:licensePlate/detail')
+  @AuditRead()
   @UseGuards(PermissionsGuard)
   @Permissions('view:customer-vehicle')
   @UseInterceptors(ResponseInterceptor)
@@ -268,6 +270,7 @@ export class VehiclesController {
   }
 
   @Get('customer/:province/:licensePlate/documents')
+  @AuditRead()
   @UseGuards(PermissionsGuard)
   @Permissions('view:customer-vehicle')
   @UseInterceptors(ResponseInterceptor)
@@ -285,6 +288,7 @@ export class VehiclesController {
     const result = await this.customersVehicleService.getVehicleDocuments(
       licensePlate,
       province,
+      authUser,
     );
     return this.sanitizeMechanicCustomerData(result, authUser.role);
   }
@@ -314,6 +318,7 @@ export class VehiclesController {
   }
 
   @Get('customer/:province/:licensePlate/documents/:documentId/content')
+  @AuditRead()
   @UseGuards(PermissionsGuard)
   @Permissions('view:customer-vehicle')
   @UseInterceptors(ResponseInterceptor)
@@ -333,6 +338,7 @@ export class VehiclesController {
       licensePlate,
       province,
       documentId,
+      authUser,
     );
     return this.sanitizeMechanicCustomerData(result, authUser.role);
   }
@@ -427,6 +433,7 @@ export class VehiclesController {
     const result = await this.customersVehicleService.getVehiclesWithPagination(
       query,
       sortBy,
+      authUser.role,
     );
     return this.sanitizeMechanicCustomerData(result, authUser.role);
   }

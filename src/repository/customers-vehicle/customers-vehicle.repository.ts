@@ -102,6 +102,7 @@ export class CustomersVehicleRepository {
     pagination: { page: number; limit: number; skip: number },
     query: getVehiclesWithPaginationDto,
     sortBy: SortCriterial,
+    allowPhoneSearch = true,
   ) {
     const { page, limit, skip } = pagination;
 
@@ -122,7 +123,7 @@ export class CustomersVehicleRepository {
         { licensePlate: keyword },
         { firstname: keyword },
         { lastname: keyword },
-        { phoneNumber: keyword },
+        ...(allowPhoneSearch ? [{ phoneNumber: keyword }] : []),
         { 'vehicle.brand': keyword },
         { 'vehicle.model': keyword },
       ];

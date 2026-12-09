@@ -503,6 +503,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Technical impact:** —
 - **Recommended solution:** **Decision D7:** customer and vehicle create/update limited to SO, ADM, MNG, SAL. The read scope proposal (PDPA) is in [OWNER_DECISIONS.md](OWNER_DECISIONS.md#d8-proposal-customer-data-visibility-pdpa) and awaits confirmation.
 - **Status 2026-12-09:** PARTIAL. Write side done (D7): customer create/update and customer-vehicle create, update and document upload are limited to SO, ADM, MNG, SAL by `assertIntakeRole` (`src/common/permission/intake-roles.ts`); other roles get 4030. Vehicle delete and document delete stay SO/ADM. Customer update still also needs `update:customer-crm`, which SO lacks in the policies (see F-061). The read scope (D8 PDPA table) is not done yet.
+- **Status 2026-12-09 (read side):** FIXED per the D8 table. `sanitizeCustomerDataForRole` now applies a per-role policy: SO/ADM/MNG/SAL full; ACC phone masked to `xxx-xxx-1234`, tax data and amounts kept; STC/MEC first name only, no phone, tax data or invoice/spending amounts (MEC also loses `customerId`); unknown roles get the most restricted view. Phone search is ignored for ACC/STC/MEC in customer, CRM and vehicle lists. Vehicle documents (list and content) are refused for ACC/STC/MEC (403). Reads of customer detail, CRM detail, vehicle detail and vehicle documents are written to the audit log via `@AuditRead()`. Still open from D8: anonymisation on erasure requests and retention periods (measures 4 and 5).
 - **Dependencies:** F-010.
 - **Suggested tests:** MEC POST /customers gives 403 (if decided).
 
@@ -677,6 +678,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Business impact:** PDPA exposure in logs.
 - **Technical impact:** —
 - **Recommended solution:** Look up by customer id, or use a POST body or query with log redaction.
+- **Status 2026-12-09:** FIXED. The route is now `GET /crm/customers/:customerId` and rejects anything that is not an ObjectId (400). The old `:phoneNumber` name was misleading: the value was always passed to `findById`, so phone numbers already returned 404.
 - **Dependencies:** none.
 - **Suggested tests:** n/a.
 

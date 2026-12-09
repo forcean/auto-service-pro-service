@@ -166,3 +166,49 @@ describe('CustomersVehicleService intake roles (D7)', () => {
     expect(vehicles.getVehicleByLicensePlate).not.toHaveBeenCalled();
   });
 });
+
+describe('CustomersVehicleService vehicle documents (D8)', () => {
+  const build = () => {
+    const documents = {
+      findByVehicleId: jest.fn().mockResolvedValue([]),
+      findContentById: jest.fn(),
+    };
+    const service = new CustomersVehicleService(
+      {} as any,
+      {} as any,
+      {} as any,
+      documents as any,
+      {} as any,
+      {} as any,
+    );
+    jest
+      .spyOn(service as any, 'getVehicleContext')
+      .mockResolvedValue({ vehicleId: 'vehicle-1' });
+    return { service, documents };
+  };
+
+  it.each(['ACC', 'STC', 'MEC'])('refuses %s (403)', async (role) => {
+    const { service, documents } = build();
+
+    await expect(
+      service.getVehicleDocuments('AB-1', 'Bangkok', { role } as any),
+    ).rejects.toMatchObject({ resultCode: '4030', status: 403 });
+    await expect(
+      service.getVehicleDocumentContent('AB-1', 'Bangkok', 'doc-1', {
+        role,
+      } as any),
+    ).rejects.toMatchObject({ resultCode: '4030' });
+    expect(documents.findByVehicleId).not.toHaveBeenCalled();
+    expect(documents.findContentById).not.toHaveBeenCalled();
+  });
+
+  it('lets sales list documents', async () => {
+    const { service, documents } = build();
+
+    await service.getVehicleDocuments('AB-1', 'Bangkok', {
+      role: 'SAL',
+    } as any);
+
+    expect(documents.findByVehicleId).toHaveBeenCalledWith('vehicle-1');
+  });
+});

@@ -38,3 +38,21 @@ describe('CustomerRepository', () => {
     ).rejects.toMatchObject({ resultCode: '4090' });
   });
 });
+
+describe('CustomerRepository phone search (D8)', () => {
+  const repository = new CustomerRepository({} as any, {} as any) as any;
+  const fields = (filter: { $or: Array<Record<string, unknown>> }) =>
+    filter.$or.flatMap((condition) => Object.keys(condition));
+
+  it('searches phone numbers for customer-facing roles', () => {
+    expect(fields(repository.buildSearchFilter('0812', true))).toEqual(
+      expect.arrayContaining(['phoneNumber', 'phoneNumberNormalized']),
+    );
+  });
+
+  it('searches names only when phone search is not allowed', () => {
+    const searched = fields(repository.buildSearchFilter('0812', false));
+
+    expect(searched).toEqual(['firstname', 'lastname', 'billingName']);
+  });
+});

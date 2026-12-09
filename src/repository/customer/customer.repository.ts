@@ -17,7 +17,13 @@ export type CustomerPayload = {
   branchNo?: string;
 };
 
-type CustomerListQuery = { page: number; limit: number; search?: string };
+type CustomerListQuery = {
+  page: number;
+  limit: number;
+  search?: string;
+  /** D8: false for roles that may not look customers up by phone. */
+  allowPhoneSearch?: boolean;
+};
 
 @Injectable()
 export class CustomerRepository {
@@ -79,7 +85,10 @@ export class CustomerRepository {
 
   async findForVehicle(query: CustomerListQuery) {
     await this.ensureLegacyBackfill();
-    const filter = this.buildSearchFilter(query.search);
+    const filter = this.buildSearchFilter(
+      query.search,
+      query.allowPhoneSearch ?? true,
+    );
     const [customers, total] = await Promise.all([
       this.customerModel
         .find(filter)
@@ -276,20 +285,28 @@ export class CustomerRepository {
     };
   }
 
-  private buildSearchFilter(search?: string) {
+  private buildSearchFilter(
+    search: string | undefined,
+    allowPhoneSearch: boolean,
+  ) {
     const value = search?.trim();
     if (!value) return {};
     const pattern = new RegExp(this.escapeRegex(value), 'i');
     const normalized = this.normalizePhone(value);
+    const phoneConditions = allowPhoneSearch
+      ? [
+          { phoneNumber: pattern },
+          ...(normalized
+            ? [{ phoneNumberNormalized: { $regex: normalized } }]
+            : []),
+        ]
+      : [];
     return {
       $or: [
         { firstname: pattern },
         { lastname: pattern },
         { billingName: pattern },
-        { phoneNumber: pattern },
-        ...(normalized
-          ? [{ phoneNumberNormalized: { $regex: normalized } }]
-          : []),
+        ...phoneConditions,
       ],
     };
   }

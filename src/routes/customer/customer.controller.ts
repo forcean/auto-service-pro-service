@@ -1,3 +1,4 @@
+import { AuditRead } from 'src/common/audit/audit-read.decorator';
 import {
   Body,
   Controller,
@@ -42,7 +43,7 @@ export class CustomerController {
     @Req() { authUser }: Request,
   ) {
     this.ensureAuthenticated(authUser);
-    const result = await this.customerService.list(query);
+    const result = await this.customerService.list(query, authUser.role);
     return sanitizeCustomerDataForRole(result, authUser.role);
   }
 
@@ -56,6 +57,7 @@ export class CustomerController {
   }
 
   @Get(':customerId')
+  @AuditRead()
   @ResponseResultCode('2000')
   @ResponseMessage('Get customer successful')
   async get(

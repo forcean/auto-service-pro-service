@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import {
   customerVehicleDto,
   getVehiclesWithPaginationDto,
@@ -6,6 +6,10 @@ import {
 } from '../dtos/vehicles.dto';
 import { AuthUser } from 'src/types/user.type';
 import { assertIntakeRole } from 'src/common/permission/intake-roles';
+import {
+  canSearchCustomersByPhone,
+  canViewVehicleDocuments,
+} from 'src/common/privacy/customer-data.util';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { CustomersVehicleRepository } from 'src/repository/customers-vehicle/customers-vehicle.repository';
 import { ICustomerVehicle } from '../interfaces/vehicles.interface';
@@ -185,6 +189,7 @@ export class CustomersVehicleService {
   async getVehiclesWithPagination(
     query: getVehiclesWithPaginationDto,
     sortBy: SortCriterial,
+    role: string,
   ) {
     try {
       const { page, limit, skip } = getPagination(query);
@@ -192,6 +197,7 @@ export class CustomersVehicleService {
         { page, limit, skip },
         query,
         sortBy,
+        canSearchCustomersByPhone(role),
       );
 
       return result;
@@ -358,7 +364,12 @@ export class CustomersVehicleService {
     }));
   }
 
-  async getVehicleDocuments(licensePlate: string, province: string) {
+  async getVehicleDocuments(
+    licensePlate: string,
+    province: string,
+    user: AuthUser,
+  ) {
+    this.assertCanViewDocuments(user);
     const { vehicleId } = await this.getVehicleContext(licensePlate, province);
     const documents = (await this.vehicleDocumentRepository.findByVehicleId(
       vehicleId,
@@ -419,7 +430,9 @@ export class CustomersVehicleService {
     licensePlate: string,
     province: string,
     documentId: string,
+    user: AuthUser,
   ) {
+    this.assertCanViewDocuments(user);
     const { vehicleId } = await this.getVehicleContext(licensePlate, province);
     const document = await this.vehicleDocumentRepository.findContentById(
       vehicleId,
@@ -651,6 +664,16 @@ export class CustomersVehicleService {
     if (status === EWorkOrderStatus.IN_PROGRESS) return 'IN_PROGRESS';
     if (status === EWorkOrderStatus.WAITING_QUOTATION) return 'WAITING_PARTS';
     return 'PENDING';
+  }
+
+  /** D8: registration books and ID images only for customer-facing roles. */
+  private assertCanViewDocuments(user: AuthUser): void {
+    if (canViewVehicleDocuments(user.role)) return;
+    throw new BusinessException(
+      '4030',
+      'Your role may not view vehicle documents',
+      HttpStatus.FORBIDDEN,
+    );
   }
 
   /** Deleting a vehicle or its documents stays with SO and ADM. */
