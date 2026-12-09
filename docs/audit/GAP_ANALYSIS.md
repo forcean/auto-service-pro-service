@@ -89,6 +89,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Technical impact:** No protection layer at all.
 - **Recommended solution:** Return one generic error. Add `@nestjs/throttler` (or a reverse-proxy limit) on `/api/auth/*`. Reject inactive users at login.
 - **Dependencies:** F-050.
+- **Status 2026-12-09:** FIXED. One answer (`4010`, HTTP 401) for unknown user, wrong password and inactive account; bcrypt always runs so timing does not reveal accounts. `@nestjs/throttler` on `/auth/*`: 20 requests per minute per IP, login 5 per minute. `TRUST_PROXY` env for deployments behind a proxy. Tests: `auth.service.spec.ts`, `auth.controller.spec.ts`. Throttle counters are in memory, so the limit is per instance.
 - **Suggested tests:** The unknown-user and wrong-password responses are identical. The N+1th attempt within the window gets 429. An inactive user gets 401.
 
 ## User management and authorization

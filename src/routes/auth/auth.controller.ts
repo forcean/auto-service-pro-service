@@ -5,7 +5,9 @@ import {
   Res,
   Req,
   UseInterceptors,
+  UseGuards,
 } from '@nestjs/common';
+import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import type { Response, Request } from 'express';
 import { LoginDto } from './dtos/auth.dto';
 import { AuthService } from './auth.service';
@@ -16,12 +18,20 @@ import {
   ResponseResultCode,
 } from 'src/common/response/response.decorator';
 import { BusinessException } from 'src/common/exceptions/business.exception';
+import {
+  AUTH_THROTTLE_TTL_MS,
+  LOGIN_THROTTLE_LIMIT,
+} from './constants/auth.constant';
 // recheck ของข้างใน func ทั้งหมด
 @Controller('auth')
+@UseGuards(ThrottlerGuard)
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Post('login')
+  @Throttle({
+    default: { limit: LOGIN_THROTTLE_LIMIT, ttl: AUTH_THROTTLE_TTL_MS },
+  })
   @UseInterceptors(ResponseInterceptor)
   @ResponseResultCode('2000')
   @ResponseMessage('User login successful')

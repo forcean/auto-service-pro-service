@@ -31,6 +31,7 @@
 - Inventory uses moving average cost for new receipts and part issues. ACC should reconcile the physical stock value with the opening inventory balance at accounting activation.
 - ACC activates the ledger on the go-live date and enters balanced opening balances. Transactions before activation are not backfilled. ACC can post manual journals and close past periods; ADM and SO can view accounting reports.
 - Set `SYS_OWNER_CREATE_KEY` in the server environment before using the dedicated system-owner creation flow. Do not store its value in the repository.
+- `/auth/*` is rate limited per client IP (login: 5 attempts per minute). When the API runs behind a reverse proxy or load balancer, set `TRUST_PROXY` (for example `1` for one proxy hop) so the real client IP is used; otherwise all users share one limit.
 
 ## Project setup
 

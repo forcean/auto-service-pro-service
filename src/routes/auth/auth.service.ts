@@ -1,4 +1,4 @@
-import { Injectable, Inject } from '@nestjs/common';
+import { Injectable, Inject, HttpStatus } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { LoginDto } from './dtos/auth.dto';
 import { UsersRepository } from 'src/repository/users/users.repository';
@@ -13,6 +13,9 @@ import {
   TOKEN_REFRESH_EXPIRE,
   TOKEN_REFRESH_SECRET,
   TOKEN_SECRET,
+  DUMMY_PASSWORD_HASH,
+  INVALID_CREDENTIALS_CODE,
+  INVALID_CREDENTIALS_MESSAGE,
 } from './constants/auth.constant';
 
 @Injectable()
@@ -33,16 +36,18 @@ export class AuthService {
         loginDto.publicId,
       );
 
-      if (!getUser) {
-        throw new BusinessException('4040', 'User not found');
-      }
-
-      const checkPassword = await bcrypt.compare(
+      // Always run bcrypt, even for unknown users, so response time does not
+      // reveal whether an account exists.
+      const isPasswordValid = await bcrypt.compare(
         loginDto.painTextPassword,
-        getUser.credentialId,
+        getUser?.credentialId ?? DUMMY_PASSWORD_HASH,
       );
-      if (!checkPassword) {
-        throw new BusinessException('4010', 'Invalid password');
+      if (!getUser || !isPasswordValid || !getUser.activeFlag) {
+        throw new BusinessException(
+          INVALID_CREDENTIALS_CODE,
+          INVALID_CREDENTIALS_MESSAGE,
+          HttpStatus.UNAUTHORIZED,
+        );
       }
 
       if (!secret || !refreshSecret) {

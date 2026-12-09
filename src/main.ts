@@ -1,5 +1,6 @@
 import { randomUUID } from 'crypto';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
 import { AppModule } from './app.module';
 import { StructuredLogger } from './common/logging/structured-logger.service';
@@ -12,7 +13,7 @@ import type { NextFunction, Request, Response } from 'express';
 async function bootstrap() {
   // Vehicle documents are transmitted as a data URL. The 8 MB parser limit
   // safely covers the 5 MB file limit after Base64 overhead.
-  const app = await NestFactory.create(AppModule, {
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     bodyParser: false,
     logger: new StructuredLogger(),
   });
@@ -26,6 +27,16 @@ async function bootstrap() {
     response.setHeader('x-request-id', requestId);
     next();
   });
+  // Behind a reverse proxy every request shares the proxy's IP, which would
+  // make the login rate limit apply to all users at once. Set TRUST_PROXY to
+  // the number of proxy hops (e.g. 1) or an Express trust-proxy value.
+  const trustProxy = process.env.TRUST_PROXY?.trim();
+  if (trustProxy) {
+    app.set(
+      'trust proxy',
+      /^\d+$/.test(trustProxy) ? Number(trustProxy) : trustProxy,
+    );
+  }
   app.use(json({ limit: '8mb' }));
   app.use(urlencoded({ extended: true, limit: '8mb' }));
   app.useGlobalPipes(new AppValidationPipe());
