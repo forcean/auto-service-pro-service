@@ -22,3 +22,15 @@ export enum EFuelLevel {
   THREE_QUARTER = 'THREE_QUARTER',
   FULL = 'FULL',
 }
+
+/** Statuses after which a work order is closed and its record is frozen. */
+export const CLOSED_WORK_ORDER_STATUSES: readonly EWorkOrderStatus[] = [
+  EWorkOrderStatus.COMPLETED,
+  EWorkOrderStatus.CANCELLED,
+];
+
+/** Every status in which a work order still occupies its vehicle. */
+export const OPEN_WORK_ORDER_STATUSES: readonly EWorkOrderStatus[] =
+  Object.values(EWorkOrderStatus).filter(
+    (status) => !CLOSED_WORK_ORDER_STATUSES.includes(status),
+  );

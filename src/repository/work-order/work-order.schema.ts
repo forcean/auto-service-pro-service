@@ -3,6 +3,7 @@ import { HydratedDocument, Types } from 'mongoose';
 import {
   EFuelLevel,
   EWorkOrderStatus,
+  OPEN_WORK_ORDER_STATUSES,
 } from 'src/routes/work-order/enums/work-order.enum';
 import { VehiclesEntity } from '../vehicles/vehicles.schema';
 import { UsersEntity } from '../users/users.schema';
@@ -218,3 +219,18 @@ export class WorkOrderEntity {
 export const WorkOrderSchema = SchemaFactory.createForClass(WorkOrderEntity);
 
 WorkOrderSchema.index({ createdAt: -1 });
+
+// Owner decision D10: a vehicle may have only one open work order. The index
+// makes concurrent creations for the same vehicle fail instead of both
+// succeeding. `$in` in a partial filter needs MongoDB 6.0 or newer.
+WorkOrderSchema.index(
+  { vehicleId: 1 },
+  {
+    name: 'uniq_open_work_order_per_vehicle',
+    unique: true,
+    partialFilterExpression: {
+      isDeleted: false,
+      status: { $in: [...OPEN_WORK_ORDER_STATUSES] },
+    },
+  },
+);

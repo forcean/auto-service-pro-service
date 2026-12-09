@@ -11,7 +11,11 @@ import { BusinessException } from 'src/common/exceptions/business.exception';
 import { ClientSession, Connection } from 'mongoose';
 import { DocumentNoService } from 'src/common/services/document-no.service';
 import { EDocumentType } from 'src/common/enums/document-type.enum';
-import { EWorkOrderStatus } from '../enums/work-order.enum';
+import {
+  CLOSED_WORK_ORDER_STATUSES,
+  EWorkOrderStatus,
+} from '../enums/work-order.enum';
+import { isDuplicateKeyError } from 'src/common/utils/mongo-error.util';
 import { SortCriterial } from 'src/common/pipes/parse-sort.pipe';
 import { getPagination } from 'src/common/utils/pagination.util';
 import { WorkOrderTaskRepository } from 'src/repository/work-order-task/work-order-task.repository';
@@ -36,6 +40,14 @@ import {
   toCancelledItems,
 } from 'src/routes/part-issue/utils/part-issue-items.util';
 import { getNetIssuedQty } from 'src/routes/billing/billing.utils';
+
+interface IWorkOrderSystemFields {
+  appointmentId?: string;
+  workOrderType?: 'STANDARD' | 'WARRANTY';
+  billingExempt?: boolean;
+  warrantyClaimId?: string;
+  status?: EWorkOrderStatus;
+}
 
 interface IWorkOrderPartIssue {
   issueNo: string;
@@ -79,25 +91,94 @@ export class WorkOrderService {
     private readonly stockManagementService: StockManagementService,
   ) {}
 
-  // insert new work order
+  /**
+   * Creates a work order and moves its vehicle into the matching status in
+   * one transaction. Callers that already run a transaction pass their
+   * session; otherwise this method opens its own.
+   */
   async createWorkOrder(
     payload: CreateWorkOrderDto,
     user: AuthUser,
     session?: ClientSession,
-    systemFields?: {
-      appointmentId?: string;
-      workOrderType?: 'STANDARD' | 'WARRANTY';
-      billingExempt?: boolean;
-      warrantyClaimId?: string;
-      status?: EWorkOrderStatus;
-    },
+    systemFields?: IWorkOrderSystemFields,
+  ) {
+    if (session) {
+      return this.createInSession(payload, user, session, systemFields);
+    }
+    const ownSession = await this.connection.startSession();
+    try {
+      return await ownSession.withTransaction(() =>
+        this.createInSession(payload, user, ownSession, systemFields),
+      );
+    } finally {
+      await ownSession.endSession();
+    }
+  }
+
+  private async createInSession(
+    payload: CreateWorkOrderDto,
+    user: AuthUser,
+    session: ClientSession,
+    systemFields?: IWorkOrderSystemFields,
+  ) {
+    await this.validateAdvisor(payload.advisor);
+    await this.assertVehicleCanOpenWorkOrder(payload.vehicleId, session);
+    const workOrderNo = await this.documentNoService.generate(
+      EDocumentType.WORK_ORDER,
+    );
+
+    const workOrder = await this.insertWorkOrder(
+      payload,
+      workOrderNo,
+      user,
+      session,
+      systemFields,
+    );
+
+    await this.syncVehicleStatus(
+      workOrder.vehicleId.toString(),
+      systemFields?.status ?? EWorkOrderStatus.OPEN,
+      user,
+      session,
+    );
+
+    return workOrder;
+  }
+
+  /** Owner decision D10: one open work order per vehicle. */
+  private async assertVehicleCanOpenWorkOrder(
+    vehicleId: string,
+    session: ClientSession,
+  ): Promise<void> {
+    const vehicleExists = await this.customersVehicleRepository.existsById(
+      vehicleId,
+      session,
+    );
+    if (!vehicleExists) {
+      throw new BusinessException(
+        '4040',
+        'Vehicle not found',
+        HttpStatus.NOT_FOUND,
+      );
+    }
+    const openWorkOrderNo =
+      await this.workOrderRepository.findOpenWorkOrderNoByVehicleId(
+        vehicleId,
+        session,
+      );
+    if (openWorkOrderNo) {
+      throw this.openWorkOrderExists(openWorkOrderNo);
+    }
+  }
+
+  private async insertWorkOrder(
+    payload: CreateWorkOrderDto,
+    workOrderNo: string,
+    user: AuthUser,
+    session: ClientSession,
+    systemFields?: IWorkOrderSystemFields,
   ) {
     try {
-      await this.validateAdvisor(payload.advisor);
-      const workOrderNo = await this.documentNoService.generate(
-        EDocumentType.WORK_ORDER,
-      );
-
       const workOrder = await this.workOrderRepository.createWorkOrder(
         payload,
         workOrderNo,
@@ -105,22 +186,27 @@ export class WorkOrderService {
         session,
         systemFields,
       );
-
       if (!workOrder) {
         throw new BusinessException('5001', 'Failed to create work order');
       }
-
-      await this.syncVehicleStatus(
-        workOrder.vehicleId.toString(),
-        systemFields?.status ?? EWorkOrderStatus.OPEN,
-        user,
-        session,
-      );
-
       return workOrder;
     } catch (error) {
+      // The partial unique index rejects a second open work order that a
+      // concurrent request created after our check.
+      if (isDuplicateKeyError(error)) {
+        throw this.openWorkOrderExists();
+      }
       throw error;
     }
+  }
+
+  private openWorkOrderExists(workOrderNo?: string): BusinessException {
+    const suffix = workOrderNo ? ` (${workOrderNo})` : '';
+    return new BusinessException(
+      '4090',
+      `This vehicle already has an open work order${suffix}`,
+      HttpStatus.CONFLICT,
+    );
   }
 
   async createWarrantyWorkOrder(
@@ -183,31 +269,48 @@ export class WorkOrderService {
     return this.getWorkOrderByNo(workOrderNo);
   }
 
-  //  update data for work order
+  /** Edits work-order details. Completed or cancelled orders are frozen. */
   async updateWorkOrder(
     workOrderNo: string,
     payload: UpdateWorkOrderDto,
     user: AuthUser,
     session?: ClientSession,
   ) {
-    try {
-      await this.getWorkOrderByNo(workOrderNo);
-      await this.validateAdvisor(payload.advisor);
-      const workOrder = await this.workOrderRepository.updateWorkOrder(
-        workOrderNo,
-        payload,
-        user,
-        session,
-      );
-
-      if (!workOrder) {
-        throw new BusinessException('5002', 'Failed to update work order');
-      }
-
-      return workOrder;
-    } catch (error) {
-      throw error;
+    const current = await this.workOrderRepository.getByWorkOrderNo(
+      workOrderNo,
+      session,
+    );
+    if (!current) {
+      throw new BusinessException('4040', 'Work order not found');
     }
+    this.assertEditable(current.status);
+    await this.validateAdvisor(payload.advisor);
+    const workOrder = await this.workOrderRepository.updateWorkOrder(
+      workOrderNo,
+      payload,
+      user,
+      session,
+    );
+
+    if (!workOrder) {
+      throw this.closedWorkOrder();
+    }
+
+    return workOrder;
+  }
+
+  private assertEditable(status: EWorkOrderStatus): void {
+    if (CLOSED_WORK_ORDER_STATUSES.includes(status)) {
+      throw this.closedWorkOrder();
+    }
+  }
+
+  private closedWorkOrder(): BusinessException {
+    return new BusinessException(
+      '4090',
+      'A completed or cancelled work order cannot be edited',
+      HttpStatus.CONFLICT,
+    );
   }
 
   async recordCustomerContact(

@@ -4,7 +4,11 @@ import { InjectModel } from '@nestjs/mongoose';
 
 import { AuthUser } from 'src/types/user.type';
 import { WorkOrderEntity, WorkOrderDocument } from './work-order.schema';
-import { EWorkOrderStatus } from 'src/routes/work-order/enums/work-order.enum';
+import {
+  CLOSED_WORK_ORDER_STATUSES,
+  EWorkOrderStatus,
+  OPEN_WORK_ORDER_STATUSES,
+} from 'src/routes/work-order/enums/work-order.enum';
 import {
   CreateWorkOrderDto,
   GetWorkOrdersWithPaginationDto,
@@ -114,6 +118,23 @@ export class WorkOrderRepository {
       .lean();
   }
 
+  /** Returns the number of the vehicle's open work order, if it has one. */
+  async findOpenWorkOrderNoByVehicleId(
+    vehicleId: string,
+    session?: ClientSession,
+  ): Promise<string | null> {
+    const workOrder = await this.model
+      .findOne({
+        vehicleId: new Types.ObjectId(vehicleId),
+        isDeleted: false,
+        status: { $in: [...OPEN_WORK_ORDER_STATUSES] },
+      })
+      .select('workOrderNo')
+      .session(session ?? null)
+      .lean<{ workOrderNo: string }>();
+    return workOrder?.workOrderNo ?? null;
+  }
+
   async exists(workOrderNo: string) {
     return this.model.exists({
       workOrderNo,
@@ -145,10 +166,13 @@ export class WorkOrderRepository {
     if (payloadWithAdvisor.$unset) {
       updateDocument.$unset = payloadWithAdvisor.$unset;
     }
+    // A closed work order is frozen; the status filter also covers a work
+    // order that is completed or cancelled while this edit is in flight.
     return this.model.findOneAndUpdate(
       {
         workOrderNo,
         isDeleted: false,
+        status: { $nin: [...CLOSED_WORK_ORDER_STATUSES] },
       },
       updateDocument,
       {

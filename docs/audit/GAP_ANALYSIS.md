@@ -312,6 +312,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Business impact:** Ghost work orders and duplicate active jobs per car.
 - **Technical impact:** Referential integrity.
 - **Recommended solution:** Validate the vehicle before the insert and wrap create and vehicle-status sync in one transaction. **Owner decision D10: only one open work order per vehicle.** Reject creation (including from appointments) when the vehicle has a work order not COMPLETED/CANCELLED. Back this with a partial unique index on `vehicleId` for open statuses, so concurrent requests cannot both succeed.
+- **Status 2026-12-09:** FIXED. `createWorkOrder` runs in one transaction (its own, or the caller's session from appointments and warranty claims). It checks the vehicle first (4040, HTTP 404, nothing inserted) and refuses a vehicle that already has an open work order (4090, HTTP 409, with the open work-order number). The partial unique index `uniq_open_work_order_per_vehicle` on `vehicleId` (open statuses, `isDeleted: false`) stops concurrent requests, and its duplicate-key error is mapped to 409. The index needs MongoDB 6.0 or newer, and it is not built while the data already has duplicate open work orders: check before deploying. The work-order number is still generated outside the transaction, so a failed create skips a number.
 - **Dependencies:** F-016.
 - **Suggested tests:** Create with an unknown vehicle: 404 and no work-order row.
 
@@ -323,6 +324,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Business impact:** Historical records (mileage on the invoice or service history) can be altered.
 - **Technical impact:** Inconsistent audit fields.
 - **Recommended solution:** Freeze edits after COMPLETED/CANCELLED (or allow only a note field). Use `publicId` consistently.
+- **Status 2026-12-09:** FIXED for the freeze. `updateWorkOrder` refuses COMPLETED and CANCELLED work orders (4090, HTTP 409), and the write also filters out closed statuses, so an order that closes during the edit is not changed. `updatedBy` was **not** switched to `publicId`: in the work-order schema it is an ObjectId reference to users, so `user.id` is correct there. The mix with the string `diagnosisUpdatedBy`/`inspectionDataUpdatedBy` fields is a schema-wide question for later.
 - **Dependencies:** none.
 - **Suggested tests:** PATCH on a completed work order: 409.
 

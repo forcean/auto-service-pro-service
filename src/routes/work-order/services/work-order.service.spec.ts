@@ -27,8 +27,144 @@ describe('WorkOrderService advisor validation', () => {
       service.createWorkOrder(
         { advisor: '507f1f77bcf86cd799439011' } as any,
         { id: 'staff-id' } as any,
+        {} as any,
       ),
     ).rejects.toThrow('Business Exception');
+  });
+});
+
+describe('WorkOrderService create and edit guards (F-025, F-026)', () => {
+  const user = { id: 'staff-id', publicId: 'staff-1' } as any;
+  const vehicleId = '507f1f77bcf86cd799439012';
+  const build = (
+    overrides: {
+      vehicleExists?: boolean;
+      openWorkOrderNo?: string | null;
+      createError?: unknown;
+      status?: EWorkOrderStatus;
+      updated?: unknown;
+    } = {},
+  ) => {
+    const session = {
+      withTransaction: jest.fn((fn: () => Promise<unknown>) => fn()),
+      endSession: jest.fn().mockResolvedValue(undefined),
+    };
+    const workOrders = {
+      findOpenWorkOrderNoByVehicleId: jest
+        .fn()
+        .mockResolvedValue(overrides.openWorkOrderNo ?? null),
+      createWorkOrder: overrides.createError
+        ? jest.fn().mockRejectedValue(overrides.createError)
+        : jest.fn().mockResolvedValue({
+            workOrderNo: 'WO-NEW',
+            vehicleId: { toString: () => vehicleId },
+          }),
+      getByWorkOrderNo: jest.fn().mockResolvedValue({
+        workOrderNo: 'WO-1',
+        status: overrides.status ?? EWorkOrderStatus.IN_PROGRESS,
+      }),
+      updateWorkOrder: jest
+        .fn()
+        .mockResolvedValue(
+          'updated' in overrides ? overrides.updated : { workOrderNo: 'WO-1' },
+        ),
+    };
+    const vehicles = {
+      existsById: jest.fn().mockResolvedValue(overrides.vehicleExists ?? true),
+      updateStatusById: jest.fn().mockResolvedValue({ id: vehicleId }),
+    };
+    const documentNo = { generate: jest.fn().mockResolvedValue('WO-NEW') };
+    const service = new WorkOrderService(
+      workOrders as any,
+      documentNo as any,
+      {} as any,
+      {} as any,
+      vehicles as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      { startSession: jest.fn().mockResolvedValue(session) } as any,
+      {} as any,
+      {} as any,
+    );
+    return { service, session, workOrders, vehicles };
+  };
+  const create = (service: WorkOrderService) =>
+    service.createWorkOrder({ vehicleId } as any, user);
+
+  it('creates the work order and syncs the vehicle in one transaction', async () => {
+    const { service, session, workOrders, vehicles } = build();
+
+    await create(service);
+
+    expect(session.withTransaction).toHaveBeenCalled();
+    expect(workOrders.createWorkOrder).toHaveBeenCalledWith(
+      expect.anything(),
+      'WO-NEW',
+      user,
+      session,
+      undefined,
+    );
+    expect(vehicles.updateStatusById).toHaveBeenCalledWith(
+      vehicleId,
+      expect.anything(),
+      'staff-1',
+      session,
+    );
+    expect(session.endSession).toHaveBeenCalled();
+  });
+
+  it('returns 404 and inserts nothing for an unknown vehicle', async () => {
+    const { service, workOrders } = build({ vehicleExists: false });
+
+    await expect(create(service)).rejects.toMatchObject({
+      resultCode: '4040',
+      status: 404,
+    });
+    expect(workOrders.createWorkOrder).not.toHaveBeenCalled();
+  });
+
+  it('refuses a second open work order for the same vehicle', async () => {
+    const { service, workOrders } = build({ openWorkOrderNo: 'WO-OPEN' });
+
+    await expect(create(service)).rejects.toMatchObject({
+      resultCode: '4090',
+      status: 409,
+      response: {
+        developerMessage: expect.stringContaining('WO-OPEN'),
+      },
+    });
+    expect(workOrders.createWorkOrder).not.toHaveBeenCalled();
+  });
+
+  it('maps a duplicate key from the unique index to 409', async () => {
+    const { service } = build({ createError: { code: 11000 } });
+
+    await expect(create(service)).rejects.toMatchObject({
+      resultCode: '4090',
+      status: 409,
+    });
+  });
+
+  it.each([EWorkOrderStatus.COMPLETED, EWorkOrderStatus.CANCELLED])(
+    'refuses to edit a %s work order (409)',
+    async (status) => {
+      const { service, workOrders } = build({ status });
+
+      await expect(
+        service.updateWorkOrder('WO-1', { mileage: 1 } as any, user),
+      ).rejects.toMatchObject({ resultCode: '4090', status: 409 });
+      expect(workOrders.updateWorkOrder).not.toHaveBeenCalled();
+    },
+  );
+
+  it('returns 409 when the work order closes while the edit is in flight', async () => {
+    const { service } = build({ updated: null });
+
+    await expect(
+      service.updateWorkOrder('WO-1', { mileage: 1 } as any, user),
+    ).rejects.toMatchObject({ resultCode: '4090', status: 409 });
   });
 });
 

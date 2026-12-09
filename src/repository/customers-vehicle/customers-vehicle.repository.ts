@@ -58,6 +58,16 @@ export class CustomersVehicleRepository {
     );
   }
 
+  async existsById(
+    vehicleId: string,
+    session?: ClientSession,
+  ): Promise<boolean> {
+    const found = await this.CustomersVehicleEntity.exists({
+      _id: new Types.ObjectId(vehicleId),
+    }).session(session ?? null);
+    return found !== null;
+  }
+
   async updateStatusById(
     vehicleId: string,
     status: string,
