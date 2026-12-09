@@ -18,6 +18,7 @@ import {
   ResponseResultCode,
 } from 'src/common/response/response.decorator';
 import { BusinessException } from 'src/common/exceptions/business.exception';
+import { readCookie } from 'src/common/utils/cookie.util';
 import {
   AUTH_THROTTLE_TTL_MS,
   LOGIN_THROTTLE_LIMIT,
@@ -71,9 +72,13 @@ export class AuthController {
   @ResponseMessage('Create new access token successful')
   async getRefreshTokens(
     @Body() refreshTokenDto: refreshTokenDto,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const token = await this.authService.createNewAccessToken(refreshTokenDto);
+    const token = await this.authService.createNewAccessToken(
+      refreshTokenDto,
+      readCookie(req, 'refreshToken'),
+    );
 
     const accessTokenExpiresDt = new Date(token.accessTokenExpiresDt).getTime();
     const refreshTokenExpiresDt = new Date(
@@ -105,11 +110,13 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    if (!req.cookies.accessToken) {
+    // Works with an expired access token too, via the refresh token.
+    const accessToken = readCookie(req, 'accessToken');
+    const refreshToken = readCookie(req, 'refreshToken');
+    if (!accessToken && !refreshToken) {
       throw new BusinessException('4012', 'No token provided');
     }
-    const token = req.cookies.accessToken;
-    await this.authService.revokeAccessToken(token);
+    await this.authService.revokeSession({ accessToken, refreshToken });
 
     res.clearCookie('accessToken');
     res.clearCookie('refreshToken');

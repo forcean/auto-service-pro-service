@@ -19,3 +19,10 @@ export const DUMMY_PASSWORD_HASH =
 export const AUTH_THROTTLE_TTL_MS = 60_000;
 export const AUTH_THROTTLE_LIMIT = 20;
 export const LOGIN_THROTTLE_LIMIT = 5;
+
+//session
+/** Only this algorithm is accepted when verifying tokens. */
+export const JWT_ALGORITHM = 'HS256' as const;
+/** Refresh token unknown, already used, revoked or past the session end. */
+export const INVALID_SESSION_CODE = '4014';
+export const INVALID_SESSION_MESSAGE = 'Session expired. Please log in again';

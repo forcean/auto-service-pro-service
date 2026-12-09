@@ -1,5 +1,6 @@
-import { Injectable, Inject, HttpStatus } from '@nestjs/common';
+import { Injectable, Inject, HttpStatus, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { randomUUID } from 'crypto';
 import { LoginDto } from './dtos/auth.dto';
 import { UsersRepository } from 'src/repository/users/users.repository';
 import * as bcrypt from 'bcrypt';
@@ -7,19 +8,37 @@ import * as jwt from 'jsonwebtoken';
 import { refreshTokenDto } from './dtos/token.dto';
 import { TokenRepository } from 'src/repository/token/token.repository';
 import { BusinessException } from 'src/common/exceptions/business.exception';
-import { IAuthTokenResponse } from './interface/token.interface';
+import {
+  IAuthTokenResponse,
+  ISessionTokens,
+} from './interface/token.interface';
 import {
   TOKEN_EXPIRE,
   TOKEN_REFRESH_EXPIRE,
   TOKEN_REFRESH_SECRET,
   TOKEN_SECRET,
+  JWT_ALGORITHM,
   DUMMY_PASSWORD_HASH,
   INVALID_CREDENTIALS_CODE,
   INVALID_CREDENTIALS_MESSAGE,
+  INVALID_SESSION_CODE,
+  INVALID_SESSION_MESSAGE,
 } from './constants/auth.constant';
+
+interface IJwtSecrets {
+  accessSecret: string;
+  refreshSecret: string;
+}
+
+interface IRefreshTokenPayload {
+  publicId: string;
+  exp: number;
+}
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private configService: ConfigService,
     @Inject(UsersRepository) private readonly usersRepository: UsersRepository,
@@ -27,161 +46,178 @@ export class AuthService {
   ) {}
 
   async loginByPublicId(loginDto: LoginDto): Promise<IAuthTokenResponse> {
-    try {
-      const secret = this.configService.get<string>(TOKEN_SECRET);
-      const refreshSecret =
-        this.configService.get<string>(TOKEN_REFRESH_SECRET);
+    const secrets = this.getSecrets();
+    const getUser = await this.usersRepository.getUserByPublicId(
+      loginDto.publicId,
+    );
 
-      const getUser = await this.usersRepository.getUserByPublicId(
-        loginDto.publicId,
+    // Always run bcrypt, even for unknown users, so response time does not
+    // reveal whether an account exists.
+    const isPasswordValid = await bcrypt.compare(
+      loginDto.painTextPassword,
+      getUser?.credentialId ?? DUMMY_PASSWORD_HASH,
+    );
+    if (!getUser || !isPasswordValid || !getUser.activeFlag) {
+      throw new BusinessException(
+        INVALID_CREDENTIALS_CODE,
+        INVALID_CREDENTIALS_MESSAGE,
+        HttpStatus.UNAUTHORIZED,
       );
-
-      // Always run bcrypt, even for unknown users, so response time does not
-      // reveal whether an account exists.
-      const isPasswordValid = await bcrypt.compare(
-        loginDto.painTextPassword,
-        getUser?.credentialId ?? DUMMY_PASSWORD_HASH,
-      );
-      if (!getUser || !isPasswordValid || !getUser.activeFlag) {
-        throw new BusinessException(
-          INVALID_CREDENTIALS_CODE,
-          INVALID_CREDENTIALS_MESSAGE,
-          HttpStatus.UNAUTHORIZED,
-        );
-      }
-
-      if (!secret || !refreshSecret) {
-        throw new BusinessException('4012', 'JWT secrets are not defined');
-      }
-
-      const accessToken = jwt.sign(
-        { publicId: getUser.publicId, role: getUser.role },
-        secret,
-        { expiresIn: '1h' },
-      );
-      const refreshToken = jwt.sign(
-        { publicId: getUser.publicId },
-        refreshSecret,
-        { expiresIn: '7d' },
-      );
-      const accessTokenExpiresDt = Date.now() + TOKEN_EXPIRE * 1000;
-      const refreshTokenExpiresDt = Date.now() + TOKEN_REFRESH_EXPIRE * 1000;
-
-      const insertLastLogin = await this.usersRepository.updateLastLogin(
-        getUser.publicId,
-      );
-      if (!insertLastLogin) {
-        throw new BusinessException('4011', 'Failed to update last login');
-      }
-
-      const insertToken = await this.tokenRepository.insertToken({
-        publicId: getUser.publicId,
-        accessToken: accessToken,
-        accessTokenExpiresDt: new Date(accessTokenExpiresDt),
-        loginDt: new Date(),
-        refreshToken: refreshToken,
-        refreshTokenExpiresDt: new Date(refreshTokenExpiresDt),
-        refreshFlag: true,
-      });
-
-      if (!insertToken) {
-        throw new BusinessException('4011', 'Failed to insert token');
-      }
-
-      return this.toTokenResponse(
-        accessToken,
-        refreshToken,
-        new Date(accessTokenExpiresDt).toISOString(),
-        new Date(refreshTokenExpiresDt).toISOString(),
-      );
-    } catch (error) {
-      console.log(
-        `Login failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
-      );
-      throw error;
     }
+
+    const refreshTokenExpiresDt = new Date(
+      Date.now() + TOKEN_REFRESH_EXPIRE * 1000,
+    );
+    const tokens = this.signTokens(
+      { publicId: getUser.publicId, role: getUser.role },
+      refreshTokenExpiresDt,
+      secrets,
+    );
+
+    const insertLastLogin = await this.usersRepository.updateLastLogin(
+      getUser.publicId,
+    );
+    if (!insertLastLogin) {
+      throw new BusinessException('4011', 'Failed to update last login');
+    }
+
+    const isSessionCreated = await this.tokenRepository.createSession(
+      getUser.publicId,
+      tokens,
+    );
+    if (!isSessionCreated) {
+      throw new BusinessException('4011', 'Failed to insert token');
+    }
+
+    return this.toTokenResponse(tokens);
   }
 
+  /**
+   * Issues a new access token and rotates the refresh token. Works after
+   * the access token has expired. The session still ends at the time set at
+   * login: rotation does not extend it.
+   */
   async createNewAccessToken(
     refreshTokenDto: refreshTokenDto,
+    cookieRefreshToken?: string,
   ): Promise<IAuthTokenResponse> {
+    const secrets = this.getSecrets();
+    const currentRefreshToken =
+      refreshTokenDto.refreshToken ?? cookieRefreshToken;
+    if (!currentRefreshToken) throw this.invalidSession();
+
+    const payload = this.verifyRefreshToken(
+      currentRefreshToken,
+      secrets.refreshSecret,
+    );
+    const user = await this.usersRepository.getUserByPublicId(payload.publicId);
+    if (!user?.activeFlag) throw this.invalidSession();
+
+    const tokens = this.signTokens(
+      { publicId: user.publicId, role: user.role },
+      new Date(payload.exp * 1000),
+      secrets,
+    );
+    const session = await this.tokenRepository.rotateSession(
+      currentRefreshToken,
+      tokens,
+    );
+    // Unknown, already used, revoked or expired refresh token.
+    if (!session) throw this.invalidSession();
+
+    return this.toTokenResponse({
+      ...tokens,
+      refreshTokenExpiresDt: session.refreshTokenExpiresDt,
+    });
+  }
+
+  async revokeSession(tokens: {
+    accessToken?: string;
+    refreshToken?: string;
+  }): Promise<void> {
+    await this.tokenRepository.deleteSession(tokens);
+  }
+
+  private getSecrets(): IJwtSecrets {
+    const accessSecret = this.configService.get<string>(TOKEN_SECRET);
+    const refreshSecret = this.configService.get<string>(TOKEN_REFRESH_SECRET);
+    if (!accessSecret || !refreshSecret) {
+      throw new BusinessException('4012', 'JWT secrets are not defined');
+    }
+    return { accessSecret, refreshSecret };
+  }
+
+  /** Each token gets a random jti so every issued token is unique. */
+  private signTokens(
+    claims: { publicId: string; role: string },
+    refreshTokenExpiresDt: Date,
+    secrets: IJwtSecrets,
+  ): ISessionTokens {
+    const accessToken = jwt.sign(claims, secrets.accessSecret, {
+      algorithm: JWT_ALGORITHM,
+      expiresIn: TOKEN_EXPIRE,
+      jwtid: randomUUID(),
+    });
+    const refreshLifetimeSeconds = Math.max(
+      1,
+      Math.floor((refreshTokenExpiresDt.getTime() - Date.now()) / 1000),
+    );
+    const refreshToken = jwt.sign(
+      { publicId: claims.publicId },
+      secrets.refreshSecret,
+      {
+        algorithm: JWT_ALGORITHM,
+        expiresIn: refreshLifetimeSeconds,
+        jwtid: randomUUID(),
+      },
+    );
+    return {
+      accessToken,
+      accessTokenExpiresDt: new Date(Date.now() + TOKEN_EXPIRE * 1000),
+      refreshToken,
+      refreshTokenExpiresDt,
+    };
+  }
+
+  private verifyRefreshToken(
+    refreshToken: string,
+    refreshSecret: string,
+  ): IRefreshTokenPayload {
     try {
-      const secret = this.configService.get<string>(TOKEN_SECRET);
-      if (!secret) {
-        throw new BusinessException('4012', 'JWT secret not defined');
-      }
-
-      const decodedToken = jwt.verify(
-        refreshTokenDto.accessToken,
-        secret,
-      ) as jwt.JwtPayload;
-      const getToken = await this.tokenRepository.getToken(
-        refreshTokenDto,
-        decodedToken.publicId,
-      );
-
-      if (!getToken) {
-        throw new BusinessException('4041', 'Token not found');
-      }
-
-      const newAccessToken = jwt.sign(
-        { publicId: decodedToken.publicId, role: decodedToken.role },
-        secret,
-        { expiresIn: '1h' },
-      );
-      const newAccessTokenExpiresDt = Date.now() + TOKEN_EXPIRE * 1000;
-      const insertToken = await this.tokenRepository.insertToken({
-        publicId: decodedToken.publicId,
-        accessToken: newAccessToken,
-        accessTokenExpiresDt: new Date(newAccessTokenExpiresDt),
-        loginDt: new Date(),
-        refreshToken: refreshTokenDto.refreshToken,
-        refreshTokenExpiresDt: getToken.refreshTokenExpiresDt,
-        refreshFlag: true,
+      const payload = jwt.verify(refreshToken, refreshSecret, {
+        algorithms: [JWT_ALGORITHM],
       });
-
-      if (insertToken) {
-        await this.tokenRepository.deleteOldToken(
-          getToken.publicId,
-          getToken.accessToken,
-          getToken.refreshToken,
-        );
-      } else {
-        throw new BusinessException(
-          '4011',
-          'Failed to insert new access token',
-        );
+      if (
+        typeof payload === 'string' ||
+        typeof payload.publicId !== 'string' ||
+        typeof payload.exp !== 'number'
+      ) {
+        throw this.invalidSession();
       }
-
-      return this.toTokenResponse(
-        newAccessToken,
-        refreshTokenDto.refreshToken,
-        new Date(newAccessTokenExpiresDt).toISOString(),
-        insertToken.refreshTokenExpiresDt.toISOString(),
+      return { publicId: payload.publicId, exp: payload.exp };
+    } catch (error: unknown) {
+      if (error instanceof BusinessException) throw error;
+      this.logger.warn(
+        `Refresh token rejected: ${error instanceof Error ? error.name : 'unknown'}`,
       );
-    } catch (error) {
-      console.log(
-        `Create new refresh token failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
-      );
-      throw error;
+      throw this.invalidSession();
     }
   }
 
-  async revokeAccessToken(token: string) {
-    await this.tokenRepository.deleteByToken(token);
+  private invalidSession(): BusinessException {
+    return new BusinessException(
+      INVALID_SESSION_CODE,
+      INVALID_SESSION_MESSAGE,
+      HttpStatus.UNAUTHORIZED,
+    );
   }
 
-  private toTokenResponse(
-    accessToken: string,
-    refreshToken: string,
-    accessTokenExpiresDt: string,
-    refreshTokenExpiresDt: string,
-  ): IAuthTokenResponse {
+  private toTokenResponse(tokens: ISessionTokens): IAuthTokenResponse {
     return {
-      accessToken: accessToken,
-      refreshToken: refreshToken,
-      accessTokenExpiresDt: accessTokenExpiresDt,
-      refreshTokenExpiresDt: refreshTokenExpiresDt,
+      accessToken: tokens.accessToken,
+      refreshToken: tokens.refreshToken,
+      accessTokenExpiresDt: tokens.accessTokenExpiresDt.toISOString(),
+      refreshTokenExpiresDt: tokens.refreshTokenExpiresDt.toISOString(),
     };
   }
 }

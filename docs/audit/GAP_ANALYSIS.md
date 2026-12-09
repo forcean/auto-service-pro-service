@@ -56,6 +56,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Technical impact:** The token collection is write-only from a security standpoint.
 - **Recommended solution:** In the middleware, also require that the token exists in `token` (or keep a denylist keyed by `jti`). Index `token.accessToken`.
 - **Dependencies:** F-002, F-055.
+- **Status 2026-12-09:** FIXED. The middleware also requires the access token to belong to a live session in `token` (indexed hash lookup) and pins HS256. Logout deletes the session by access or refresh cookie, so it also works after the access token expired. Tests: `auth.middleware.spec.ts`.
 - **Suggested tests:** Log in, revoke, then call a protected route with the old cookie: expect 401.
 
 ### F-002 — Refresh flow validates the wrong token and never expires
@@ -67,6 +68,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Technical impact:** `JWT_REFRESH_SECRET` is effectively unused for verification.
 - **Recommended solution:** Verify the refresh token with the refresh secret. Look it up by refresh token. Reject if it is past `refreshTokenExpiresDt`. Rotate on each use. Allow an expired access token in the request.
 - **Dependencies:** F-001.
+- **Status 2026-12-09:** FIXED. Refresh verifies the refresh token with `JWT_REFRESH_SECRET` (HS256 only), reads it from the body or the httpOnly cookie, needs no access token, and rotates both tokens in one atomic update. The session still ends 7 days after login. Unknown, reused, revoked or expired refresh tokens get `4014` (HTTP 401). Tests: `auth.service.spec.ts`.
 - **Suggested tests:** Refresh after the access token expires: expect success. Refresh after the refresh token expires: expect 401. Reuse a rotated refresh token: expect 401.
 
 ### F-003 — Tokens returned in the JSON body despite httpOnly cookies
@@ -674,6 +676,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Technical impact:** Unbounded growth. Lookups unindexed once F-001 is fixed.
 - **Recommended solution:** TTL index on `refreshTokenExpiresDt`. Store a SHA-256 hash instead of the token. Index the lookup fields.
 - **Dependencies:** F-001, F-002.
+- **Status 2026-12-09:** FIXED. Only SHA-256 hashes are stored, with unique sparse indexes and a TTL index on `refreshTokenExpiresDt`. Old rows holding raw tokens no longer match and are removed by the TTL index. Tests: `token.repository.spec.ts`.
 - **Suggested tests:** An expired row disappears. A DB row never equals the cookie value.
 
 ### F-056 — Major areas have no tests
