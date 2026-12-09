@@ -82,7 +82,7 @@ describe('PartIssueService quotation availability', () => {
       {} as any,
       {} as any,
       {} as any,
-      {} as any,
+      {} as any, {} as any,
     );
 
     const result = await service.getQuotationPartAvailability('quotation-1');
@@ -111,7 +111,7 @@ describe('PartIssueService quotation availability', () => {
     }]) };
     const service = new PartIssueService(
       {} as any, partIssueRepository as any, quotationRepository as any,
-      {} as any, {} as any, {} as any, {} as any, {} as any,
+      {} as any, {} as any, {} as any, {} as any, {} as any, {} as any,
     );
 
     const result = await service.getQuotationPartAvailability('new-quotation-id');
@@ -150,7 +150,7 @@ describe('PartIssueService quotation availability', () => {
       stockManagementService as any,
       { getWorkOrderByNo: jest.fn().mockResolvedValue({ status: 'IN_PROGRESS',
         currentQuotationId: 'new-quotation-id' }) } as any,
-      {} as any, {} as any, {} as any,
+      {} as any, {} as any, {} as any, {} as any,
     );
 
     await service.reserve('PI-1', { publicId: 'staff-1' } as any);
@@ -171,7 +171,7 @@ describe('PartIssueService billing-exempt warranty requests', () => {
     const service = new PartIssueService({} as any, partIssueRepository as any, {} as any, {} as any,
       { getWorkOrderByNo: jest.fn().mockResolvedValue({ _id: { toString: () => 'work-order-id' }, workOrderNo: 'WO2026000001', status: 'IN_PROGRESS', billingExempt: true }) } as any,
       { getTaskByNo: jest.fn().mockResolvedValue({ taskNo: 'WO2026000001-T001', workOrderNo: 'WO2026000001' }) } as any,
-      { generate: jest.fn().mockResolvedValue('PI-1') } as any, {} as any);
+      { generate: jest.fn().mockResolvedValue('PI-1') } as any, {} as any, {} as any);
 
     await service.createIssue({ workOrderNo: 'WO2026000001', taskNo: 'WO2026000001-T001', items: [{
       productId: '507f1f77bcf86cd799439011', sku: 'BP-1', productName: 'Brake pad', requestedQty: 1,
@@ -189,7 +189,7 @@ describe('PartIssueService billing-exempt warranty requests', () => {
     const service = new PartIssueService({} as any, partIssueRepository as any, {} as any, {} as any,
       { getWorkOrderByNo: jest.fn().mockResolvedValue({ _id: { toString: () => 'work-order-id' }, workOrderNo: 'WO2026000001', status: 'IN_PROGRESS', billingExempt: true }) } as any,
       { getTaskByNo: jest.fn().mockResolvedValue({ taskNo: 'WO2026000001-T001', workOrderNo: 'WO2026000001' }) } as any,
-      {} as any, {} as any);
+      {} as any, {} as any, {} as any);
 
     await expect(service.createIssue({ workOrderNo: 'WO2026000001', taskNo: 'WO2026000001-T001', items: [{
       productId: '507f1f77bcf86cd799439011', sku: 'BP-1', productName: 'Brake pad', requestedQty: 1,
@@ -199,3 +199,47 @@ describe('PartIssueService billing-exempt warranty requests', () => {
   });
 });
 
+
+describe('PartIssueService returns', () => {
+  const buildService = (invoice: unknown) => {
+    const session = { withTransaction: jest.fn(async (callback: () => Promise<void>) => callback()),
+      endSession: jest.fn().mockResolvedValue(undefined) };
+    const partIssueRepository = {
+      getPartIssueByIssueNo: jest.fn().mockResolvedValue({
+        issueNo: 'PI-1', workOrderNo: 'WO2026000001', taskNo: 'WO2026000001-T001',
+        status: EPartIssueStatus.ISSUED,
+        items: [{ productId: 'part-1', sku: 'BP-1', productName: 'Brake pad',
+          requestedQty: 2, reservedQty: 0, issuedQty: 2, returnedQty: 0,
+          reason: EPartIssueReason.NORMAL, isAdditionalCharge: false, unitPrice: 100 }],
+      }),
+      updateItems: jest.fn().mockResolvedValue({ issueNo: 'PI-1' }),
+    };
+    const stockManagementService = { returnPartIssueStock: jest.fn().mockResolvedValue({}) };
+    const invoiceRepository = { findByWorkOrderNo: jest.fn().mockResolvedValue(invoice) };
+    const service = new PartIssueService(
+      { startSession: jest.fn().mockResolvedValue(session) } as any,
+      partIssueRepository as any, {} as any, stockManagementService as any,
+      {} as any, {} as any, {} as any, {} as any, invoiceRepository as any,
+    );
+    return { service, stockManagementService, partIssueRepository };
+  };
+  const payload = { items: [{ productId: 'part-1', returnedQty: 1 }] } as any;
+  const stockController = { publicId: 'stc-1', role: 'STC' } as any;
+
+  it('rejects a return once the work order has an invoice', async () => {
+    const { service, stockManagementService } = buildService({ invoiceNo: 'INV-1' });
+
+    await expect(service.returnIssuedParts('PI-1', payload, stockController))
+      .rejects.toMatchObject({ resultCode: '4001' });
+    expect(stockManagementService.returnPartIssueStock).not.toHaveBeenCalled();
+  });
+
+  it('returns stock and records the returned quantity before invoicing', async () => {
+    const { service, stockManagementService, partIssueRepository } = buildService(null);
+
+    await service.returnIssuedParts('PI-1', payload, stockController);
+
+    expect(stockManagementService.returnPartIssueStock).toHaveBeenCalledTimes(1);
+    expect(partIssueRepository.updateItems.mock.calls[0][1].items[0].returnedQty).toBe(1);
+  });
+});

@@ -4,6 +4,7 @@ export interface IPartIssueBillingRecord {
   items?: Array<{
     productId: string | { toString(): string };
     issuedQty: number;
+    returnedQty?: number;
     unitPrice?: number;
     productName?: string;
     sku?: string;
@@ -40,8 +41,12 @@ export function aggregateBillableIssuedParts(
           ? item.productId
           : item.productId.toString();
       const current = parts.get(productId);
+      // Returned parts went back to stock, so only the net quantity is billable.
+      // A fully returned part stays in the map with quantity 0: it was issued,
+      // so invoicing is not blocked, but nothing is charged for it.
+      const billableQty = getNetIssuedQty(item);
       parts.set(productId, {
-        quantity: (current?.quantity ?? 0) + item.issuedQty,
+        quantity: (current?.quantity ?? 0) + billableQty,
         unitPrice: Number(item.unitPrice ?? 0),
         description: item.productName ?? '',
         issueNo: current?.issueNo ?? issue.issueNo,
@@ -54,6 +59,13 @@ export function aggregateBillableIssuedParts(
     }
   }
   return parts;
+}
+
+export function getNetIssuedQty(item: {
+  issuedQty: number;
+  returnedQty?: number;
+}): number {
+  return Math.max(0, item.issuedQty - (item.returnedQty ?? 0));
 }
 
 export function calculateLaborFactor(

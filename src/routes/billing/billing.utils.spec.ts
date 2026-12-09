@@ -60,6 +60,26 @@ describe('Billing calculations', () => {
     }));
   });
 
+  it('bills issued quantity minus returned quantity', () => {
+    const issuedParts = aggregateBillableIssuedParts([
+      { issueNo: 'PI-1', status: 'ISSUED', items: [{
+        productId: 'part-1', issuedQty: 4, returnedQty: 1, productName: 'Brake pad', reason: 'NORMAL',
+      }] },
+    ]);
+
+    expect(issuedParts.get('part-1')?.quantity).toBe(3);
+  });
+
+  it('keeps a fully returned part with zero billable quantity', () => {
+    const issuedParts = aggregateBillableIssuedParts([
+      { issueNo: 'PI-1', status: 'ISSUED', items: [{
+        productId: 'part-1', issuedQty: 2, returnedQty: 2, productName: 'Brake pad', reason: 'NORMAL',
+      }] },
+    ]);
+
+    expect(issuedParts.get('part-1')?.quantity).toBe(0);
+  });
+
   it('uses actual task minutes against estimated minutes', () => {
     expect(calculateLaborFactor([
       { estimateMinute: 120, actualMinute: 90 },

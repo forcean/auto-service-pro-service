@@ -18,6 +18,7 @@ import { EWorkOrderStatus } from 'src/routes/work-order/enums/work-order.enum';
 
 import { PartIssueRepository } from 'src/repository/part-issue/part-issue.repository';
 import { QuotationRepository } from 'src/repository/quotation/quotation.repository';
+import { InvoiceRepository } from 'src/repository/invoice/invoice.repository';
 import { EQuotationItemType, EQuotationStatus } from 'src/routes/quotation/enums/quotation.enum';
 
 import {
@@ -61,6 +62,8 @@ export class PartIssueService {
     private readonly documentNoService: DocumentNoService,
     @Inject(AccountingService)
     private readonly accountingService: AccountingService,
+    @Inject(InvoiceRepository)
+    private readonly invoiceRepository: InvoiceRepository,
   ) {}
 
   // ============================================================
@@ -457,6 +460,7 @@ export class PartIssueService {
       await session.withTransaction(async () => {
         const issue = await this.partIssueRepository.getPartIssueByIssueNo(issueNo, session);
         if (!issue) throw new BusinessException('4040', 'Part issue not found');
+        await this.assertWorkOrderNotInvoiced(issue.workOrderNo, session);
         const updatedItems = issue.items.map((item) => ({
           productId: item.productId.toString(),
           sku: item.sku,
@@ -510,6 +514,18 @@ export class PartIssueService {
     }
   }
 
+  /**
+   * The invoice is built from issued quantities, so a return after invoicing
+   * would change stock and cost without changing what the customer was billed.
+   * Such returns must wait for the invoice to be voided (or a credit note).
+   */
+  private async assertWorkOrderNotInvoiced(workOrderNo: string, session: ClientSession): Promise<void> {
+    const invoice = await this.invoiceRepository.findByWorkOrderNo(workOrderNo, session);
+    if (invoice) {
+      throw new BusinessException('4001', 'Parts cannot be returned after the work order has been invoiced');
+    }
+  }
+
   // ============================================================
   // GET DETAIL
   // ============================================================
@@ -537,7 +553,7 @@ export class PartIssueService {
       throw new BusinessException('4007', 'Quotation work order is missing');
     }
     const issues = await this.partIssueRepository.getPartIssueByWorkOrderNo(workOrderNo);
-    const usage = new Map<string, { requestedQty: number; reservedQty: number; issuedQty: number }>();
+    const usage = new Map<string, { requestedQty: number; reservedQty: number; issuedQty: number; returnedQty: number }>();
     for (const issue of issues) {
       const isCancelled = issue.status === EPartIssueStatus.CANCELLED;
       for (const item of issue.items) {
@@ -551,12 +567,13 @@ export class PartIssueService {
         }
 
         const productId = item.productId.toString();
-        const totals = usage.get(productId) ?? { requestedQty: 0, reservedQty: 0, issuedQty: 0 };
+        const totals = usage.get(productId) ?? { requestedQty: 0, reservedQty: 0, issuedQty: 0, returnedQty: 0 };
         // Cancellation releases the unissued request, but already-issued
         // quantities still consume the approved quotation and must be billed.
         totals.requestedQty += isCancelled ? item.issuedQty : item.requestedQty;
         totals.reservedQty += isCancelled ? 0 : item.reservedQty;
         totals.issuedQty += item.issuedQty;
+        totals.returnedQty += item.returnedQty ?? 0;
         usage.set(productId, totals);
       }
     }
@@ -583,13 +600,16 @@ export class PartIssueService {
           });
     }
     const items = Array.from(quotedParts.values()).map((item) => {
-      const totals = usage.get(item.productId) ?? { requestedQty: 0, reservedQty: 0, issuedQty: 0 };
+      const totals = usage.get(item.productId) ?? { requestedQty: 0, reservedQty: 0, issuedQty: 0, returnedQty: 0 };
+      // Returned parts are not billed, so they free up quoted quantity again.
+      const consumedQty = totals.requestedQty - totals.returnedQty;
       return {
         ...item,
         requestedQty: totals.requestedQty,
         reservedQty: totals.reservedQty,
         issuedQty: totals.issuedQty,
-        availableQty: Math.max(0, item.quotationQty - totals.requestedQty),
+        returnedQty: totals.returnedQty,
+        availableQty: Math.max(0, item.quotationQty - consumedQty),
       };
     });
 

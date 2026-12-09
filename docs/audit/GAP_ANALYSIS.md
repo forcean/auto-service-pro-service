@@ -239,6 +239,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Technical impact:** Stock, COGS journal and invoice disagree.
 - **Recommended solution:** Bill `issuedQty − returnedQty`. Block returns once the work order has an invoice (or route them through a credit-note flow, F-034). Apply the same net quantity in `getQuotationPartAvailability`.
 - **Dependencies:** F-034.
+- **Status 2026-12-09:** FIXED. Invoice bills `issuedQty − returnedQty`; a fully returned part is skipped without blocking the invoice. Returns are rejected while the work order has a non-void invoice. Quotation availability frees returned quantity (new `returnedQty` field in the response, additive). Tests: `billing.utils.spec.ts`, `part-issue.service.spec.ts`.
 - **Suggested tests:** Issue 4, return 1, invoice: billed quantity is 3. Return after invoice: rejected.
 
 ### F-020 — Part-issue line data trusted from the client
