@@ -111,6 +111,8 @@ import { VehicleDocumentRepository } from './vehicle-document/vehicle-document.r
 import { CustomerCrmRepository } from './customer-crm/customer-crm.repository';
 import { CustomerEntity, CustomerSchema } from './customer/customer.schema';
 import { CustomerRepository } from './customer/customer.repository';
+import { AuditLogEntity, AuditLogSchema } from './audit-log/audit-log.schema';
+import { AuditLogRepository } from './audit-log/audit-log.repository';
 
 // const reposytories = [UsersRepository];
 // const entities = [
@@ -149,6 +151,7 @@ import { CustomerRepository } from './customer/customer.repository';
           schema: CustomersVehicleSchema,
         },
         { name: StockEntity.name, schema: StockSchema },
+        { name: AuditLogEntity.name, schema: AuditLogSchema },
         { name: StockMovementEntity.name, schema: StockMovementSchema },
         { name: CustomersVehicleEntity.name, schema: CustomersVehicleSchema },
         { name: WorkOrderEntity.name, schema: WorkOrderSchema },
@@ -183,6 +186,7 @@ import { CustomerRepository } from './customer/customer.repository';
     VehicleModelsRepository,
     CustomersVehicleRepository,
     StocksRepository,
+    AuditLogRepository,
     StockMovementRepository,
     CustomersVehicleRepository,
     WorkOrderRepository,
@@ -216,6 +220,7 @@ import { CustomerRepository } from './customer/customer.repository';
     VehicleModelsRepository,
     CustomersVehicleRepository,
     StocksRepository,
+    AuditLogRepository,
     StockMovementRepository,
     CustomersVehicleRepository,
     WorkOrderRepository,

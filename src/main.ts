@@ -1,16 +1,30 @@
+import { randomUUID } from 'crypto';
 import { NestFactory } from '@nestjs/core';
 import cookieParser from 'cookie-parser';
 import { AppModule } from './app.module';
+import { StructuredLogger } from './common/logging/structured-logger.service';
 import 'dotenv/config';
 import { HttpExceptionFilter } from './common/exceptions/http-exception.filter';
 import { AppValidationPipe } from './common/pipes/app-validation.pipe';
 import { json, urlencoded } from 'express';
+import type { NextFunction, Request, Response } from 'express';
 
 async function bootstrap() {
-  console.log('Environment Variables:',process.env.TEST_KEY);
   // Vehicle documents are transmitted as a data URL. The 8 MB parser limit
   // safely covers the 5 MB file limit after Base64 overhead.
-  const app = await NestFactory.create(AppModule, { bodyParser: false });
+  const app = await NestFactory.create(AppModule, {
+    bodyParser: false,
+    logger: new StructuredLogger(),
+  });
+  app.use((request: Request, response: Response, next: NextFunction) => {
+    const providedId = request.get('x-request-id')?.trim();
+    const requestId = providedId && /^[A-Za-z0-9._:-]{1,128}$/.test(providedId)
+      ? providedId
+      : randomUUID();
+    request.requestId = requestId;
+    response.setHeader('x-request-id', requestId);
+    next();
+  });
   app.use(json({ limit: '8mb' }));
   app.use(urlencoded({ extended: true, limit: '8mb' }));
   app.useGlobalPipes(new AppValidationPipe());

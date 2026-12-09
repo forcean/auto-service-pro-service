@@ -8,6 +8,7 @@ import { RepositoryModule } from './repository/repository.module';
 import { AuthMiddleware } from './core/middleware/auth.middleware';
 import { CoreModule } from './core/core.module';
 import { APP_GUARD } from '@nestjs/core';
+import { AuditLogModule } from './common/audit/audit-log.module';
 import { PermissionsGuard } from './common/permission/permission.guard';
 
 @Module({
@@ -16,6 +17,7 @@ import { PermissionsGuard } from './common/permission/permission.guard';
     //มาแก้เรื่องช่องโหว่ของการเชื่อมต่อฐานข้อมูล กับเรื่องการวาง module
     MongooseModule.forRoot(process.env.MONGO_URI!, { connectionName: 'autoservice' }),
     RouteModule,
+    AuditLogModule,
     RepositoryModule,
     // CoreModule
   ],

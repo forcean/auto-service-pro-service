@@ -6,5 +6,6 @@ declare module 'express' {
     cookies: Record<string, string>;
     signedCookies: Record<string, string>;
     authUser?: AuthUser;
+    requestId?: string;
   }
 }

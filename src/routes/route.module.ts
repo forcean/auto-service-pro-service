@@ -18,6 +18,7 @@ import { WarrantyClaimModule } from './warranty-claim/warranty-claim.module';
 import { OperationsModule } from './operations/operations.module';
 import { CustomerCrmModule } from './customer-crm/customer-crm.module';
 import { CustomerModule } from './customer/customer.module';
+import { PlatformAdminModule } from './platform-admin/platform-admin.module';
 
 @Module({
   imports: [
@@ -38,6 +39,7 @@ import { CustomerModule } from './customer/customer.module';
     TaskModule,
     PartIssueModule,
     BillingModule,
+    PlatformAdminModule,
   ],
   providers: [],
   controllers: [],

@@ -3,19 +3,46 @@ import {
   Catch,
   ArgumentsHost,
   HttpException,
+  Logger,
 } from '@nestjs/common';
-import { Response } from 'express';
+import type { Request, Response } from 'express';
 
-@Catch(HttpException)
+@Catch()
 export class HttpExceptionFilter implements ExceptionFilter {
-  catch(exception: HttpException, host: ArgumentsHost) {
-    const ctx = host.switchToHttp();
-    const res = ctx.getResponse<Response>();
-    const status = exception.getStatus();
-    const exceptionResponse = exception.getResponse() as any;
+  private readonly logger = new Logger(HttpExceptionFilter.name);
 
-    const developerMessage =
-      typeof exceptionResponse === 'string'
+  catch(exception: unknown, host: ArgumentsHost) {
+    const ctx = host.switchToHttp();
+    const request = ctx.getRequest<Request>();
+    const res = ctx.getResponse<Response>();
+    const isHttpException = exception instanceof HttpException;
+    const status = isHttpException ? exception.getStatus() : 500;
+    if (status === 401 || status === 403 || status >= 500) {
+      const event = {
+        eventType: status === 401 || status === 403
+          ? 'security_access_denied'
+          : 'http_server_error',
+        schemaVersion: 1,
+        requestId: request.requestId,
+        method: request.method,
+        route: typeof request.route?.path === 'string'
+          ? (request.baseUrl + request.route.path).replace(/\/+/g, '/')
+          : 'unmatched',
+        statusCode: status,
+        ...(status >= 500
+          ? { errorType: exception instanceof Error ? exception.name : typeof exception }
+          : {}),
+        actorPublicId: request.authUser?.publicId ?? 'ANONYMOUS',
+        actorRole: request.authUser?.role ?? 'ANONYMOUS',
+      };
+      const log = status >= 500 ? this.logger.error.bind(this.logger) : this.logger.warn.bind(this.logger);
+      log(JSON.stringify(event));
+    }
+
+    const exceptionResponse = isHttpException ? exception.getResponse() as any : undefined;
+    const developerMessage = !isHttpException
+      ? 'Internal server error'
+      : typeof exceptionResponse === 'string'
         ? exceptionResponse
         : exceptionResponse?.developerMessage ??
           (Array.isArray(exceptionResponse?.message)
