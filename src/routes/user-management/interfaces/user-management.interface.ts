@@ -1,7 +1,7 @@
-import { ObjectId } from 'typeorm';
+import { Types } from 'mongoose';
 
 export interface IUsers {
-  id: ObjectId;
+  id: Types.ObjectId;
   publicId: string;
   firstname: string;
   lastname: string;
@@ -22,7 +22,7 @@ export interface IGetUserWithPagination {
 }
 
 export interface IGetUser {
-  id: ObjectId;
+  id: Types.ObjectId;
   publicId: string;
   email: string;
   phoneNumber: string;

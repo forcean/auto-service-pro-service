@@ -2,7 +2,6 @@ import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { RouteModule } from './routes/route.module';
 import { MongooseModule } from '@nestjs/mongoose';
 import { ConfigModule, ConfigService } from '@nestjs/config';
-import { TypeOrmModule } from '@nestjs/typeorm';
 import { UsersEntity } from './repository/users/users.schema';
 import { RepositoryModule } from './repository/repository.module';
 import { AuthMiddleware } from './core/middleware/auth.middleware';

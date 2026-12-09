@@ -587,6 +587,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Technical impact:** —
 - **Recommended solution:** Upgrade Nest 11.x patch levels, mongoose/mongodb and jsonwebtoken. Remove typeorm. Re-run tests (fix F-052 first so tests are trustworthy).
 - **Dependencies:** F-049, F-052.
+- **Status 2026-12-09:** PARTIAL. `npm audit fix` (no `--force`): NestJS 11.2.12, mongoose 8.24.13 (all mongoose advisories closed), multer 2.5.0, jws 3.2.3, handlebars 4.7.10; minimums raised in `package.json`. 61 → 29 vulnerable packages. Still open: MongoDB driver 6.20 (critical SRV validation, needs driver ≥ 7.8, i.e. mongoose 9; high timeout leak, fixed in 6.22 but mongoose 8 pins ~6.20) and dev-only tooling (jest, typescript-eslint, @nestjs/cli: moderate, 1 high in brace-expansion).
 - **Suggested tests:** Full suite plus `npm audit` gate in CI.
 
 ### F-049 — Unused TypeORM dependency and imports
@@ -598,6 +599,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Technical impact:** Wrong `ObjectId` type in interfaces.
 - **Recommended solution:** Remove and use `mongoose.Types.ObjectId`.
 - **Dependencies:** none.
+- **Status 2026-12-09:** FIXED. `typeorm` and `@nestjs/typeorm` removed; the two interfaces that used its `ObjectId` type now use mongoose `Types.ObjectId`.
 - **Suggested tests:** Build passes.
 
 ### F-050 — No CORS policy, security headers or rate limiting

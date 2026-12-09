@@ -1,7 +1,6 @@
 import { Module, Provider } from '@nestjs/common';
 import { UsersEntity, UsersSchema } from './users/users.schema';
 import { UsersRepository } from './users/users.repository';
-import { TypeOrmModule } from '@nestjs/typeorm';
 import {
   ModelDefinition,
   MongooseModule,

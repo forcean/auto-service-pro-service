@@ -1,4 +1,4 @@
-import { ObjectId } from 'typeorm';
+import { Types } from 'mongoose';
 import { EVehicleStatus } from '../enums/customers-vehicle.enum';
 
 export interface IVehicleBrands {
@@ -26,7 +26,7 @@ export interface IEngines {
 }
 
 export interface IVehicles {
-  id: ObjectId;
+  id: Types.ObjectId;
   brand: string;
   brandCode: string;
   model: string;
