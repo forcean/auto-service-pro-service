@@ -4,18 +4,31 @@ import { AuthMiddleware } from './auth.middleware';
 
 describe('AuthMiddleware (F-001)', () => {
   const SECRET = 'middleware-test-secret';
-  const user = { publicId: 'staff-1', role: 'SAL', activeFlag: true };
+  const POLICY_PERMISSIONS = ['view:quotations', 'approve:quotation'];
+  const storedUser = () => ({
+    publicId: 'staff-1',
+    role: 'SAL',
+    activeFlag: true,
+    permissions: ['stale:permission'],
+  });
 
   beforeAll(() => {
     process.env.JWT_SECRET = SECRET;
   });
 
+  const getPermissions = jest.fn();
+
+  beforeEach(() => {
+    getPermissions.mockReset().mockResolvedValue(POLICY_PERMISSIONS);
+  });
+
   const run = async (token: string, isSessionActive: boolean) => {
     const middleware = new AuthMiddleware(
-      { getUserByPublicId: jest.fn().mockResolvedValue(user) } as never,
+      { getUserByPublicId: jest.fn().mockResolvedValue(storedUser()) } as never,
       {
         hasActiveAccessToken: jest.fn().mockResolvedValue(isSessionActive),
       } as never,
+      { getPermissions } as never,
     );
     const req = { cookies: { accessToken: token } } as unknown as Request;
     const next = jest.fn();
@@ -31,7 +44,22 @@ describe('AuthMiddleware (F-001)', () => {
     });
 
   it('accepts a signed token of a live session', async () => {
-    await expect(run(tokenFor(), true)).resolves.toEqual(user);
+    await expect(run(tokenFor(), true)).resolves.toMatchObject({
+      publicId: 'staff-1',
+      role: 'SAL',
+    });
+  });
+
+  it('takes permissions from the role policy, not the stored copy (F-009)', async () => {
+    const authUser = await run(tokenFor(), true);
+
+    expect(getPermissions).toHaveBeenCalledWith('SAL');
+    expect(authUser?.permissions).toEqual(POLICY_PERMISSIONS);
+  });
+
+  it('signs nobody in when the policy cannot be read', async () => {
+    getPermissions.mockRejectedValue(new Error('db down'));
+    await expect(run(tokenFor(), true)).resolves.toBeUndefined();
   });
 
   it('rejects a signed token after logout (session revoked)', async () => {

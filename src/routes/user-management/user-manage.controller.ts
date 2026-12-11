@@ -197,6 +197,6 @@ export class UserManageController {
     if (!authUser) {
       throw new BusinessException('4013', 'No auth user found');
     }
-    return await this.userManageService.getUserPermissions(authUser);
+    return this.userManageService.getUserPermissions(authUser);
   }
 }

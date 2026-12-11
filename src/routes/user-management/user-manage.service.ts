@@ -410,6 +410,10 @@ export class UserManageService {
     }
   }
 
+  /**
+   * Copies the role's policy onto the stored user. Authorization no longer
+   * reads that copy (F-009); kept so existing clients still get a 200.
+   */
   async updateUserPermissions(authUser: AuthUser) {
     try {
       const getPermissions = await this.policiesRepository.getPermissionsByRole(
@@ -437,21 +441,12 @@ export class UserManageService {
     }
   }
 
-  async getUserPermissions(authUser: AuthUser) {
-    try {
-      const getPermissions = await this.usersRepository.getUserByPublicId(
-        authUser.publicId,
-      );
-      if (!getPermissions) {
-        throw new BusinessException('4040', 'User does not exist');
-      }
-      return { permissions: getPermissions.permissions };
-    } catch (error) {
-      console.log(
-        `Get user permission failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
-      );
-      throw error;
-    }
+  /**
+   * The caller's permissions as authorization sees them: resolved from the
+   * role's current policy on this request (F-009), not the stored copy.
+   */
+  getUserPermissions(authUser: AuthUser): { permissions: string[] } {
+    return { permissions: authUser.permissions };
   }
 
   /**

@@ -10,6 +10,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { AuditLogModule } from './common/audit/audit-log.module';
 import { PermissionsGuard } from './common/permission/permission.guard';
 import { AuthenticationGuard } from './common/auth/authentication.guard';
+import { RolePermissionsService } from './common/permission/role-permissions.service';
 
 @Module({
   imports: [
@@ -25,6 +26,7 @@ import { AuthenticationGuard } from './common/auth/authentication.guard';
   ],
   controllers: [],
   providers: [
+    RolePermissionsService,
     // Global guards run in this order: sign-in first, then permissions.
     {
       provide: APP_GUARD,

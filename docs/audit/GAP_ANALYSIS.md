@@ -149,6 +149,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Business impact:** Revoking a permission from a role does not take effect.
 - **Technical impact:** Two sources of truth.
 - **Recommended solution:** Resolve permissions from `policies` by role at request time (cache briefly), or bulk-update users when a policy changes.
+- **Status 2026-12-11:** FIXED in code. `AuthMiddleware` sets `authUser.permissions` from the role's policy on every request through `RolePermissionsService` (30-second cache per role, failed reads not cached, a role without a policy gets no permissions). `GET /users/permissions` returns the same live list. A policy change reaches signed-in users within 30 seconds, without logging in again. `users.permissions` and `PATCH /users/update/userPermissions` remain but no longer affect authorization.
 - **Dependencies:** F-010.
 - **Suggested tests:** Remove a permission from a policy: the next request from that role gets 403.
 
