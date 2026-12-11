@@ -413,6 +413,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Business impact:** Cash drawer and receivables are wrong. A customer receives two receipts.
 - **Technical impact:** —
 - **Recommended solution:** Make `idempotencyKey` required for all money-moving endpoints (front-end change: generate a UUID per submit).
+- **Status 2026-12-11:** FIXED in code (B10). `idempotencyKey` (UUID) is required on every money or stock request: invoice payments, work-order prepayments, refund requests, customer credit transfers, journal entries, purchase-order receipts and purchase-order payments (expense vouchers and expense payments already required it). A refund run on approval uses the key `billing-approval:<request id>`, so retrying an approval cannot post it twice. **Front end must send a new UUID per submit and reuse it on retry**; requests without one now get 400.
 - **Dependencies:** front end.
 - **Suggested tests:** Same request twice with no key: 400. Same key twice: one payment.
 

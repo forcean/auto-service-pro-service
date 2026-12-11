@@ -57,7 +57,7 @@ export class PurchaseOrderReceiptAllocationDto {
 }
 
 export class ReceivePurchaseOrderDto {
-  @IsOptional() @IsUUID() idempotencyKey?: string;
+  @IsUUID() idempotencyKey!: string;
   @IsMongoId() productId!: string;
   @IsInt() @Min(1) quantity!: number;
   @IsOptional()
@@ -73,7 +73,7 @@ export class AllocatablePurchaseOrderIssuesQueryDto {
 }
 
 export class PayPurchaseOrderDto {
-  @IsOptional() @IsUUID() idempotencyKey?: string;
+  @IsUUID() idempotencyKey!: string;
   @IsNumber({ maxDecimalPlaces: 2 }) @Min(0.01) amount!: number;
   @IsEnum(EPaymentMethod) method!: EPaymentMethod;
   @IsOptional() @IsString() @MaxLength(200) reference?: string;

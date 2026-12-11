@@ -204,6 +204,8 @@ export class BillingApprovalService {
     session: ClientSession,
   ): Promise<string> {
     const refund: CreateRefundDto = {
+      // One refund per approval request, even if the approval is retried.
+      idempotencyKey: `billing-approval:${String(request._id)}`,
       amount: Number(request.amount),
       reason: request.reason,
       method: request.method,

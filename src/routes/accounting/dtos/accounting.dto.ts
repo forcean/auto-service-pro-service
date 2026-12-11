@@ -49,7 +49,7 @@ export class JournalLineDto {
 }
 
 export class CreateJournalDto {
-  @IsOptional() @IsUUID() idempotencyKey?: string;
+  @IsUUID() idempotencyKey!: string;
   @IsDateString() date!: string;
   @IsString() @IsNotEmpty() @MaxLength(500) description!: string;
   @IsArray()

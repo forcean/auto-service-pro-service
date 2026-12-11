@@ -25,9 +25,9 @@ export class CreateInvoiceDto {
 }
 
 export class CreatePaymentDto {
-  @IsOptional()
+  // Required (F-033): one UUID per submit, reused on retry.
   @IsUUID()
-  idempotencyKey?: string;
+  idempotencyKey!: string;
 
   @IsNumber()
   @Min(0.01)
@@ -52,9 +52,9 @@ export class CreateWorkOrderPaymentDto extends CreatePaymentDto {
 }
 
 export class CreateRefundDto {
-  @IsOptional()
+  // Required (F-033): one UUID per submit, reused on retry.
   @IsUUID()
-  idempotencyKey?: string;
+  idempotencyKey!: string;
 
   @IsNumber()
   @Min(0.01)
@@ -70,9 +70,9 @@ export class CreateRefundDto {
 }
 
 export class CreateCustomerCreditTransferDto {
-  @IsOptional()
+  // Required (F-033): one UUID per submit, reused on retry.
   @IsUUID()
-  idempotencyKey?: string;
+  idempotencyKey!: string;
 
   @IsNumber()
   @Min(0.01)

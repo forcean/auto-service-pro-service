@@ -83,7 +83,15 @@ describe('PurchaseOrderService approval and receipt', () => {
       ],
     });
     await expect(
-      service.receive('PO-1', { productId: 'part-1', quantity: 2 }, stc),
+      service.receive(
+        'PO-1',
+        {
+          idempotencyKey: '11111111-1111-4111-8111-111111111111',
+          productId: 'part-1',
+          quantity: 2,
+        },
+        stc,
+      ),
     ).rejects.toMatchObject({ resultCode: '4001' });
     expect(stock.receiveStock).not.toHaveBeenCalled();
   });
@@ -112,7 +120,15 @@ describe('PurchaseOrderService approval and receipt', () => {
       ],
       receipts: [{ quantity: 2 }],
     });
-    await service.receive('PO-1', { productId: 'part-1', quantity: 2 }, stc);
+    await service.receive(
+      'PO-1',
+      {
+        idempotencyKey: '11111111-1111-4111-8111-111111111111',
+        productId: 'part-1',
+        quantity: 2,
+      },
+      stc,
+    );
     expect(stock.receiveStock).toHaveBeenCalledWith(
       'part-1',
       expect.objectContaining({ referenceId: 'PO-1', quantity: 2 }),
@@ -138,7 +154,7 @@ describe('PurchaseOrderService approval and receipt', () => {
       'PARTIALLY_RECEIVED',
       'stock-1',
       [],
-      undefined,
+      '11111111-1111-4111-8111-111111111111',
       session,
     );
   });

@@ -19,6 +19,7 @@ import {
 
 describe('BillingApprovalService maker-checker (F-063, D16)', () => {
   const requestId = '507f1f77bcf86cd799439011';
+  const KEY = '11111111-1111-4111-8111-111111111111';
   const cashier = { publicId: 'cashier-1', role: 'ACC' } as any;
   const approverPermissions = ['view:invoices', 'approve:billing-request'];
   const manager = {
@@ -119,7 +120,7 @@ describe('BillingApprovalService maker-checker (F-063, D16)', () => {
       await expect(
         service.requestInvoiceRefund(
           'invoice-id',
-          { amount: 999, reason: 'Too much' },
+          { idempotencyKey: KEY, amount: 999, reason: 'Too much' },
           cashier,
         ),
       ).rejects.toEqual({ resultCode: '4001' });
@@ -132,7 +133,7 @@ describe('BillingApprovalService maker-checker (F-063, D16)', () => {
       const request = await service.requestPrepaymentRefund(
         'WO2026000001',
         'PM-1',
-        { amount: 50, reason: 'Surplus' },
+        { idempotencyKey: KEY, amount: 50, reason: 'Surplus' },
         cashier,
       );
 
@@ -230,7 +231,12 @@ describe('BillingApprovalService maker-checker (F-063, D16)', () => {
 
       expect(billingService.refundPayment).toHaveBeenCalledWith(
         'invoice-id',
-        { amount: 50, reason: 'Wrong customer', method: 'CASH' },
+        {
+          idempotencyKey: `billing-approval:${String(requestId)}`,
+          amount: 50,
+          reason: 'Wrong customer',
+          method: 'CASH',
+        },
         manager,
         session,
       );

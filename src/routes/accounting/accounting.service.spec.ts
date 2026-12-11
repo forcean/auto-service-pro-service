@@ -60,6 +60,7 @@ describe('AccountingService journal controls', () => {
     await expect(
       service.postManual(
         {
+          idempotencyKey: '11111111-1111-4111-8111-111111111111',
           date: '2026-11-15',
           description: 'Opening balance',
           lines: [
@@ -78,6 +79,7 @@ describe('AccountingService journal controls', () => {
     await expect(
       service.postManual(
         {
+          idempotencyKey: '11111111-1111-4111-8111-111111111111',
           date: '2026-11-15',
           description: 'Opening balance',
           lines: [
@@ -96,6 +98,7 @@ describe('AccountingService journal controls', () => {
     await expect(
       service.postManual(
         {
+          idempotencyKey: '11111111-1111-4111-8111-111111111111',
           date: '2026-11-15',
           description: 'Opening balance',
           lines: [
@@ -147,6 +150,7 @@ describe('AccountingService journal controls', () => {
     await expect(
       service.postManual(
         {
+          idempotencyKey: '11111111-1111-4111-8111-111111111111',
           date: '2026-11-15',
           description: 'Adjustment',
           lines: [
