@@ -268,6 +268,16 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Recommended solution:** Look up the product by `productId` and snapshot `sku`/`name` server-side. Take `unitPrice` from the quotation line. Use the quotation description on invoices.
 - **Dependencies:** none.
 - **Suggested tests:** Send a mismatched sku/productName: stored values come from the product.
+- **Status 2026-12-11:** FIXED (C7).
+  - `createIssue` loads the products in the transaction (`ProductsRepository.getProductSnapshotsByIds`) and copies `sku`/`productName` from the catalogue. An unknown or deleted product is refused with 4040.
+  - `unitPrice` is the approved quotation's price. It is 0 for billing-exempt work and for complimentary additional parts.
+  - The DTO still accepts `sku`, `productName` and `unitPrice` so current clients keep working, but ignores them.
+  - Invoices now prefer the quotation line description over the part-issue name.
+  - Part issues created before this change keep the values they were stored with.
+  - Tests:
+    - Unit: tampered values are replaced, and an unknown product gives 4040.
+    - Invoice: uses the quotation description.
+    - Integration: the stored snapshot on a real database.
 
 ### F-021 — Part-issue creation is not transactional
 - **Module:** Part issue

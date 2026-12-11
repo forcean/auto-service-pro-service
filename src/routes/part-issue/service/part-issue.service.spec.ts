@@ -27,6 +27,22 @@ import type { AuthUser } from 'src/types/user.type';
 import type { CreatePartIssueDto } from '../dtos/part-issue.dto';
 
 /** A connection whose transactions simply run the callback once. */
+
+/** Products mock: every id resolves to a catalogue entry derived from it. */
+function catalogue(known?: string[]) {
+  return {
+    getProductSnapshotsByIds: jest.fn((ids: string[]) =>
+      Promise.resolve(
+        new Map(
+          ids
+            .filter((id) => !known || known.includes(id))
+            .map((id) => [id, { sku: `SKU-${id}`, name: `Catalogue ${id}` }]),
+        ),
+      ),
+    ),
+  };
+}
+
 function transactionalConnection(session: Record<string, unknown> = {}) {
   return {
     startSession: jest.fn().mockResolvedValue({
@@ -106,6 +122,7 @@ describe('PartIssueService quotation availability', () => {
       {} as any,
       {} as any,
       {} as any,
+      catalogue() as never,
     );
 
     const result = await service.getQuotationPartAvailability('quotation-1');
@@ -177,6 +194,7 @@ describe('PartIssueService quotation availability', () => {
       {} as any,
       {} as any,
       {} as any,
+      catalogue() as never,
     );
 
     const result =
@@ -261,6 +279,7 @@ describe('PartIssueService quotation availability', () => {
       {} as any,
       {} as any,
       {} as any,
+      catalogue() as never,
     );
 
     await service.reserve('PI-1', { publicId: 'staff-1' } as any);
@@ -307,6 +326,7 @@ describe('PartIssueService billing-exempt warranty requests', () => {
       { generate: jest.fn().mockResolvedValue('PI-1') } as any,
       {} as any,
       {} as any,
+      catalogue() as never,
     );
 
     await service.createIssue(
@@ -359,6 +379,7 @@ describe('PartIssueService billing-exempt warranty requests', () => {
       {} as any,
       {} as any,
       {} as any,
+      catalogue() as never,
     );
 
     await expect(
@@ -432,6 +453,7 @@ describe('PartIssueService returns', () => {
       {} as any,
       {} as any,
       invoiceRepository as any,
+      catalogue() as never,
     );
     return { service, stockManagementService, partIssueRepository };
   };
@@ -483,6 +505,7 @@ describe('PartIssueService mechanic scope (F-062)', () => {
       {} as any,
       {} as any,
       {} as any,
+      catalogue() as never,
     );
     return { service, partIssueRepository };
   };
@@ -538,7 +561,7 @@ describe('PartIssueService transactional create (F-021)', () => {
   } as CreatePartIssueDto;
   const user = { role: 'STC', publicId: 'stc-1' } as AuthUser;
 
-  const build = (existingIssues: unknown[]) => {
+  const build = (existingIssues: unknown[], products = catalogue()) => {
     const session = { id: 'session-1' };
     const connection = transactionalConnection(session);
     const calls: string[] = [];
@@ -573,6 +596,7 @@ describe('PartIssueService transactional create (F-021)', () => {
       { generate: jest.fn().mockResolvedValue('PI-2') } as any,
       {} as any,
       {} as any,
+      products as never,
     );
     return { service, workOrderService, partIssueRepository, calls };
   };
@@ -623,6 +647,40 @@ describe('PartIssueService transactional create (F-021)', () => {
 
     await expect(service.createIssue(payload, user)).rejects.toMatchObject({
       resultCode: '4009',
+    });
+    expect(partIssueRepository.createPartIssue).not.toHaveBeenCalled();
+  });
+  it('snapshots sku and name from the catalogue and price from the quotation (F-020)', async () => {
+    const { service, partIssueRepository } = build([]);
+    const tampered = {
+      ...payload,
+      items: [
+        {
+          ...payload.items[0],
+          sku: 'FAKE-1',
+          productName: 'Something else',
+          unitPrice: 1,
+        },
+      ],
+    } as CreatePartIssueDto;
+
+    await service.createIssue(tampered, user);
+
+    const [created] = partIssueRepository.createPartIssue.mock.calls[0] as [
+      { items: Array<Record<string, unknown>> },
+    ];
+    expect(created.items[0]).toMatchObject({
+      sku: 'SKU-part-1',
+      productName: 'Catalogue part-1',
+      unitPrice: 100,
+    });
+  });
+
+  it('rejects a product that is not in the catalogue', async () => {
+    const { service, partIssueRepository } = build([], catalogue([]));
+
+    await expect(service.createIssue(payload, user)).rejects.toMatchObject({
+      resultCode: '4040',
     });
     expect(partIssueRepository.createPartIssue).not.toHaveBeenCalled();
   });

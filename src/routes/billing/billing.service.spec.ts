@@ -945,7 +945,8 @@ describe('BillingService work-order payments', () => {
           {
             productId: 'part-1',
             sku: 'BP-1',
-            productName: 'Brake pad',
+            // The invoice must show the quotation's wording (F-020).
+            productName: 'Name typed at the counter',
             issuedQty: 2,
             unitPrice: 100,
             reason: 'NORMAL',
@@ -962,8 +963,16 @@ describe('BillingService work-order payments', () => {
       expect.objectContaining({
         grandTotal: 200,
         items: [
-          expect.objectContaining({ quantity: 1, totalAmount: 100 }),
-          expect.objectContaining({ quantity: 1, totalAmount: 100 }),
+          expect.objectContaining({
+            quantity: 1,
+            totalAmount: 100,
+            description: 'Brake pad',
+          }),
+          expect.objectContaining({
+            quantity: 1,
+            totalAmount: 100,
+            description: 'Brake pad',
+          }),
         ],
       }),
       expect.anything(),

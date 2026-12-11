@@ -11,6 +11,7 @@ import { AuthUser } from 'src/types/user.type';
 import {
   ICreateProductResponse,
   IProduct,
+  IProductSnapshot,
 } from 'src/routes/products/interfaces/products.interface';
 import { mapMongoId } from 'src/common/helper/mongo.helper';
 import { SortCriterial } from 'src/common/pipes/parse-sort.pipe';
@@ -89,6 +90,31 @@ export class ProductsRepository {
 
     return new Map(
       products.map((product) => [product._id.toString(), product.name]),
+    );
+  }
+
+  /** sku and name of active products, keyed by id, for line snapshots. */
+  async getProductSnapshotsByIds(
+    productIds: string[],
+    session?: ClientSession,
+  ): Promise<Map<string, IProductSnapshot>> {
+    if (!productIds.length) return new Map();
+
+    const products = await this.productsEntity
+      .find({
+        _id: { $in: productIds },
+        isDeleted: { $ne: true },
+      })
+      .select({ sku: 1, name: 1 })
+      .session(session ?? null)
+      .lean()
+      .exec();
+
+    return new Map(
+      products.map((product) => [
+        product._id.toString(),
+        { sku: product.sku, name: product.name },
+      ]),
     );
   }
 

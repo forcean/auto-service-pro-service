@@ -39,6 +39,17 @@ import { getPagination } from 'src/common/utils/pagination.util';
 import { AccountingService } from 'src/routes/accounting/accounting.service';
 import { multiplyMoney, sumMoney } from 'src/common/utils/money.util';
 import { EUserRole } from 'src/common/dto/roles.enum';
+import { ProductsRepository } from 'src/repository/products/products.repository';
+import { IProductSnapshot } from 'src/routes/products/interfaces/products.interface';
+
+/** What createIssue needs once the request has been checked. */
+interface IValidatedPartIssue {
+  billingExempt: boolean;
+  quotation?: { quotationNo: string };
+  products: Map<string, IProductSnapshot>;
+  /** Quoted unit price by product id; empty for billing-exempt work. */
+  quotedUnitPrices: Map<string, number>;
+}
 
 @Injectable()
 export class PartIssueService {
@@ -67,6 +78,8 @@ export class PartIssueService {
     private readonly accountingService: AccountingService,
     @Inject(InvoiceRepository)
     private readonly invoiceRepository: InvoiceRepository,
+    @Inject(ProductsRepository)
+    private readonly productsRepository: ProductsRepository,
   ) {}
 
   // ============================================================
@@ -118,11 +131,8 @@ export class PartIssueService {
     user: AuthUser,
     session: ClientSession,
   ) {
-    const { quotation, billingExempt } = await this.validateCreateIssue(
-      payload,
-      user,
-      session,
-    );
+    const validated = await this.validateCreateIssue(payload, user, session);
+    const { quotation } = validated;
     const issueNo = await this.documentNoService.generate(
       EDocumentType.PART_ISSUE,
     );
@@ -137,19 +147,24 @@ export class PartIssueService {
               quotationNo: quotation.quotationNo,
             }
           : {}),
-        items: payload.items.map((item) => ({
-          productId: item.productId,
-          sku: item.sku,
-          productName: item.productName,
-          requestedQty: item.requestedQty,
-          reservedQty: 0,
-          issuedQty: 0,
-          returnedQty: 0,
-          reason: item.reason,
-          isAdditionalCharge: item.isAdditionalCharge,
-          unitPrice: billingExempt ? 0 : item.unitPrice,
-          remark: item.remark,
-        })),
+        // sku, name and price come from the catalogue and the quotation, never
+        // from the request: the name ends up on the tax invoice (F-020).
+        items: payload.items.map((item) => {
+          const product = validated.products.get(item.productId)!;
+          return {
+            productId: item.productId,
+            sku: product.sku,
+            productName: product.name,
+            requestedQty: item.requestedQty,
+            reservedQty: 0,
+            issuedQty: 0,
+            returnedQty: 0,
+            reason: item.reason,
+            isAdditionalCharge: item.isAdditionalCharge,
+            unitPrice: this.resolveIssueUnitPrice(item, validated),
+            remark: item.remark,
+          };
+        }),
         requestedBy: user.publicId,
         requestedByName: user.publicId,
         requestedAt: new Date(),
@@ -870,7 +885,7 @@ export class PartIssueService {
     payload: CreatePartIssueDto,
     user: AuthUser,
     session: ClientSession,
-  ) {
+  ): Promise<IValidatedPartIssue> {
     /**
      * Work Order
      */
@@ -923,6 +938,8 @@ export class PartIssueService {
         'Duplicate product is not allowed in part issue',
       );
     }
+    const products = await this.findIssuableProducts(productIds, session);
+    const skuOf = (productId: string) => products.get(productId)!.sku;
 
     if (workOrder.billingExempt === true) {
       if (payload.items.some((item) => item.isAdditionalCharge)) {
@@ -931,7 +948,12 @@ export class PartIssueService {
           'Warranty part issues cannot be charged to the customer',
         );
       }
-      return { billingExempt: true, quotation: undefined };
+      return {
+        billingExempt: true,
+        quotation: undefined,
+        products,
+        quotedUnitPrices: new Map(),
+      };
     }
 
     if (!payload.quotationId) {
@@ -970,16 +992,52 @@ export class PartIssueService {
       if (!available)
         throw new BusinessException(
           '4008',
-          `Product ${item.sku} is not in quotation`,
+          `Product ${skuOf(item.productId)} is not in quotation`,
         );
       if (item.requestedQty > available.availableQty) {
         throw new BusinessException(
           '4009',
-          `Requested quantity exceeds quotation remaining quantity for ${item.sku}`,
+          `Requested quantity exceeds quotation remaining quantity for ${skuOf(item.productId)}`,
         );
       }
     }
-    return { billingExempt: false, quotation };
+    return {
+      billingExempt: false,
+      quotation,
+      products,
+      quotedUnitPrices: new Map(
+        availability.items.map((item) => [item.productId, item.unitPrice]),
+      ),
+    };
+  }
+
+  private async findIssuableProducts(
+    productIds: string[],
+    session: ClientSession,
+  ): Promise<Map<string, IProductSnapshot>> {
+    const products = await this.productsRepository.getProductSnapshotsByIds(
+      productIds,
+      session,
+    );
+    const missing = productIds.find((productId) => !products.has(productId));
+    if (missing) {
+      throw new BusinessException('4040', `Product ${missing} not found`);
+    }
+    return products;
+  }
+
+  /**
+   * Charged lines use the quoted price, the one the invoice bills. Warranty
+   * work and complimentary extras are not billed, so they record 0.
+   */
+  private resolveIssueUnitPrice(
+    item: CreatePartIssueDto['items'][number],
+    validated: IValidatedPartIssue,
+  ): number {
+    const isComplimentaryAdditional =
+      item.reason === EPartIssueReason.ADDITIONAL && !item.isAdditionalCharge;
+    if (validated.billingExempt || isComplimentaryAdditional) return 0;
+    return validated.quotedUnitPrices.get(item.productId) ?? 0;
   }
 
   private assertWorkOrderCanReceiveParts(

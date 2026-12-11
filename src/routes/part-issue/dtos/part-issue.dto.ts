@@ -34,19 +34,17 @@ export class CreatePartIssueItemDto {
   productId!: string;
 
   /**
-   * Snapshot SKU
+   * Ignored: the server copies sku and name from the product (F-020).
+   * Accepted so existing clients that still send them keep working.
    */
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
-  @IsUppercase()
-  sku!: string;
+  sku?: string;
 
-  /**
-   * Snapshot Product Name
-   */
+  /** Ignored, as sku. */
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
-  productName!: string;
+  productName?: string;
 
   /**
    * จำนวนที่ต้องการเบิก
@@ -67,12 +65,11 @@ export class CreatePartIssueItemDto {
   @IsBoolean()
   isAdditionalCharge!: boolean;
 
-  /**
-   * ราคาต่อหน่วย ณ ตอนเบิก
-   */
+  /** Ignored: the server takes the price from the approved quotation. */
+  @IsOptional()
   @IsNumber()
   @Min(0)
-  unitPrice!: number;
+  unitPrice?: number;
 
   @IsOptional()
   @IsString()

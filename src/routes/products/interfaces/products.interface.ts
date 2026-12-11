@@ -56,6 +56,12 @@ export interface IMedia {
   isPrimary: boolean;
 }
 
+/** What a document line copies from the catalogue when it is created. */
+export interface IProductSnapshot {
+  sku: string;
+  name: string;
+}
+
 export interface IProduct {
   id: string;
   sku: string;

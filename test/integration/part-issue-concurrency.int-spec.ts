@@ -3,6 +3,7 @@ import { Types, type ClientSession, type Connection } from 'mongoose';
 import type { AuthUser } from 'src/types/user.type';
 import { PartIssueRepository } from 'src/repository/part-issue/part-issue.repository';
 import { QuotationRepository } from 'src/repository/quotation/quotation.repository';
+import { ProductsRepository } from 'src/repository/products/products.repository';
 import { WorkOrderRepository } from 'src/repository/work-order/work-order.repository';
 import { PartIssueService } from 'src/routes/part-issue/service/part-issue.service';
 import type { CreatePartIssueDto } from 'src/routes/part-issue/dtos/part-issue.dto';
@@ -49,6 +50,7 @@ describe('part-issue creation under concurrency', () => {
       } as never,
       {} as never,
       {} as never,
+      db.module.get(ProductsRepository),
     );
   });
 
@@ -65,6 +67,12 @@ describe('part-issue creation under concurrency', () => {
       isDeleted: false,
       mileage: 1000,
       partIssueRevision: 0,
+    });
+    await db.connection.collection('products').insertOne({
+      _id: new Types.ObjectId(productId),
+      sku: 'BP-1',
+      name: 'Brake pad (catalogue)',
+      isDeleted: false,
     });
     await db.connection.collection('quotations').insertOne({
       _id: quotationId,
@@ -137,5 +145,28 @@ describe('part-issue creation under concurrency', () => {
 
     expect(fulfilled).toHaveLength(QUOTED_QTY);
     await expect(requestedTotal()).resolves.toBe(QUOTED_QTY);
+  });
+
+  it('stores the catalogue name and quoted price, not what the client sent (F-020)', async () => {
+    await service.createIssue(
+      {
+        ...request(1),
+        items: [
+          { ...request(1).items[0], productName: 'Tampered', unitPrice: 1 },
+        ],
+      } as CreatePartIssueDto,
+      user,
+    );
+
+    const issue = await db.connection
+      .collection('part_issues')
+      .findOne({ workOrderNo: 'WO-1' });
+    expect(issue?.items).toEqual([
+      expect.objectContaining({
+        sku: 'BP-1',
+        productName: 'Brake pad (catalogue)',
+        unitPrice: 100,
+      }),
+    ]);
   });
 });

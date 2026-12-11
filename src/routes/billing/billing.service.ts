@@ -215,7 +215,8 @@ export class BillingService {
               itemType: EInvoiceItemType.PART,
               productId: quoteItem.productId,
               sku: quoteItem.sku,
-              description: actual.description || quoteItem.description,
+              // The approved quotation is what the customer agreed to (F-020).
+              description: quoteItem.description || actual.description,
               quantity,
               unitPrice: quoteItem.unitPrice,
               discountAmount: lineDiscount,
