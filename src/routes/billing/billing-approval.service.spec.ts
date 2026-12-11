@@ -20,7 +20,12 @@ import {
 describe('BillingApprovalService maker-checker (F-063, D16)', () => {
   const requestId = '507f1f77bcf86cd799439011';
   const cashier = { publicId: 'cashier-1', role: 'ACC' } as any;
-  const manager = { publicId: 'manager-1', role: 'MNG' } as any;
+  const approverPermissions = ['view:invoices', 'approve:billing-request'];
+  const manager = {
+    publicId: 'manager-1',
+    role: 'MNG',
+    permissions: approverPermissions,
+  } as any;
 
   const pendingVoid = {
     _id: requestId,
@@ -243,6 +248,7 @@ describe('BillingApprovalService maker-checker (F-063, D16)', () => {
         service.approve(requestId, {}, {
           publicId: 'cashier-1',
           role: 'ADM',
+          permissions: approverPermissions,
         } as any),
       ).rejects.toMatchObject({ resultCode: '4030', status: 403 });
       expect(repository.decide).not.toHaveBeenCalled();
@@ -250,12 +256,16 @@ describe('BillingApprovalService maker-checker (F-063, D16)', () => {
     });
 
     it.each(['ACC', 'SAL', 'STC', 'MEC'])(
-      'refuses %s as an approver (403)',
+      'refuses %s without approve:billing-request as an approver (403)',
       async (role) => {
         const { service, billingService } = build();
 
         await expect(
-          service.approve(requestId, {}, { publicId: 'other', role } as any),
+          service.approve(requestId, {}, {
+            publicId: 'other',
+            role,
+            permissions: ['view:invoices', 'void:invoice', 'create:refund'],
+          } as any),
         ).rejects.toMatchObject({ resultCode: '4030', status: 403 });
         expect(billingService.voidInvoice).not.toHaveBeenCalled();
       },
@@ -320,6 +330,7 @@ describe('BillingApprovalService maker-checker (F-063, D16)', () => {
         service.reject(requestId, { reason: 'x' }, {
           publicId: 'cashier-1',
           role: 'MNG',
+          permissions: approverPermissions,
         } as any),
       ).rejects.toMatchObject({ resultCode: '4030' });
       expect(repository.decide).not.toHaveBeenCalled();

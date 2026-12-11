@@ -20,6 +20,7 @@ import {
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import type { AuthUser } from 'src/types/user.type';
 import { BillingApprovalService } from './billing-approval.service';
+import { APPROVE_BILLING_REQUEST_PERMISSION } from './constants/billing-permissions.constant';
 import {
   ApproveBillingRequestDto,
   BillingApprovalListQueryDto,
@@ -27,8 +28,9 @@ import {
 } from './dtos/billing.dto';
 
 /**
- * Second-person approval of invoice voids and refunds (F-063). Approvers are
- * checked by role in the service (SO, ADM, MNG), as for expense approval.
+ * Second-person approval of invoice voids and refunds (F-063). Deciding needs
+ * approve:billing-request (SO, ADM, MNG, D16); the service also refuses the
+ * requester.
  */
 @Controller('billing/approval-requests')
 @UseGuards(PermissionsGuard)
@@ -44,6 +46,7 @@ export class BillingApprovalController {
   }
 
   @Post(':id/approve')
+  @Permissions(APPROVE_BILLING_REQUEST_PERMISSION)
   @ResponseResultCode('2000')
   @ResponseMessage('Request approved')
   approve(
@@ -55,6 +58,7 @@ export class BillingApprovalController {
   }
 
   @Post(':id/reject')
+  @Permissions(APPROVE_BILLING_REQUEST_PERMISSION)
   @ResponseResultCode('2000')
   @ResponseMessage('Request rejected')
   reject(

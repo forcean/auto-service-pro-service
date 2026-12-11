@@ -1,7 +1,6 @@
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
 import { ClientSession, Connection, Types } from 'mongoose';
-import { EUserRole } from 'src/common/dto/roles.enum';
 import { EDocumentType } from 'src/common/enums/document-type.enum';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { DocumentNoService } from 'src/common/services/document-no.service';
@@ -13,6 +12,7 @@ import {
 } from 'src/repository/billing-approval/billing-approval.repository';
 import { AuthUser } from 'src/types/user.type';
 import { BillingService } from './billing.service';
+import { APPROVE_BILLING_REQUEST_PERMISSION } from './constants/billing-permissions.constant';
 import {
   ApproveBillingRequestDto,
   BillingApprovalListQueryDto,
@@ -24,13 +24,6 @@ import {
   EBillingApprovalStatus,
   EBillingApprovalType,
 } from './enums/billing-approval.enum';
-
-/** Owner decision D16: who may approve a void or refund. */
-const BILLING_APPROVER_ROLES: ReadonlySet<string> = new Set([
-  EUserRole.SystemOwner,
-  EUserRole.Admin,
-  EUserRole.Manager,
-]);
 
 interface IRequestDraft {
   type: EBillingApprovalType;
@@ -321,11 +314,12 @@ export class BillingApprovalService {
     return request;
   }
 
+  /** D16: the permission is held by SO, ADM and MNG. */
   private assertApprover(user: AuthUser): void {
-    if (BILLING_APPROVER_ROLES.has(user.role)) return;
+    if (user.permissions?.includes(APPROVE_BILLING_REQUEST_PERMISSION)) return;
     throw new BusinessException(
       '4030',
-      'System owner, admin or manager approval is required',
+      'You do not have permission to approve billing requests',
       HttpStatus.FORBIDDEN,
     );
   }
