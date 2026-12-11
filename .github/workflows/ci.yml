@@ -30,3 +30,8 @@ jobs:
 
       - name: Unit tests
         run: npx jest --ci
+
+      # Real MongoDB (in-memory one-node replica set): transactions, write
+      # conflicts and unique indexes (E2). Downloads a mongod binary once.
+      - name: Integration tests
+        run: npm run test:int

@@ -715,6 +715,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Business impact:** The P0/P1 defects above were not caught by tests.
 - **Technical impact:** —
 - **Recommended solution:** See TEST_COVERAGE_AUDIT.md for a prioritised scenario list.
+- **Status 2026-12-11:** PARTIAL (E2). Integration tests now run on a real MongoDB one-node replica set (`mongodb-memory-server`, `npm run test:int`, also in CI). They use the production `RepositoryModule`, so schemas, guards and indexes are the real ones. Covered: concurrent stock reservations without a transaction (one of ten wins the last unit), reservations protected from direct issue, movement ledger matches the balance, transaction rollback when a later step fails, unique `publicId`, unique active plate (normalised, deleted plate reusable), one open work order per vehicle, and concurrent part-issue creation never exceeding the quoted quantity (verified to fail when the work-order lock is removed). Still missing: controller and HTTP-level tests, auth and user management, products, and a working e2e test (E7).
 - **Dependencies:** F-052.
 - **Suggested tests:** —
 
@@ -827,6 +828,19 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Suggested tests:** Requester approves own request: 403. A different approver: posted once. Rejecting: no ledger entry. Double approval: idempotent.
 
 ---
+
+## Findings added by the integration tests (2026-12-11)
+
+### F-064 — ObjectId fields declared as `Types.ObjectId` are stored as Mixed
+- **Module:** Repository / schemas (all modules)
+- **Classification:** INCORRECT · **Priority:** P1
+- **Problem:** About 60 schema paths in 20 schemas declare `@Prop({ type: Types.ObjectId })`. `Types.ObjectId` is the BSON class, not a Mongoose schema type, so Mongoose builds these paths as `Mixed` (checked on the production build: `StockMovementSchema.path('productId').instance === 'Mixed'`). Mixed paths store whatever they are given and cast nothing. Where the code passes a string, MongoDB stores a string; queries that pass `new Types.ObjectId(...)` then miss those documents. Example: stock movements store `productId` as a string (`createMovementRecord` passes `stock.productId.toString()`), while `getNetOnHandMovement` and `getAverageIssuedUnitCost` query by ObjectId, so a returned part can fall back to the current average cost instead of its issue cost, and accounting's net on-hand total can miss movements. Affected paths include `stock_movements.productId`, `stocks.productId`, `part_issues.items.productId`, `quotations.items.productId`, `work_orders.vehicleId/currentQuotationId/invoiceId/advisorId`, `invoices.workOrderId`, `service_history.vehicleId`, `warranty_claims.*Id` and `customersVehicle.customerId`. Many writers convert to ObjectId explicitly, so the stored type differs from writer to writer.
+- **Evidence:** `src/repository/stock-movement/stock-movement.schema.ts:18-24`; `src/routes/stock-management/stock-management.service.ts` (`createMovementRecord`); `src/repository/stock-movement/stock-movement.repository.ts:41-90`; `test/integration/stock-guards.int-spec.ts` (`it.failing` case). The unmerged branch `fix/mongoose-enum-schema-types` fixes the same class of mistake for enum fields.
+- **Business impact:** Silent wrong numbers: part-return cost, stock ledger totals, and any report that joins or filters on these ids.
+- **Technical impact:** Mixed type ids; `$lookup` and `$in` joins behave differently per document.
+- **Recommended solution:** Declare these paths as `MongooseSchema.Types.ObjectId`. First run a migration that converts string values that are valid ObjectIds to ObjectId in every affected collection (dry run, report, then apply), because after the schema change Mongoose casts query values to ObjectId and would stop matching stored strings. Deploy migration and schema change together.
+- **Dependencies:** none (do before go-live).
+- **Suggested tests:** Turn the `it.failing` test in `stock-guards.int-spec.ts` into a normal test; add a schema test asserting no `Mixed` path whose name ends in `Id`.
 
 ## Verified as COMPLETE (with evidence)
 
