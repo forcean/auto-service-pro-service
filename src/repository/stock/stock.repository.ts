@@ -13,6 +13,24 @@ import { IStockManagementResponse } from 'src/routes/stock-management/interfaces
 import { mapMongoId } from 'src/common/helper/mongo.helper';
 import { EStockStatus } from 'src/routes/stock-management/enums/stock.enum';
 
+/** Quantities of a stock record right after a guarded update. */
+export interface StockBalance {
+  quantity: number;
+  reserved: number;
+}
+
+/** At least `quantity` units are neither issued nor reserved (F-013). */
+function availableAtLeast(quantity: number): FilterQuery<StockEntity> {
+  return {
+    $expr: {
+      $gte: [
+        { $subtract: ['$quantity', { $ifNull: ['$reserved', 0] }] },
+        quantity,
+      ],
+    },
+  };
+}
+
 @Injectable()
 export class StocksRepository {
   constructor(
@@ -317,123 +335,6 @@ export class StocksRepository {
     return result.modifiedCount > 0;
   }
 
-  async increaseStock(
-    productId: string,
-    quantity: number,
-    authUser: AuthUser,
-    session?: ClientSession,
-  ): Promise<boolean> {
-    const result = await this.stockModel.updateOne(
-      {
-        productId: new Types.ObjectId(productId),
-        isDeleted: { $ne: true },
-      },
-      {
-        $inc: {
-          quantity,
-        },
-        $set: {
-          updatedBy: authUser.publicId,
-          updatedDt: new Date(),
-        },
-      },
-      { session },
-    );
-
-    return result.modifiedCount > 0;
-  }
-
-  async decreaseStock(
-    productId: string,
-    quantity: number,
-    authUser: AuthUser,
-    session?: ClientSession,
-  ): Promise<boolean> {
-    const result = await this.stockModel.updateOne(
-      {
-        productId: new Types.ObjectId(productId),
-        quantity: {
-          $gte: quantity,
-        },
-        isDeleted: {
-          $ne: true,
-        },
-      },
-      {
-        $inc: {
-          quantity: -quantity,
-        },
-        $set: {
-          updatedBy: authUser.publicId,
-
-          updatedDt: new Date(),
-        },
-      },
-      { session },
-    );
-
-    return result.modifiedCount > 0;
-  }
-
-  async increaseReserved(
-    productId: string,
-    quantity: number,
-    authUser: AuthUser,
-    session?: ClientSession,
-  ): Promise<boolean> {
-    const result = await this.stockModel.updateOne(
-      {
-        productId: new Types.ObjectId(productId),
-        isDeleted: {
-          $ne: true,
-        },
-      },
-      {
-        $inc: {
-          reserved: quantity,
-        },
-        $set: {
-          updatedBy: authUser.publicId,
-          updatedDt: new Date(),
-        },
-      },
-      { session },
-    );
-
-    return result.modifiedCount > 0;
-  }
-
-  async decreaseReserved(
-    productId: string,
-    quantity: number,
-    authUser: AuthUser,
-    session?: ClientSession,
-  ): Promise<boolean> {
-    const result = await this.stockModel.updateOne(
-      {
-        productId: new Types.ObjectId(productId),
-        reserved: {
-          $gte: quantity,
-        },
-        isDeleted: {
-          $ne: true,
-        },
-      },
-      {
-        $inc: {
-          reserved: -quantity,
-        },
-        $set: {
-          updatedBy: authUser.publicId,
-          updatedDt: new Date(),
-        },
-      },
-      { session },
-    );
-
-    return result.modifiedCount > 0;
-  }
-
   async softDelete(productId: string, authUser: AuthUser): Promise<boolean> {
     const result = await this.stockModel.updateOne(
       {
@@ -478,32 +379,130 @@ export class StocksRepository {
     return result.modifiedCount > 0;
   }
 
-  async consumeReservedStock(
+  // Guarded primitives (F-013). Each one checks its invariant in the update
+  // filter, so it is safe without a transaction, and returns the balance
+  // after the update, or null when the guard (or a missing record) refused it.
+
+  increaseStock(
     productId: string,
     quantity: number,
     authUser: AuthUser,
     session?: ClientSession,
-  ): Promise<boolean> {
-    const result = await this.stockModel.updateOne(
-      {
-        productId: new Types.ObjectId(productId),
-        quantity: { $gte: quantity },
-        reserved: { $gte: quantity },
-        isDeleted: { $ne: true },
-      },
-      {
-        $inc: {
-          quantity: -quantity,
-          reserved: -quantity,
-        },
-        $set: {
-          updatedBy: authUser.publicId,
-          updatedDt: new Date(),
-        },
-      },
-      { session },
-    );
+  ): Promise<StockBalance | null> {
+    return this.applyGuarded(productId, {}, { quantity }, authUser, session);
+  }
 
-    return result.modifiedCount > 0;
+  /** Takes unreserved units out of stock: reservations stay covered. */
+  decreaseStock(
+    productId: string,
+    quantity: number,
+    authUser: AuthUser,
+    session?: ClientSession,
+  ): Promise<StockBalance | null> {
+    return this.applyGuarded(
+      productId,
+      availableAtLeast(quantity),
+      { quantity: -quantity },
+      authUser,
+      session,
+    );
+  }
+
+  increaseReserved(
+    productId: string,
+    quantity: number,
+    authUser: AuthUser,
+    session?: ClientSession,
+  ): Promise<StockBalance | null> {
+    return this.applyGuarded(
+      productId,
+      availableAtLeast(quantity),
+      { reserved: quantity },
+      authUser,
+      session,
+    );
+  }
+
+  decreaseReserved(
+    productId: string,
+    quantity: number,
+    authUser: AuthUser,
+    session?: ClientSession,
+  ): Promise<StockBalance | null> {
+    return this.applyGuarded(
+      productId,
+      { reserved: { $gte: quantity } },
+      { reserved: -quantity },
+      authUser,
+      session,
+    );
+  }
+
+  /** Issues reserved units: both the stock and the reservation go down. */
+  consumeReservedStock(
+    productId: string,
+    quantity: number,
+    authUser: AuthUser,
+    session?: ClientSession,
+  ): Promise<StockBalance | null> {
+    return this.applyGuarded(
+      productId,
+      { quantity: { $gte: quantity }, reserved: { $gte: quantity } },
+      { quantity: -quantity, reserved: -quantity },
+      authUser,
+      session,
+    );
+  }
+
+  /**
+   * Sets a counted quantity. Refused when it would fall below what is
+   * reserved. Returns the balance BEFORE the change, for the movement record.
+   */
+  async setCountedQuantity(
+    productId: string,
+    quantity: number,
+    authUser: AuthUser,
+    session?: ClientSession,
+  ): Promise<StockBalance | null> {
+    return this.stockModel
+      .findOneAndUpdate(
+        {
+          productId: new Types.ObjectId(productId),
+          isDeleted: { $ne: true },
+          $expr: { $lte: [{ $ifNull: ['$reserved', 0] }, quantity] },
+        },
+        {
+          $set: {
+            quantity,
+            updatedBy: authUser.publicId,
+            updatedDt: new Date(),
+          },
+        },
+        { new: false, session, projection: { quantity: 1, reserved: 1 } },
+      )
+      .lean<StockBalance>();
+  }
+
+  private async applyGuarded(
+    productId: string,
+    guard: FilterQuery<StockEntity>,
+    change: Partial<StockBalance>,
+    authUser: AuthUser,
+    session?: ClientSession,
+  ): Promise<StockBalance | null> {
+    return this.stockModel
+      .findOneAndUpdate(
+        {
+          productId: new Types.ObjectId(productId),
+          isDeleted: { $ne: true },
+          ...guard,
+        },
+        {
+          $inc: change,
+          $set: { updatedBy: authUser.publicId, updatedDt: new Date() },
+        },
+        { new: true, session, projection: { quantity: 1, reserved: 1 } },
+      )
+      .lean<StockBalance>();
   }
 }

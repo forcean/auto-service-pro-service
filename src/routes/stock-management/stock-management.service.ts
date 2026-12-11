@@ -38,6 +38,13 @@ import { multiplyMoney, roundMoney } from 'src/common/utils/money.util';
 
 const MIN_STOCK = 5;
 
+/** Where a stock movement came from, as recorded on the movement. */
+interface IMovementSource {
+  referenceType?: string;
+  referenceId?: string;
+  remark?: string;
+}
+
 @Injectable()
 export class StockManagementService {
   constructor(
@@ -121,16 +128,34 @@ export class StockManagementService {
     }
     await this.validateCreateStock(payload.productId);
 
+    const openingQuantity = payload.quantity ?? 0;
     const stock = await this.stocksRepository.createStock(
       {
         ...payload,
-        quantity: payload.quantity ?? 0,
-        reserved: payload.reserved ?? 0,
+        quantity: openingQuantity,
+        // A reservation belongs to a part issue (F-013): a new record has none.
+        reserved: 0,
         minStock: payload.minStock ?? MIN_STOCK,
       },
       user,
       session,
     );
+    // F-015: the ledger must explain the opening balance.
+    if (openingQuantity > 0) {
+      await this.createMovementRecord(
+        { productId: payload.productId, sku: payload.sku },
+        {
+          referenceType: EStockReferenceType.INITIAL_STOCK,
+          remark: 'Opening stock',
+        },
+        user,
+        EStockMovementType.RECEIVE,
+        0,
+        openingQuantity,
+        session,
+        payload.averageCost,
+      );
+    }
 
     await this.productsRepository.setStockedFlag(
       payload.productId,
@@ -431,31 +456,28 @@ export class StockManagementService {
     session: ClientSession,
   ) {
     const stock = await this.ensureStockExists(productId, session);
-    if (dto.actualQuantity < stock.reserved) {
+    const before = await this.stocksRepository.setCountedQuantity(
+      productId,
+      dto.actualQuantity,
+      user,
+      session,
+    );
+    if (!before) {
       throw new BusinessException(
         '4001',
         'Actual quantity cannot be below reserved quantity',
       );
-    }
-    const updated = await this.stocksRepository.updateByProductId(
-      productId,
-      { quantity: dto.actualQuantity },
-      user,
-      session,
-    );
-    if (!updated && dto.actualQuantity !== stock.quantity) {
-      throw new BusinessException('5002', 'Stock adjustment failed');
     }
     const movement = await this.createMovementRecord(
       stock,
       dto,
       user,
       EStockMovementType.ADJUST,
-      stock.quantity,
+      before.quantity,
       dto.actualQuantity,
       session,
     );
-    const difference = dto.actualQuantity - stock.quantity;
+    const difference = dto.actualQuantity - before.quantity;
     if (difference !== 0) {
       const product =
         stock.averageCost === undefined
@@ -488,7 +510,7 @@ export class StockManagementService {
     }
     return {
       success: true,
-      beforeQty: stock.quantity,
+      beforeQty: before.quantity,
       afterQty: dto.actualQuantity,
       movementId: movement,
     };
@@ -500,26 +522,24 @@ export class StockManagementService {
     user: AuthUser,
     session?: ClientSession,
   ) {
-    const stock = await this.validateAvailableStock(
-      productId,
-      dto.quantity,
-      session,
-    );
-
-    await this.stocksRepository.increaseReserved(
+    const stock = await this.ensureStockExists(productId, session);
+    const balance = await this.stocksRepository.increaseReserved(
       productId,
       dto.quantity,
       user,
       session,
     );
+    if (!balance) {
+      throw new BusinessException('4002', 'Insufficient stock');
+    }
 
     await this.createMovementRecord(
       stock,
       dto,
       user,
       EStockMovementType.RESERVE,
-      stock.reserved,
-      stock.reserved + dto.quantity,
+      balance.reserved - dto.quantity,
+      balance.reserved,
       session,
     );
 
@@ -537,21 +557,18 @@ export class StockManagementService {
     session?: ClientSession,
   ) {
     const stock = await this.ensureStockExists(productId, session);
-
-    if (stock.reserved < dto.quantity) {
-      throw new BusinessException('4003', 'Reserved quantity not enough');
-    }
-
-    const beforeReserved = stock.reserved;
-    const afterReserved = beforeReserved - dto.quantity;
-
-    await this.stocksRepository.decreaseReserved(
+    const balance = await this.stocksRepository.decreaseReserved(
       productId,
       dto.quantity,
       user,
       session,
     );
+    if (!balance) {
+      throw new BusinessException('4003', 'Reserved quantity not enough');
+    }
 
+    const afterReserved = balance.reserved;
+    const beforeReserved = afterReserved + dto.quantity;
     await this.createMovementRecord(
       stock,
       dto,
@@ -567,7 +584,7 @@ export class StockManagementService {
       releasedQty: dto.quantity,
       beforeReserved,
       afterReserved,
-      available: stock.quantity - afterReserved,
+      available: balance.quantity - afterReserved,
     };
   }
 
@@ -585,24 +602,18 @@ export class StockManagementService {
         : null;
     const unitCost = stock.averageCost ?? product?.price?.cost ?? 0;
 
-    if (stock.reserved < dto.quantity) {
-      throw new BusinessException('4003', 'Reserved quantity not enough');
-    }
-
-    const beforeQty = stock.quantity;
-    const consumed = await this.stocksRepository.consumeReservedStock(
+    const balance = await this.stocksRepository.consumeReservedStock(
       productId,
       dto.quantity,
       user,
       session,
     );
-
-    if (!consumed) {
-      throw new BusinessException('5002', 'Failed to consume reserved stock');
+    if (!balance) {
+      throw new BusinessException('4003', 'Reserved quantity not enough');
     }
 
-    const afterQty = beforeQty - dto.quantity;
-
+    const afterQty = balance.quantity;
+    const beforeQty = afterQty + dto.quantity;
     const movementId = await this.createMovementRecord(
       stock,
       dto,
@@ -631,16 +642,18 @@ export class StockManagementService {
     session?: ClientSession,
     unitCost?: number,
   ) {
-    const stock =
+    const stock = await this.ensureStockExists(productId, session);
+    const afterQty = await this.applyMovement(
+      productId,
+      dto.quantity,
+      user,
+      type,
+      session,
+    );
+    const beforeQty =
       type === EStockMovementType.ISSUE
-        ? await this.validateAvailableStock(productId, dto.quantity, session)
-        : await this.ensureStockExists(productId, session);
-
-    const beforeQty = stock.quantity;
-
-    await this.applyMovement(productId, dto.quantity, user, type, session);
-
-    const afterQty = this.calculateAfterQty(beforeQty, dto.quantity, type);
+        ? afterQty + dto.quantity
+        : afterQty - dto.quantity;
 
     const movementId = await this.createMovementRecord(
       stock,
@@ -661,50 +674,38 @@ export class StockManagementService {
     };
   }
 
+  /** Applies a quantity change and returns the quantity after it. */
   private async applyMovement(
     productId: string,
     quantity: number,
     user: AuthUser,
     type: EStockMovementType,
     session?: ClientSession,
-  ) {
-    if (
-      type === EStockMovementType.RECEIVE ||
-      type === EStockMovementType.RETURN
-    ) {
-      await this.stocksRepository.increaseStock(
+  ): Promise<number> {
+    if (type === EStockMovementType.ISSUE) {
+      const balance = await this.stocksRepository.decreaseStock(
         productId,
         quantity,
         user,
         session,
       );
-
-      return;
+      if (!balance) throw new BusinessException('4002', 'Insufficient stock');
+      return balance.quantity;
     }
 
-    await this.stocksRepository.decreaseStock(
+    const balance = await this.stocksRepository.increaseStock(
       productId,
       quantity,
       user,
       session,
     );
-  }
-
-  private calculateAfterQty(
-    beforeQty: number,
-    quantity: number,
-    type: EStockMovementType,
-  ) {
-    if (type === EStockMovementType.ISSUE) {
-      return beforeQty - quantity;
-    }
-
-    return beforeQty + quantity;
+    if (!balance) throw new BusinessException('4040', 'Stock not found');
+    return balance.quantity;
   }
 
   private async createMovementRecord(
-    stock: IStockManagementResponse,
-    dto: any,
+    stock: Pick<IStockManagementResponse, 'productId' | 'sku'>,
+    dto: IMovementSource,
     user: AuthUser,
     movementType: EStockMovementType,
     beforeQty: number,
@@ -739,22 +740,6 @@ export class StockManagementService {
     if (exists) {
       throw new BusinessException('4001', 'Stock already exists');
     }
-  }
-
-  private async validateAvailableStock(
-    productId: string,
-    quantity: number,
-    session?: ClientSession,
-  ) {
-    const stock = await this.ensureStockExists(productId, session);
-
-    const available = stock.quantity - stock.reserved;
-
-    if (available < quantity) {
-      throw new BusinessException('4002', 'Insufficient stock');
-    }
-
-    return stock;
   }
 
   private async ensureStockExists(productId: string, session?: ClientSession) {

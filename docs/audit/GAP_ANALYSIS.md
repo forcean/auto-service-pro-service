@@ -198,6 +198,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Business impact:** Potential overselling of parts and negative availability.
 - **Technical impact:** The invariant `available = quantity − reserved ≥ 0` is enforced by convention, not by the database.
 - **Recommended solution:** Put the guard in the update filter (`$expr: { $gte: [{ $subtract: ['$quantity','$reserved'] }, n] }`). Check every update's result and throw on 0 modified. Compute before/after from the updated document (`findOneAndUpdate` with `new: true`).
+- **Status 2026-12-11:** FIXED in code (C4). Every stock primitive checks its invariant in the update filter and returns the balance after the update (`findOneAndUpdate`, `new: true`), or null when refused: reserve and direct issue need `quantity − reserved ≥ n`; release and consume need `reserved ≥ n`; a count adjustment needs `reserved ≤ counted` (new `setCountedQuantity`, returns the balance before). The service throws on null (`4002` insufficient stock, `4003` reservation too small, `4001` count below reservations) and takes movement before/after from the database result, not the earlier read.
 - **Dependencies:** none.
 - **Suggested tests:** Two concurrent reserves for the last unit without a transaction: exactly one succeeds. A movement record matches the final balance.
 
@@ -209,6 +210,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Business impact:** Stock history cannot explain the opening quantity. Audits and reconciliations fail.
 - **Technical impact:** Balance and ledger diverge.
 - **Recommended solution:** Write an `OPENING`/`RECEIVE` movement when a stock record is created with quantity > 0, or force zero-quantity creation always.
+- **Status 2026-12-11:** FIXED in code (C4). Creating a stock record with quantity > 0 writes a RECEIVE movement (reference `INITIAL_STOCK`, 0 → quantity, unit cost = average cost) in the same session. A new record always starts with `reserved: 0`; reservations come only from part issues.
 - **Dependencies:** none.
 - **Suggested tests:** Create a product with quantity 10: one movement with afterQty 10 exists.
 
