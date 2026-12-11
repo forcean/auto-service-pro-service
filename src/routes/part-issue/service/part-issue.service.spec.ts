@@ -23,6 +23,21 @@ import {
   EQuotationStatus,
 } from 'src/routes/quotation/enums/quotation.enum';
 import { PartIssueService } from './part-issue.service';
+import type { AuthUser } from 'src/types/user.type';
+import type { CreatePartIssueDto } from '../dtos/part-issue.dto';
+
+/** A connection whose transactions simply run the callback once. */
+function transactionalConnection(session: Record<string, unknown> = {}) {
+  return {
+    startSession: jest.fn().mockResolvedValue({
+      withTransaction: jest.fn(async (callback: () => Promise<void>) =>
+        callback(),
+      ),
+      endSession: jest.fn().mockResolvedValue(undefined),
+      ...session,
+    }),
+  };
+}
 
 describe('PartIssueService quotation availability', () => {
   it('keeps consumed quantities from cancelled issues and excludes complimentary additions', async () => {
@@ -104,6 +119,7 @@ describe('PartIssueService quotation availability', () => {
     );
     expect(partIssueRepository.getPartIssueByWorkOrderNo).toHaveBeenCalledWith(
       'WO2026000001',
+      undefined,
     );
   });
 
@@ -269,11 +285,12 @@ describe('PartIssueService billing-exempt warranty requests', () => {
       createPartIssue: jest.fn().mockResolvedValue({ issueNo: 'PI-1' }),
     };
     const service = new PartIssueService(
-      {} as any,
+      transactionalConnection() as any,
       partIssueRepository as any,
       {} as any,
       {} as any,
       {
+        lockForPartIssue: jest.fn().mockResolvedValue(undefined),
         getWorkOrderByNo: jest.fn().mockResolvedValue({
           _id: { toString: () => 'work-order-id' },
           workOrderNo: 'WO2026000001',
@@ -320,11 +337,12 @@ describe('PartIssueService billing-exempt warranty requests', () => {
   it('rejects customer-charged parts for billing-exempt warranty work', async () => {
     const partIssueRepository = { createPartIssue: jest.fn() };
     const service = new PartIssueService(
-      {} as any,
+      transactionalConnection() as any,
       partIssueRepository as any,
       {} as any,
       {} as any,
       {
+        lockForPartIssue: jest.fn().mockResolvedValue(undefined),
         getWorkOrderByNo: jest.fn().mockResolvedValue({
           _id: { toString: () => 'work-order-id' },
           workOrderNo: 'WO2026000001',
@@ -450,12 +468,13 @@ describe('PartIssueService mechanic scope (F-062)', () => {
   const build = (getTaskForUser: jest.Mock) => {
     const partIssueRepository = { createPartIssue: jest.fn() };
     const workOrderService = {
+      lockForPartIssue: jest.fn().mockResolvedValue(undefined),
       getWorkOrderByNo: jest
         .fn()
         .mockResolvedValue({ status: 'IN_PROGRESS', billingExempt: true }),
     };
     const service = new PartIssueService(
-      {} as any,
+      transactionalConnection() as any,
       partIssueRepository as any,
       {} as any,
       {} as any,
@@ -482,6 +501,129 @@ describe('PartIssueService mechanic scope (F-062)', () => {
       resultCode: '4030',
     });
     expect(getTaskForUser).toHaveBeenCalledWith('WO2026000001-T001', mechanic);
+    expect(partIssueRepository.createPartIssue).not.toHaveBeenCalled();
+  });
+});
+
+describe('PartIssueService transactional create (F-021)', () => {
+  const quotation = {
+    quotationNo: 'QT-1',
+    status: EQuotationStatus.APPROVED,
+    workOrderId: { _id: 'work-order-id', workOrderNo: 'WO2026000001' },
+    items: [
+      {
+        itemType: EQuotationItemType.PART,
+        productId: 'part-1',
+        sku: 'BP-1',
+        description: 'Brake pad',
+        quantity: 2,
+        unitPrice: 100,
+      },
+    ],
+  };
+  const payload = {
+    workOrderNo: 'WO2026000001',
+    quotationId: 'quotation-1',
+    items: [
+      {
+        productId: 'part-1',
+        sku: 'BP-1',
+        productName: 'Brake pad',
+        requestedQty: 2,
+        reason: EPartIssueReason.NORMAL,
+        isAdditionalCharge: false,
+        unitPrice: 100,
+      },
+    ],
+  } as CreatePartIssueDto;
+  const user = { role: 'STC', publicId: 'stc-1' } as AuthUser;
+
+  const build = (existingIssues: unknown[]) => {
+    const session = { id: 'session-1' };
+    const connection = transactionalConnection(session);
+    const calls: string[] = [];
+    const workOrderService = {
+      getWorkOrderByNo: jest.fn().mockResolvedValue({
+        _id: 'work-order-id',
+        status: 'IN_PROGRESS',
+        currentQuotationId: 'quotation-1',
+      }),
+      lockForPartIssue: jest.fn(() => {
+        calls.push('lock');
+        return Promise.resolve();
+      }),
+    };
+    const partIssueRepository = {
+      getPartIssueByWorkOrderNo: jest.fn(() => {
+        calls.push('read issues');
+        return Promise.resolve(existingIssues);
+      }),
+      createPartIssue: jest.fn().mockResolvedValue({ issueNo: 'PI-2' }),
+    };
+    const quotationRepository = {
+      getQuotationById: jest.fn().mockResolvedValue(quotation),
+    };
+    const service = new PartIssueService(
+      connection as any,
+      partIssueRepository as any,
+      quotationRepository as any,
+      {} as any,
+      workOrderService as any,
+      {} as any,
+      { generate: jest.fn().mockResolvedValue('PI-2') } as any,
+      {} as any,
+      {} as any,
+    );
+    return { service, workOrderService, partIssueRepository, calls };
+  };
+
+  it('locks the work order before checking quantities, and writes in the same session', async () => {
+    const { service, workOrderService, partIssueRepository, calls } = build([]);
+
+    await service.createIssue(payload, user);
+
+    const session: unknown = expect.objectContaining({ id: 'session-1' });
+    expect(workOrderService.getWorkOrderByNo).toHaveBeenCalledWith(
+      'WO2026000001',
+      session,
+    );
+    expect(workOrderService.lockForPartIssue).toHaveBeenCalledWith(
+      'work-order-id',
+      session,
+    );
+    expect(calls).toEqual(['lock', 'read issues']);
+    expect(partIssueRepository.getPartIssueByWorkOrderNo).toHaveBeenCalledWith(
+      'WO2026000001',
+      session,
+    );
+    expect(partIssueRepository.createPartIssue).toHaveBeenCalledWith(
+      expect.objectContaining({ issueNo: 'PI-2' }),
+      user,
+      session,
+    );
+  });
+
+  it('refuses a request the committed issues no longer leave room for', async () => {
+    // What the retried transaction sees after a concurrent request committed.
+    const { service, partIssueRepository } = build([
+      {
+        status: EPartIssueStatus.REQUESTED,
+        items: [
+          {
+            productId: 'part-1',
+            requestedQty: 2,
+            reservedQty: 0,
+            issuedQty: 0,
+            reason: EPartIssueReason.NORMAL,
+            isAdditionalCharge: false,
+          },
+        ],
+      },
+    ]);
+
+    await expect(service.createIssue(payload, user)).rejects.toMatchObject({
+      resultCode: '4009',
+    });
     expect(partIssueRepository.createPartIssue).not.toHaveBeenCalled();
   });
 });

@@ -225,6 +225,14 @@ export class WorkOrderEntity {
     default: false,
   })
   isDeleted!: boolean;
+
+  /**
+   * Bumped by every part-issue creation (F-021). The write makes concurrent
+   * creations for one work order conflict, so the quotation-quantity check
+   * cannot be passed twice.
+   */
+  @Prop({ type: Number, default: 0 })
+  partIssueRevision!: number;
 }
 
 export const WorkOrderSchema = SchemaFactory.createForClass(WorkOrderEntity);

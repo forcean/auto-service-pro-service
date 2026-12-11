@@ -155,6 +155,19 @@ export class WorkOrderRepository {
     return workOrder && applyOwnerSnapshot(workOrder);
   }
 
+  /** Serialises part-issue creation per work order (F-021). */
+  async bumpPartIssueRevision(
+    workOrderId: string,
+    session: ClientSession,
+  ): Promise<boolean> {
+    const result = await this.model.updateOne(
+      { _id: new Types.ObjectId(workOrderId), isDeleted: false },
+      { $inc: { partIssueRevision: 1 } },
+      { session },
+    );
+    return result.matchedCount === 1;
+  }
+
   /** Any work order that still counts as history for the vehicle (F-038). */
   async hasWorkOrderForVehicle(vehicleId: string): Promise<boolean> {
     const found = await this.model.exists({

@@ -97,9 +97,31 @@ export class PartIssueService {
    * ยังไม่ตัด Stock
    */
   async createIssue(payload: CreatePartIssueDto, user: AuthUser) {
+    const session = await this.connection.startSession();
+    try {
+      let issue: Awaited<ReturnType<typeof this.createIssueInSession>>;
+      await session.withTransaction(async () => {
+        issue = await this.createIssueInSession(payload, user, session);
+      });
+      return issue!;
+    } finally {
+      await session.endSession();
+    }
+  }
+
+  /**
+   * Validation and insert share one transaction that first bumps the work
+   * order (F-021): two requests for the last quoted units cannot both pass.
+   */
+  private async createIssueInSession(
+    payload: CreatePartIssueDto,
+    user: AuthUser,
+    session: ClientSession,
+  ) {
     const { quotation, billingExempt } = await this.validateCreateIssue(
       payload,
       user,
+      session,
     );
     const issueNo = await this.documentNoService.generate(
       EDocumentType.PART_ISSUE,
@@ -134,6 +156,7 @@ export class PartIssueService {
         remark: payload.remark,
       },
       user,
+      session,
     );
 
     if (!issue) {
@@ -636,9 +659,14 @@ export class PartIssueService {
     return issue;
   }
 
-  async getQuotationPartAvailability(quotationId: string) {
-    const quotation =
-      await this.quotationRepository.getQuotationById(quotationId);
+  async getQuotationPartAvailability(
+    quotationId: string,
+    session?: ClientSession,
+  ) {
+    const quotation = await this.quotationRepository.getQuotationById(
+      quotationId,
+      session,
+    );
     if (!quotation) throw new BusinessException('4042', 'Quotation not found');
     if (quotation.status !== EQuotationStatus.APPROVED) {
       throw new BusinessException(
@@ -652,8 +680,10 @@ export class PartIssueService {
     if (!workOrderNo) {
       throw new BusinessException('4007', 'Quotation work order is missing');
     }
-    const issues =
-      await this.partIssueRepository.getPartIssueByWorkOrderNo(workOrderNo);
+    const issues = await this.partIssueRepository.getPartIssueByWorkOrderNo(
+      workOrderNo,
+      session,
+    );
     const usage = new Map<
       string,
       {
@@ -839,17 +869,23 @@ export class PartIssueService {
   private async validateCreateIssue(
     payload: CreatePartIssueDto,
     user: AuthUser,
+    session: ClientSession,
   ) {
     /**
      * Work Order
      */
     const workOrder = await this.workOrderService.getWorkOrderByNo(
       payload.workOrderNo,
+      session,
     );
 
     if (!workOrder) {
       throw new BusinessException('4040', 'Work Order not found');
     }
+    await this.workOrderService.lockForPartIssue(
+      String(workOrder._id),
+      session,
+    );
     this.assertWorkOrderCanReceiveParts(workOrder, payload.quotationId);
 
     /**
@@ -906,6 +942,7 @@ export class PartIssueService {
     }
     const quotation = await this.quotationRepository.getQuotationById(
       payload.quotationId,
+      session,
     );
     if (!quotation) throw new BusinessException('4042', 'Quotation not found');
     const quotationWorkOrder = quotation.workOrderId as any;
@@ -920,6 +957,7 @@ export class PartIssueService {
     }
     const availability = await this.getQuotationPartAvailability(
       payload.quotationId,
+      session,
     );
     const availableByProduct = new Map(
       availability.items.map((item) => [item.productId, item]),

@@ -269,6 +269,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Business impact:** Parts consumed beyond the approved quotation without being billed.
 - **Technical impact:** TOCTOU (time-of-check to time-of-use) race.
 - **Recommended solution:** Run validation and insert in one transaction that also writes a per-work-order "requested quantity" counter (or the quotation document), so concurrent creates conflict.
+- **Status 2026-12-11:** FIXED in code (C5). `createIssue` runs in one transaction: it loads the work order, bumps its new `partIssueRevision` counter, then reads the quotation and existing issues and inserts the issue, all in the session. Two concurrent creations for one work order both write that counter, so the second hits a write conflict, is retried by `withTransaction`, and then sees the first issue in its quantity check (`4009`). The mechanic task check stays outside the session (not part of the quantity invariant). Needs a replica set, like every other transaction (F-016).
 - **Dependencies:** none.
 - **Suggested tests:** Two concurrent creates for the full remaining quantity: one fails.
 

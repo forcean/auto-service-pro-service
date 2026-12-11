@@ -249,6 +249,28 @@ export class WorkOrderService {
   }
 
   // call work order with work order number
+  /**
+   * Claims the work order for a part-issue creation inside the caller's
+   * transaction: a concurrent creation for the same job conflicts and is
+   * retried against the committed result (F-021).
+   */
+  async lockForPartIssue(
+    workOrderId: string,
+    session: ClientSession,
+  ): Promise<void> {
+    const locked = await this.workOrderRepository.bumpPartIssueRevision(
+      workOrderId,
+      session,
+    );
+    if (!locked) {
+      throw new BusinessException(
+        '4040',
+        'Work order not found',
+        HttpStatus.NOT_FOUND,
+      );
+    }
+  }
+
   async getWorkOrderByNo(workOrderNo: string, session?: ClientSession) {
     try {
       const workOrder = await this.workOrderRepository.getByWorkOrderNo(
