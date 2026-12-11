@@ -32,6 +32,14 @@ export class ServiceHistoryRepository {
     return history;
   }
 
+  async existsByVehicleId(vehicleId: string): Promise<boolean> {
+    const found = await this.model.exists({
+      vehicleId: new Types.ObjectId(vehicleId),
+      isDeleted: { $ne: true },
+    });
+    return found !== null;
+  }
+
   async findByWorkOrder(workOrderId: string, session?: ClientSession) {
     return this.model
       .findOne({

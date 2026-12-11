@@ -118,6 +118,15 @@ export class WorkOrderRepository {
       .lean();
   }
 
+  /** Any work order that still counts as history for the vehicle (F-038). */
+  async hasWorkOrderForVehicle(vehicleId: string): Promise<boolean> {
+    const found = await this.model.exists({
+      vehicleId: new Types.ObjectId(vehicleId),
+      isDeleted: { $ne: true },
+    });
+    return found !== null;
+  }
+
   /** Returns the number of the vehicle's open work order, if it has one. */
   async findOpenWorkOrderNoByVehicleId(
     vehicleId: string,

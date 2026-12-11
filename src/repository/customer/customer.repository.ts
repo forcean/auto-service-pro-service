@@ -5,6 +5,7 @@ import { Model, Types } from 'mongoose';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { AuthUser } from 'src/types/user.type';
 import { CustomersVehicleEntity } from 'src/repository/customers-vehicle/customers-vehicle.schema';
+import { ACTIVE_VEHICLE_FILTER } from 'src/repository/customers-vehicle/customers-vehicle.repository';
 import { CustomerDocument, CustomerEntity } from './customer.schema';
 
 export type CustomerPayload = {
@@ -105,7 +106,7 @@ export class CustomerRepository {
           vehicleCount: number;
           vehicles: unknown[];
         }>([
-          { $match: { customerId: { $in: ids } } },
+          { $match: { customerId: { $in: ids }, ...ACTIVE_VEHICLE_FILTER } },
           {
             $group: {
               _id: '$customerId',

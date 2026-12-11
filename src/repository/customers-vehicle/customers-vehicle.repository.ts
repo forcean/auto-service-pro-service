@@ -10,6 +10,9 @@ import {
 import { ICustomerVehicleRecord } from 'src/routes/vehicles-management/interfaces/vehicles-record.interface';
 import { SortCriterial } from 'src/common/pipes/parse-sort.pipe';
 
+/** Vehicles that have not been deleted; legacy rows lack the field. */
+export const ACTIVE_VEHICLE_FILTER = { isDeleted: { $ne: true } } as const;
+
 @Injectable()
 export class CustomersVehicleRepository {
   constructor(
@@ -24,6 +27,7 @@ export class CustomersVehicleRepository {
     return this.CustomersVehicleEntity.findOne({
       licensePlate: plate,
       province: province,
+      ...ACTIVE_VEHICLE_FILTER,
     });
   }
 
@@ -44,7 +48,11 @@ export class CustomersVehicleRepository {
     publicId: string,
   ): Promise<ICustomerVehicleRecord | null> {
     return this.CustomersVehicleEntity.findOneAndUpdate(
-      { licensePlate: licensePlate, province: province },
+      {
+        licensePlate: licensePlate,
+        province: province,
+        ...ACTIVE_VEHICLE_FILTER,
+      },
       {
         $set: {
           ...dto,
@@ -64,6 +72,7 @@ export class CustomersVehicleRepository {
   ): Promise<boolean> {
     const found = await this.CustomersVehicleEntity.exists({
       _id: new Types.ObjectId(vehicleId),
+      ...ACTIVE_VEHICLE_FILTER,
     }).session(session ?? null);
     return found !== null;
   }
@@ -87,15 +96,21 @@ export class CustomersVehicleRepository {
     );
   }
 
-  async deleteCustomerVehicleByLicensePlate(
-    licensePlate: string,
-    province: string,
-  ): Promise<boolean> {
-    const result = await this.CustomersVehicleEntity.deleteOne({
-      licensePlate,
-      province,
-    });
-    return result.deletedCount > 0;
+  /** Soft-deletes one vehicle (F-038). False when it was already gone. */
+  async softDeleteById(vehicleId: string, publicId: string): Promise<boolean> {
+    const result = await this.CustomersVehicleEntity.updateOne(
+      { _id: new Types.ObjectId(vehicleId), ...ACTIVE_VEHICLE_FILTER },
+      {
+        $set: {
+          isDeleted: true,
+          deletedAt: new Date(),
+          deletedBy: publicId,
+          updatedBy: publicId,
+          updatedDt: new Date(),
+        },
+      },
+    );
+    return result.modifiedCount > 0;
   }
 
   async findAllWithPaginated(
@@ -106,7 +121,9 @@ export class CustomersVehicleRepository {
   ) {
     const { page, limit, skip } = pagination;
 
-    const filter: FilterQuery<CustomersVehicleEntity> = {};
+    const filter: FilterQuery<CustomersVehicleEntity> = {
+      ...ACTIVE_VEHICLE_FILTER,
+    };
     const normalizeString = (value: unknown): string | undefined => {
       if (typeof value !== 'string') return undefined;
       const trimmed = value.trim();
@@ -184,6 +201,7 @@ export class CustomersVehicleRepository {
     );
 
     const [summary] = await this.CustomersVehicleEntity.aggregate([
+      { $match: ACTIVE_VEHICLE_FILTER },
       {
         $facet: {
           vehicles: [{ $count: 'count' }],

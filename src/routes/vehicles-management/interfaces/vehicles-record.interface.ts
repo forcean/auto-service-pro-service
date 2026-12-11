@@ -1,7 +1,9 @@
+import type { Types } from 'mongoose';
 import { EVehicleStatus } from '../enums/customers-vehicle.enum';
 import { IVehicles } from './vehicles.interface';
 
 export interface ICustomerVehicleRecord {
+  _id: Types.ObjectId;
   firstname: string;
   lastname: string;
   phoneNumber: string;

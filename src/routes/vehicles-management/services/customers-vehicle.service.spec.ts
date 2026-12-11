@@ -1,3 +1,4 @@
+import type { AuthUser } from 'src/types/user.type';
 import { CustomersVehicleService } from './customers-vehicle.service';
 
 describe('CustomersVehicleService service history', () => {
@@ -210,5 +211,70 @@ describe('CustomersVehicleService vehicle documents (D8)', () => {
     } as any);
 
     expect(documents.findByVehicleId).toHaveBeenCalledWith('vehicle-1');
+  });
+});
+
+describe('CustomersVehicleService vehicle delete (F-038)', () => {
+  const admin = { role: 'ADM', publicId: 'admin-1' } as AuthUser;
+  const vehicleId = '507f1f77bcf86cd799439011';
+
+  const build = (history: {
+    workOrder?: boolean;
+    serviceHistory?: boolean;
+  }) => {
+    const vehicles = {
+      getVehicleByLicensePlate: jest
+        .fn()
+        .mockResolvedValue({ _id: vehicleId, licensePlate: 'AB-1' }),
+      softDeleteById: jest.fn().mockResolvedValue(true),
+    };
+    const workOrders = {
+      hasWorkOrderForVehicle: jest
+        .fn()
+        .mockResolvedValue(history.workOrder ?? false),
+    };
+    const serviceHistory = {
+      existsByVehicleId: jest
+        .fn()
+        .mockResolvedValue(history.serviceHistory ?? false),
+    };
+    const service = new CustomersVehicleService(
+      vehicles as any,
+      workOrders as any,
+      serviceHistory as any,
+      {} as any,
+      {} as any,
+      {} as any,
+    );
+    return { service, vehicles };
+  };
+
+  it.each([
+    ['a work order', { workOrder: true }],
+    ['service history', { serviceHistory: true }],
+  ])('keeps a vehicle that has %s (409)', async (_label, history) => {
+    const { service, vehicles } = build(history);
+
+    await expect(
+      service.deleteCustomerVehicleByLicensePlate(admin, 'AB-1', 'BANGKOK'),
+    ).rejects.toMatchObject({ resultCode: '4090', status: 409 });
+    expect(vehicles.softDeleteById).not.toHaveBeenCalled();
+  });
+
+  it('soft-deletes a vehicle without history', async () => {
+    const { service, vehicles } = build({});
+
+    await service.deleteCustomerVehicleByLicensePlate(admin, 'AB-1', 'BANGKOK');
+
+    expect(vehicles.softDeleteById).toHaveBeenCalledWith(vehicleId, 'admin-1');
+  });
+
+  it('answers 404 when the vehicle was deleted meanwhile', async () => {
+    const { service, vehicles } = build({});
+    vehicles.softDeleteById.mockResolvedValue(false);
+
+    await expect(
+      service.deleteCustomerVehicleByLicensePlate(admin, 'AB-1', 'BANGKOK'),
+    ).rejects.toMatchObject({ resultCode: '4041' });
   });
 });

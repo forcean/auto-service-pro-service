@@ -104,6 +104,19 @@ export class CustomersVehicleEntity {
 
   @Prop({ type: String })
   updatedBy!: string;
+
+  /**
+   * Soft delete (F-038): a deleted vehicle keeps its id, so documents that
+   * reference it still resolve, but it no longer appears or accepts work.
+   */
+  @Prop({ type: Boolean, default: false })
+  isDeleted!: boolean;
+
+  @Prop({ type: Date })
+  deletedAt?: Date;
+
+  @Prop({ type: String })
+  deletedBy?: string;
 }
 
 export const CustomersVehicleSchema = SchemaFactory.createForClass(

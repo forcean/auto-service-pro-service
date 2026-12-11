@@ -472,6 +472,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Business impact:** Loss of service history. Work-order and invoice screens break for that car.
 - **Technical impact:** Orphaned references (the platform overview even counts `isDeleted` on this collection, which never exists).
 - **Recommended solution:** Soft delete (deactivate). Block if any work order exists.
+- **Status 2026-12-11:** FIXED in code (B8). Delete is a soft delete (`isDeleted`, `deletedAt`, `deletedBy`) and answers 409 (`4090`) when the vehicle has a non-deleted work order or service history. Deleted vehicles are hidden from lookup by plate, update, the vehicle list, the dashboard, the customer's vehicle list, and work-order creation (`existsById`). Joins from old documents still resolve. A deleted plate can be registered again, so the F-039 unique index must be partial on `isDeleted: false`. Remaining gap: the history check and the soft delete are not one transaction, so a work order opened in the same instant can slip through.
 - **Dependencies:** F-040.
 - **Suggested tests:** Delete a vehicle with a work order: 409, and the record still exists.
 
@@ -518,6 +519,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Business impact:** None today.
 - **Technical impact:** Confusing.
 - **Recommended solution:** Align with F-038's soft-delete decision.
+- **Status 2026-12-11:** FIXED by F-038: vehicles now carry `isDeleted`, so the overview count is correct.
 - **Dependencies:** F-038.
 - **Suggested tests:** n/a.
 

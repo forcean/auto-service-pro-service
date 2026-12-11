@@ -152,38 +152,35 @@ export class CustomersVehicleService {
     }
   }
 
+  /**
+   * Soft-deletes a vehicle (F-038). A vehicle with work orders or service
+   * history is kept: deleting it would orphan that history.
+   */
   async deleteCustomerVehicleByLicensePlate(
     user: AuthUser,
     licensePlate: string,
     province: string,
   ): Promise<void> {
-    try {
-      this.assertOwnerOrAdmin(user.role);
+    this.assertOwnerOrAdmin(user.role);
 
-      const existingVehicle =
-        await this.customersVehicleRepository.getVehicleByLicensePlate(
-          licensePlate,
-          province,
-        );
-
-      if (!existingVehicle) {
-        throw new BusinessException('4041', 'No vehicles found');
-      }
-
-      const deletedVehicle =
-        await this.customersVehicleRepository.deleteCustomerVehicleByLicensePlate(
-          licensePlate,
-          province,
-        );
-
-      if (!deletedVehicle) {
-        throw new BusinessException('4011', 'Failed to delete vehicle');
-      }
-    } catch (error) {
-      console.error(
-        `Error getting customer vehicle: ${error instanceof Error ? error.message : 'Unknown error'}`,
+    const vehicle =
+      await this.customersVehicleRepository.getVehicleByLicensePlate(
+        licensePlate,
+        province,
       );
-      throw error;
+    if (!vehicle) {
+      throw new BusinessException('4041', 'No vehicles found');
+    }
+
+    const vehicleId = String(vehicle._id);
+    await this.assertVehicleHasNoHistory(vehicleId);
+
+    const deleted = await this.customersVehicleRepository.softDeleteById(
+      vehicleId,
+      user.publicId,
+    );
+    if (!deleted) {
+      throw new BusinessException('4041', 'No vehicles found');
     }
   }
 
@@ -675,6 +672,20 @@ export class CustomersVehicleService {
       'Your role may not view vehicle documents',
       HttpStatus.FORBIDDEN,
     );
+  }
+
+  private async assertVehicleHasNoHistory(vehicleId: string): Promise<void> {
+    const [hasWorkOrder, hasServiceHistory] = await Promise.all([
+      this.workOrderRepository.hasWorkOrderForVehicle(vehicleId),
+      this.serviceHistoryRepository.existsByVehicleId(vehicleId),
+    ]);
+    if (hasWorkOrder || hasServiceHistory) {
+      throw new BusinessException(
+        '4090',
+        'Vehicle has work orders or service history and cannot be deleted',
+        HttpStatus.CONFLICT,
+      );
+    }
   }
 
   /** Deleting a vehicle or its documents stays with SO and ADM. */
