@@ -16,7 +16,10 @@ import {
 } from 'src/routes/work-order/dtos/work-order.dto';
 import { SortCriterial } from 'src/common/pipes/parse-sort.pipe';
 import { IWorkOrderRecord } from 'src/routes/work-order/interfaces/work-order-record.interface';
-import { CustomersVehicleEntity } from '../customers-vehicle/customers-vehicle.schema';
+import {
+  CustomersVehicleEntity,
+  VehicleOwnerSnapshot,
+} from '../customers-vehicle/customers-vehicle.schema';
 
 type WorkOrderSystemFields = {
   appointmentId?: string;
@@ -24,7 +27,36 @@ type WorkOrderSystemFields = {
   billingExempt?: boolean;
   warrantyClaimId?: string;
   status?: EWorkOrderStatus;
+  ownerSnapshot?: VehicleOwnerSnapshot;
 };
+
+type PopulatedVehicle = Record<string, unknown> & { customerId?: unknown };
+
+function isPopulatedVehicle(value: unknown): value is PopulatedVehicle {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    !(value instanceof Types.ObjectId)
+  );
+}
+
+/**
+ * Once a vehicle has changed hands, its work orders show the owner they were
+ * opened for, not the new owner (F-040). While the owner is unchanged the
+ * live vehicle data is kept, so corrected contact details still show.
+ */
+export function applyOwnerSnapshot<
+  T extends { vehicleId?: unknown; ownerSnapshot?: VehicleOwnerSnapshot },
+>(workOrder: T): T {
+  const { ownerSnapshot, vehicleId } = workOrder;
+  if (!ownerSnapshot?.customerId || !isPopulatedVehicle(vehicleId)) {
+    return workOrder;
+  }
+  if (String(vehicleId.customerId) === String(ownerSnapshot.customerId)) {
+    return workOrder;
+  }
+  return { ...workOrder, vehicleId: { ...vehicleId, ...ownerSnapshot } };
+}
 
 @Injectable()
 export class WorkOrderRepository {
@@ -76,6 +108,9 @@ export class WorkOrderRepository {
             ? { billingExempt: systemFields.billingExempt }
             : {}),
           ...(systemFields?.status ? { status: systemFields.status } : {}),
+          ...(systemFields?.ownerSnapshot
+            ? { ownerSnapshot: systemFields.ownerSnapshot }
+            : {}),
           vehicleId: new Types.ObjectId(payload.vehicleId),
           workOrderNo,
           createdBy: user.id,
@@ -88,7 +123,7 @@ export class WorkOrderRepository {
   }
 
   async getById(id: string): Promise<IWorkOrderRecord | null> {
-    return this.model
+    const workOrder = await this.model
       .findOne({
         _id: new Types.ObjectId(id),
         isDeleted: false,
@@ -99,10 +134,11 @@ export class WorkOrderRepository {
         select: '_id firstname lastname publicId role activeFlag',
       })
       .lean<IWorkOrderRecord>();
+    return workOrder && applyOwnerSnapshot(workOrder);
   }
 
   async getByWorkOrderNo(workOrderNo: string, session?: ClientSession) {
-    return this.model
+    const workOrder = await this.model
       .findOne({
         workOrderNo,
         isDeleted: false,
@@ -116,6 +152,7 @@ export class WorkOrderRepository {
       })
       .session(session ?? null)
       .lean();
+    return workOrder && applyOwnerSnapshot(workOrder);
   }
 
   /** Any work order that still counts as history for the vehicle (F-038). */
@@ -426,7 +463,7 @@ export class WorkOrderRepository {
         .populate({
           path: 'vehicleId',
           select:
-            '_id licensePlate province vin vehicle firstname lastname phoneNumber billingName taxId billingAddress branchNo',
+            '_id customerId licensePlate province vin vehicle firstname lastname phoneNumber billingName taxId billingAddress branchNo',
         })
         .populate({
           path: 'advisorId',
@@ -444,10 +481,10 @@ export class WorkOrderRepository {
       limit,
       total,
       totalPages: Math.ceil(total / limit),
-      data: data.map(({ vehicleId, ...item }) => ({
-        ...item,
-        vehicle: vehicleId,
-      })),
+      data: data.map((workOrder) => {
+        const { vehicleId, ...item } = applyOwnerSnapshot(workOrder);
+        return { ...item, vehicle: vehicleId };
+      }),
     };
   }
 
@@ -468,7 +505,7 @@ export class WorkOrderRepository {
   }
 
   async findBillingCandidates() {
-    return this.model
+    const workOrders = await this.model
       .find({
         isDeleted: false,
         billingExempt: { $ne: true },
@@ -478,6 +515,7 @@ export class WorkOrderRepository {
       })
       .populate({ path: 'vehicleId' })
       .lean();
+    return workOrders.map((workOrder) => applyOwnerSnapshot(workOrder));
   }
 
   async findByVehicleId(vehicleId: string) {

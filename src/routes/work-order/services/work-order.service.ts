@@ -41,6 +41,7 @@ import {
 } from 'src/routes/part-issue/utils/part-issue-items.util';
 import { getNetIssuedQty } from 'src/routes/billing/billing.utils';
 import { EUserRole } from 'src/common/dto/roles.enum';
+import { VehicleOwnerSnapshot } from 'src/repository/customers-vehicle/customers-vehicle.schema';
 
 interface IWorkOrderSystemFields {
   appointmentId?: string;
@@ -48,6 +49,8 @@ interface IWorkOrderSystemFields {
   billingExempt?: boolean;
   warrantyClaimId?: string;
   status?: EWorkOrderStatus;
+  /** Set by createInSession from the vehicle; callers' values are replaced. */
+  ownerSnapshot?: VehicleOwnerSnapshot;
 }
 
 interface IWorkOrderPartIssue {
@@ -123,7 +126,10 @@ export class WorkOrderService {
     systemFields?: IWorkOrderSystemFields,
   ) {
     await this.validateAdvisor(payload.advisor);
-    await this.assertVehicleCanOpenWorkOrder(payload.vehicleId, session);
+    const ownerSnapshot = await this.assertVehicleCanOpenWorkOrder(
+      payload.vehicleId,
+      session,
+    );
     const workOrderNo = await this.documentNoService.generate(
       EDocumentType.WORK_ORDER,
     );
@@ -133,7 +139,7 @@ export class WorkOrderService {
       workOrderNo,
       user,
       session,
-      systemFields,
+      { ...systemFields, ownerSnapshot },
     );
 
     await this.syncVehicleStatus(
@@ -146,16 +152,19 @@ export class WorkOrderService {
     return workOrder;
   }
 
-  /** Owner decision D10: one open work order per vehicle. */
+  /**
+   * Owner decision D10: one open work order per vehicle. Returns the vehicle's
+   * current owner, which the work order keeps (F-040).
+   */
   private async assertVehicleCanOpenWorkOrder(
     vehicleId: string,
     session: ClientSession,
-  ): Promise<void> {
-    const vehicleExists = await this.customersVehicleRepository.existsById(
+  ): Promise<VehicleOwnerSnapshot> {
+    const owner = await this.customersVehicleRepository.findOwnerById(
       vehicleId,
       session,
     );
-    if (!vehicleExists) {
+    if (!owner) {
       throw new BusinessException(
         '4040',
         'Vehicle not found',
@@ -170,6 +179,7 @@ export class WorkOrderService {
     if (openWorkOrderNo) {
       throw this.openWorkOrderExists(openWorkOrderNo);
     }
+    return owner;
   }
 
   private async insertWorkOrder(

@@ -7,7 +7,10 @@ import {
 } from 'src/routes/work-order/enums/work-order.enum';
 import { VehiclesEntity } from '../vehicles/vehicles.schema';
 import { UsersEntity } from '../users/users.schema';
-import { CustomersVehicleEntity } from '../customers-vehicle/customers-vehicle.schema';
+import {
+  CustomersVehicleEntity,
+  VehicleOwnerSnapshot,
+} from '../customers-vehicle/customers-vehicle.schema';
 
 export type WorkOrderDocument = HydratedDocument<WorkOrderEntity>;
 
@@ -74,6 +77,14 @@ export class WorkOrderEntity {
     index: true,
   })
   vehicleId!: Types.ObjectId;
+
+  /**
+   * The vehicle's owner when the job was opened (F-040). Shown instead of the
+   * vehicle's current owner once the vehicle changes hands. Absent on legacy
+   * work orders.
+   */
+  @Prop({ type: VehicleOwnerSnapshot, _id: false })
+  ownerSnapshot?: VehicleOwnerSnapshot;
 
   /** Reception appointment that produced this job; absent for walk-ins/legacy jobs. */
   @Prop({ type: Types.ObjectId, ref: 'AppointmentEntity', index: true })

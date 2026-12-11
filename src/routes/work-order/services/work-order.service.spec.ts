@@ -36,6 +36,12 @@ describe('WorkOrderService advisor validation', () => {
 describe('WorkOrderService create and edit guards (F-025, F-026)', () => {
   const user = { id: 'staff-id', publicId: 'staff-1' } as any;
   const vehicleId = '507f1f77bcf86cd799439012';
+  const currentOwner = {
+    customerId: 'customer-1',
+    firstname: 'Somchai',
+    lastname: 'Jaidee',
+    phoneNumber: '0812345678',
+  };
   const build = (
     overrides: {
       vehicleExists?: boolean;
@@ -70,7 +76,11 @@ describe('WorkOrderService create and edit guards (F-025, F-026)', () => {
         ),
     };
     const vehicles = {
-      existsById: jest.fn().mockResolvedValue(overrides.vehicleExists ?? true),
+      findOwnerById: jest
+        .fn()
+        .mockResolvedValue(
+          overrides.vehicleExists === false ? null : currentOwner,
+        ),
       updateStatusById: jest.fn().mockResolvedValue({ id: vehicleId }),
     };
     const documentNo = { generate: jest.fn().mockResolvedValue('WO-NEW') };
@@ -104,7 +114,7 @@ describe('WorkOrderService create and edit guards (F-025, F-026)', () => {
       'WO-NEW',
       user,
       session,
-      undefined,
+      { ownerSnapshot: currentOwner },
     );
     expect(vehicles.updateStatusById).toHaveBeenCalledWith(
       vehicleId,

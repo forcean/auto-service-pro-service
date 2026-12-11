@@ -495,6 +495,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Business impact:** Previous owners' jobs appear under the new owner, which is a privacy issue.
 - **Technical impact:** —
 - **Recommended solution:** Snapshot `customerId` on the work order at creation, and keep an ownership-history array.
+- **Status 2026-12-11:** FIXED in code (B8). A new work order stores `ownerSnapshot` (customer id, name, phone, billing fields) from the vehicle at creation. Work-order detail, list and billing reads show that owner once the vehicle's `customerId` differs; while the owner is unchanged they show live vehicle data. Invoices and customer-credit carry-forward therefore bill the owner the job was opened for. Changing a vehicle's owner appends the outgoing owner to `ownershipHistory` (`until`, `changedBy`). Not covered: work orders created before this change (no snapshot), and joins in tasks, payments and operations, which still read the vehicle's current owner.
 - **Dependencies:** none.
 - **Suggested tests:** Change owner: an old work order still shows the old customer.
 

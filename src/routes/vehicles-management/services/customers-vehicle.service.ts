@@ -25,6 +25,8 @@ import { EWorkOrderStatus } from 'src/routes/work-order/enums/work-order.enum';
 import { Types } from 'mongoose';
 import { CustomerRepository } from 'src/repository/customer/customer.repository';
 import { EUserRole } from 'src/common/dto/roles.enum';
+import { VehicleOwnershipRecord } from 'src/repository/customers-vehicle/customers-vehicle.schema';
+import { ICustomerVehicleRecord } from '../interfaces/vehicles-record.interface';
 
 @Injectable()
 export class CustomersVehicleService {
@@ -137,6 +139,7 @@ export class CustomersVehicleService {
             ...this.customerRepository.vehicleSnapshot(customer),
           },
           user.publicId,
+          this.previousOwnerOnChange(existingVehicle, customer._id, user),
         );
 
       if (!updatedVehicle) {
@@ -672,6 +675,31 @@ export class CustomersVehicleService {
       'Your role may not view vehicle documents',
       HttpStatus.FORBIDDEN,
     );
+  }
+
+  /**
+   * The outgoing owner, when the update hands the vehicle to another customer
+   * (F-040). Undefined when the owner stays the same.
+   */
+  private previousOwnerOnChange(
+    vehicle: ICustomerVehicleRecord,
+    newCustomerId: unknown,
+    user: AuthUser,
+  ): VehicleOwnershipRecord | undefined {
+    if (!vehicle.customerId) return undefined;
+    if (String(vehicle.customerId) === String(newCustomerId)) return undefined;
+    return {
+      customerId: vehicle.customerId,
+      firstname: vehicle.firstname,
+      lastname: vehicle.lastname,
+      phoneNumber: vehicle.phoneNumber,
+      billingName: vehicle.billingName,
+      taxId: vehicle.taxId,
+      billingAddress: vehicle.billingAddress,
+      branchNo: vehicle.branchNo,
+      until: new Date(),
+      changedBy: user.publicId,
+    };
   }
 
   private async assertVehicleHasNoHistory(vehicleId: string): Promise<void> {

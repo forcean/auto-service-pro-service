@@ -1,4 +1,5 @@
 import type { AuthUser } from 'src/types/user.type';
+import type { VehicleOwnershipRecord } from 'src/repository/customers-vehicle/customers-vehicle.schema';
 import { CustomersVehicleService } from './customers-vehicle.service';
 
 describe('CustomersVehicleService service history', () => {
@@ -276,5 +277,75 @@ describe('CustomersVehicleService vehicle delete (F-038)', () => {
     await expect(
       service.deleteCustomerVehicleByLicensePlate(admin, 'AB-1', 'BANGKOK'),
     ).rejects.toMatchObject({ resultCode: '4041' });
+  });
+});
+
+describe('CustomersVehicleService ownership history (F-040)', () => {
+  const sale = { role: 'SAL', publicId: 'sale-1' } as AuthUser;
+  const oldOwnerId = '507f1f77bcf86cd799439021';
+  const newOwnerId = '507f1f77bcf86cd799439022';
+
+  const build = (newCustomerId: string) => {
+    const vehicles = {
+      getVehicleByLicensePlate: jest.fn().mockResolvedValue({
+        _id: 'vehicle-1',
+        customerId: oldOwnerId,
+        firstname: 'Old',
+        lastname: 'Owner',
+        phoneNumber: '0811111111',
+      }),
+      updateCustomerVehicleByLicensePlate: jest
+        .fn()
+        .mockResolvedValue({ licensePlate: 'AB-1' }),
+    };
+    const customers = {
+      resolveForVehicle: jest.fn().mockResolvedValue({ _id: newCustomerId }),
+      vehicleSnapshot: jest.fn().mockReturnValue({ customerId: newCustomerId }),
+    };
+    const service = new CustomersVehicleService(
+      vehicles as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      customers as any,
+      {} as any,
+    );
+    return { service, vehicles };
+  };
+
+  it('records the outgoing owner when the vehicle changes hands', async () => {
+    const { service, vehicles } = build(newOwnerId);
+
+    await service.updateCustomerVehicleByLicensePlate(
+      sale,
+      { customerId: newOwnerId } as any,
+      'AB-1',
+      'BANGKOK',
+    );
+
+    const previousOwner = vehicles.updateCustomerVehicleByLicensePlate.mock
+      .calls[0][4] as VehicleOwnershipRecord;
+    expect(previousOwner).toMatchObject({
+      customerId: oldOwnerId,
+      firstname: 'Old',
+      phoneNumber: '0811111111',
+      changedBy: 'sale-1',
+    });
+    expect(previousOwner.until).toBeInstanceOf(Date);
+  });
+
+  it('records nothing when the owner stays the same', async () => {
+    const { service, vehicles } = build(oldOwnerId);
+
+    await service.updateCustomerVehicleByLicensePlate(
+      sale,
+      { mileage: '1000' } as any,
+      'AB-1',
+      'BANGKOK',
+    );
+
+    expect(
+      vehicles.updateCustomerVehicleByLicensePlate.mock.calls[0][4],
+    ).toBeUndefined();
   });
 });

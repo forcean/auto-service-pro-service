@@ -1,6 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { CustomersVehicleEntity } from './customers-vehicle.schema';
+import {
+  CustomersVehicleEntity,
+  OWNER_SNAPSHOT_FIELDS,
+  VehicleOwnerSnapshot,
+  VehicleOwnershipRecord,
+} from './customers-vehicle.schema';
 import { ClientSession, FilterQuery, Model, Types } from 'mongoose';
 import {
   customerVehicleDto,
@@ -46,6 +51,7 @@ export class CustomersVehicleRepository {
     province: string,
     dto: updateCustomerVehicleDto,
     publicId: string,
+    previousOwner?: VehicleOwnershipRecord,
   ): Promise<ICustomerVehicleRecord | null> {
     return this.CustomersVehicleEntity.findOneAndUpdate(
       {
@@ -61,20 +67,30 @@ export class CustomersVehicleRepository {
           updatedBy: publicId,
           updatedDt: new Date(),
         },
+        ...(previousOwner
+          ? { $push: { ownershipHistory: previousOwner } }
+          : {}),
       },
       { new: true },
     );
   }
 
-  async existsById(
+  /**
+   * The current owner of an active vehicle, or null when the vehicle does not
+   * exist or was deleted. Work orders keep this as their owner (F-040).
+   */
+  async findOwnerById(
     vehicleId: string,
     session?: ClientSession,
-  ): Promise<boolean> {
-    const found = await this.CustomersVehicleEntity.exists({
+  ): Promise<VehicleOwnerSnapshot | null> {
+    return this.CustomersVehicleEntity.findOne({
       _id: new Types.ObjectId(vehicleId),
       ...ACTIVE_VEHICLE_FILTER,
-    }).session(session ?? null);
-    return found !== null;
+    })
+      .select(OWNER_SNAPSHOT_FIELDS.join(' '))
+      .select('-_id')
+      .session(session ?? null)
+      .lean<VehicleOwnerSnapshot>();
   }
 
   async updateStatusById(

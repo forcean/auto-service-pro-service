@@ -43,6 +43,55 @@ export class Vehicle {
   isActive!: boolean;
 }
 
+/** Who owned a vehicle at a point in time (F-040). */
+@Schema({ _id: false })
+export class VehicleOwnerSnapshot {
+  @Prop({ type: Types.ObjectId, ref: CustomerEntity.name })
+  customerId?: Types.ObjectId;
+
+  @Prop({ type: String })
+  firstname!: string;
+
+  @Prop({ type: String })
+  lastname!: string;
+
+  @Prop({ type: String })
+  phoneNumber!: string;
+
+  @Prop({ type: String })
+  billingName?: string;
+
+  @Prop({ type: String })
+  taxId?: string;
+
+  @Prop({ type: String })
+  billingAddress?: string;
+
+  @Prop({ type: String })
+  branchNo?: string;
+}
+
+/** A previous owner and when the vehicle left them (F-040). */
+@Schema({ _id: false })
+export class VehicleOwnershipRecord extends VehicleOwnerSnapshot {
+  @Prop({ type: Date, required: true })
+  until!: Date;
+
+  @Prop({ type: String, required: true })
+  changedBy!: string;
+}
+
+export const OWNER_SNAPSHOT_FIELDS = [
+  'customerId',
+  'firstname',
+  'lastname',
+  'phoneNumber',
+  'billingName',
+  'taxId',
+  'billingAddress',
+  'branchNo',
+] as const;
+
 @Schema({ collection: 'customersVehicle' })
 export class CustomersVehicleEntity {
   @Prop({ type: Types.ObjectId, ref: CustomerEntity.name, index: true })
@@ -109,6 +158,10 @@ export class CustomersVehicleEntity {
    * Soft delete (F-038): a deleted vehicle keeps its id, so documents that
    * reference it still resolve, but it no longer appears or accepts work.
    */
+  /** Previous owners, oldest first. The current owner is the fields above. */
+  @Prop({ type: [VehicleOwnershipRecord], default: undefined })
+  ownershipHistory?: VehicleOwnershipRecord[];
+
   @Prop({ type: Boolean, default: false })
   isDeleted!: boolean;
 
