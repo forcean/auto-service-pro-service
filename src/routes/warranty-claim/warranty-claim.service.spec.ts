@@ -1,5 +1,6 @@
 import { DEFAULT_WARRANTY_PERIOD_DAYS } from 'src/common/constants/warranty-policy.constant';
 import { WarrantyClaimService } from './warranty-claim.service';
+import { EUserRole } from 'src/common/dto/roles.enum';
 
 describe('WarrantyClaimService', () => {
   const manager = {
@@ -8,7 +9,7 @@ describe('WarrantyClaimService', () => {
     email: 'manager@example.com',
     firstname: 'Manager',
     lastname: 'One',
-    role: 'MNG',
+    role: EUserRole.Manager,
     activeFlag: true,
     permissions: [],
   };

@@ -24,6 +24,7 @@ import { createVehicleDocumentDto } from '../dtos/vehicles.dto';
 import { EWorkOrderStatus } from 'src/routes/work-order/enums/work-order.enum';
 import { Types } from 'mongoose';
 import { CustomerRepository } from 'src/repository/customer/customer.repository';
+import { EUserRole } from 'src/common/dto/roles.enum';
 
 @Injectable()
 export class CustomersVehicleService {
@@ -678,7 +679,7 @@ export class CustomersVehicleService {
 
   /** Deleting a vehicle or its documents stays with SO and ADM. */
   private assertOwnerOrAdmin(role: string) {
-    if (role !== 'SO' && role !== 'ADM') {
+    if (role !== EUserRole.SystemOwner && role !== EUserRole.Admin) {
       throw new BusinessException(
         '4030',
         'Only system owner or admin can use this feature!',

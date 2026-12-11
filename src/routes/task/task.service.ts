@@ -390,7 +390,7 @@ export class TaskService {
       query,
       userId,
     );
-    if (user.role !== 'MEC') return result;
+    if (user.role !== EUserRole.Mechanic) return result;
 
     return {
       ...result,

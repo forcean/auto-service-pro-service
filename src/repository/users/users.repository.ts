@@ -8,6 +8,7 @@ import {
 import { UsersEntity } from './users.schema';
 import { InjectModel } from '@nestjs/mongoose';
 import { Types } from 'mongoose';
+import { EUserRole } from 'src/common/dto/roles.enum';
 
 @Injectable()
 export class UsersRepository {
@@ -85,7 +86,7 @@ export class UsersRepository {
         firstname: userData.firstname,
         lastname: userData.lastname,
         activeFlag: true,
-        role: 'SO',
+        role: EUserRole.SystemOwner,
         permissions: permissions,
         createdDt: new Date(),
       });
@@ -108,7 +109,10 @@ export class UsersRepository {
   }
 
   countActiveSystemOwners(): Promise<number> {
-    return this.usersEntity.countDocuments({ role: 'SO', activeFlag: true });
+    return this.usersEntity.countDocuments({
+      role: EUserRole.SystemOwner,
+      activeFlag: true,
+    });
   }
 
   async delUserById(userId: string): Promise<boolean> {

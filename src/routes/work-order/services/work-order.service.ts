@@ -40,6 +40,7 @@ import {
   toCancelledItems,
 } from 'src/routes/part-issue/utils/part-issue-items.util';
 import { getNetIssuedQty } from 'src/routes/billing/billing.utils';
+import { EUserRole } from 'src/common/dto/roles.enum';
 
 interface IWorkOrderSystemFields {
   appointmentId?: string;
@@ -256,7 +257,7 @@ export class WorkOrderService {
   }
 
   async getWorkOrderForUser(workOrderNo: string, user: AuthUser) {
-    if (user.role === 'MEC') {
+    if (user.role === EUserRole.Mechanic) {
       const userId = String(
         (user as AuthUser & { _id?: unknown })._id ?? user.id,
       );
@@ -333,7 +334,11 @@ export class WorkOrderService {
     if (advisorId == null || advisorId === '') return;
 
     const advisor = await this.usersRepository.getUserById(advisorId);
-    const allowedRoles = new Set(['ADM', 'MNG', 'SO']);
+    const allowedRoles: ReadonlySet<string> = new Set([
+      EUserRole.Admin,
+      EUserRole.Manager,
+      EUserRole.SystemOwner,
+    ]);
     if (
       !advisor ||
       advisor.activeFlag === false ||
@@ -365,8 +370,8 @@ export class WorkOrderService {
       const foundWorkOrder = await this.getWorkOrderByNo(workOrderNo, session);
       if (
         status === EWorkOrderStatus.QC_APPROVED &&
-        user.role !== 'ADM' &&
-        user.role !== 'MNG'
+        user.role !== EUserRole.Admin &&
+        user.role !== EUserRole.Manager
       ) {
         throw new BusinessException(
           '4030',
@@ -580,7 +585,7 @@ export class WorkOrderService {
       const { page, limit, skip } = getPagination(query);
 
       const assignedWorkOrderNos =
-        user?.role === 'MEC'
+        user?.role === EUserRole.Mechanic
           ? await this.taskRepository.getAssignedWorkOrderNos(
               String((user as AuthUser & { _id?: unknown })._id ?? user.id),
             )

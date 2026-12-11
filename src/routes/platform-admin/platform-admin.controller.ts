@@ -10,6 +10,7 @@ import {
 } from 'src/common/response/response.decorator';
 import { AuditLogService } from 'src/common/audit/audit-log.service';
 import { AuditLogQueryDto } from './dtos/audit-log.dto';
+import { EUserRole } from 'src/common/dto/roles.enum';
 
 @Controller('platform')
 @UseInterceptors(ResponseInterceptor)
@@ -173,7 +174,7 @@ export class PlatformAdminController {
   }
 
   private ensureSystemOwner(req: Request): void {
-    if (req.authUser?.role !== 'SO') {
+    if (req.authUser?.role !== EUserRole.SystemOwner) {
       throw new BusinessException('4030', 'System owner role is required');
     }
   }

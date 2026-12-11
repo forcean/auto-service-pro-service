@@ -13,6 +13,7 @@ import {
   vehiclesDto,
 } from '../dtos/vehicles.dto';
 import { AuthUser } from 'src/types/user.type';
+import { EUserRole } from 'src/common/dto/roles.enum';
 
 @Injectable()
 export class VehiclesService {
@@ -29,7 +30,10 @@ export class VehiclesService {
 
   async createVehicle(data: vehiclesDto, user: AuthUser) {
     try {
-      if (user.role !== 'ADM' && user.role !== 'SO') {
+      if (
+        user.role !== EUserRole.Admin &&
+        user.role !== EUserRole.SystemOwner
+      ) {
         throw new BusinessException(
           '4030',
           'Only system owner or admin can create vehicle',
@@ -468,7 +472,7 @@ export class VehiclesService {
   }
 
   private ensureVehicleCatalogAccess(user: AuthUser) {
-    if (user.role !== 'ADM' && user.role !== 'SO') {
+    if (user.role !== EUserRole.Admin && user.role !== EUserRole.SystemOwner) {
       throw new BusinessException(
         '4030',
         'Only system owner or admin can manage vehicle catalog',

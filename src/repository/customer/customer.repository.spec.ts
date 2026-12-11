@@ -1,4 +1,5 @@
 import { CustomerRepository } from './customer.repository';
+import { EUserRole } from 'src/common/dto/roles.enum';
 
 describe('CustomerRepository', () => {
   const user = {
@@ -7,7 +8,7 @@ describe('CustomerRepository', () => {
     email: 'u@example.com',
     firstname: 'User',
     lastname: 'One',
-    role: 'ADM',
+    role: EUserRole.Admin,
     activeFlag: true,
     permissions: [],
   };

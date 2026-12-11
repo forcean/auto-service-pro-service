@@ -1,4 +1,5 @@
 import { OperationsService } from './operations.service';
+import { EUserRole } from 'src/common/dto/roles.enum';
 
 describe('OperationsService', () => {
   const manager = {
@@ -7,7 +8,7 @@ describe('OperationsService', () => {
     email: 'manager@example.com',
     firstname: 'Manager',
     lastname: 'One',
-    role: 'MNG',
+    role: EUserRole.Manager,
     activeFlag: true,
     permissions: [],
   };
@@ -77,7 +78,7 @@ describe('OperationsService', () => {
 
   it('denies management control-center data to a non-leadership role', async () => {
     const service = new OperationsService({} as any, {} as any);
-    const accountant = { ...manager, role: 'ACC' };
+    const accountant = { ...manager, role: EUserRole.Accountant };
 
     await expect(
       service.getManagementOverview('2026-11-23', accountant),

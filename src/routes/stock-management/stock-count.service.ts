@@ -19,6 +19,7 @@ import {
 } from './dtos/stock-count.dto';
 import { PaginationQuery } from 'src/common/dto/pagination.dto';
 import { EStockReferenceType } from './enums/stock.enum';
+import { EUserRole } from 'src/common/dto/roles.enum';
 
 @Injectable()
 export class StockCountService {
@@ -33,24 +34,39 @@ export class StockCountService {
   ) {}
 
   getCurrent(user: AuthUser) {
-    this.requireRole(user, ['SO', 'ADM', 'MNG', 'STC']);
+    this.requireRole(user, [
+      EUserRole.SystemOwner,
+      EUserRole.Admin,
+      EUserRole.Manager,
+      EUserRole.StockController,
+    ]);
     return this.counts.findOpen();
   }
 
   list(user: AuthUser, query: PaginationQuery) {
-    this.requireRole(user, ['SO', 'ADM', 'MNG', 'STC']);
+    this.requireRole(user, [
+      EUserRole.SystemOwner,
+      EUserRole.Admin,
+      EUserRole.Manager,
+      EUserRole.StockController,
+    ]);
     return this.counts.list(getPagination(query));
   }
 
   async getByNo(countNo: string, user: AuthUser) {
-    this.requireRole(user, ['SO', 'ADM', 'MNG', 'STC']);
+    this.requireRole(user, [
+      EUserRole.SystemOwner,
+      EUserRole.Admin,
+      EUserRole.Manager,
+      EUserRole.StockController,
+    ]);
     const count = await this.counts.findByNo(countNo);
     if (!count) throw new BusinessException('4040', 'Stock count not found');
     return count;
   }
 
   async start(user: AuthUser, dto: StartStockCountDto) {
-    this.requireRole(user, ['STC']);
+    this.requireRole(user, [EUserRole.StockController]);
     if (!dto.allProducts) {
       throw new BusinessException(
         '4001',
@@ -116,7 +132,7 @@ export class StockCountService {
     dto: SaveStockCountLineDto,
     user: AuthUser,
   ) {
-    this.requireRole(user, ['STC']);
+    this.requireRole(user, [EUserRole.StockController]);
     if (!Types.ObjectId.isValid(productId)) {
       throw new BusinessException('4001', 'Invalid product ID');
     }
@@ -145,7 +161,7 @@ export class StockCountService {
   }
 
   async complete(countNo: string, user: AuthUser) {
-    this.requireRole(user, ['STC']);
+    this.requireRole(user, [EUserRole.StockController]);
     const session = await this.stocks.startSession();
     try {
       let completed: unknown;
@@ -249,7 +265,7 @@ export class StockCountService {
   }
 
   async cancel(countNo: string, user: AuthUser) {
-    this.requireRole(user, ['STC']);
+    this.requireRole(user, [EUserRole.StockController]);
     const count = await this.counts.cancel(countNo, user.publicId, new Date());
     if (!count)
       throw new BusinessException('4090', 'Stock count is no longer open');

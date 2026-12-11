@@ -31,6 +31,19 @@ import {
   RejectExpenseDto,
   TaxInvoiceProfileDto,
 } from './dtos/accounting.dto';
+import { EUserRole } from 'src/common/dto/roles.enum';
+
+const EXPENSE_APPROVER_ROLES: ReadonlySet<EUserRole> = new Set([
+  EUserRole.Manager,
+  EUserRole.Admin,
+  EUserRole.SystemOwner,
+]);
+const ACCOUNTING_ROLES: ReadonlySet<EUserRole> = new Set([
+  EUserRole.Accountant,
+  EUserRole.Admin,
+  EUserRole.Manager,
+  EUserRole.SystemOwner,
+]);
 
 type Balance = {
   code: string;
@@ -920,7 +933,7 @@ export class AccountingService {
   }
 
   private requireExpenseApprover(user: AuthUser | undefined): void {
-    if (!user || !['MNG', 'ADM', 'SO'].includes(user.role)) {
+    if (!user || !EXPENSE_APPROVER_ROLES.has(user.role)) {
       throw new BusinessException('4030', 'Manager approval is required');
     }
   }
@@ -992,13 +1005,13 @@ export class AccountingService {
   }
 
   private requireAccountant(user: AuthUser | undefined): void {
-    if (!user || !['ACC', 'ADM', 'MNG', 'SO'].includes(user.role)) {
+    if (!user || !ACCOUNTING_ROLES.has(user.role)) {
       throw new BusinessException('4030', 'Accounting access is required');
     }
   }
 
   private requireWriteAccountant(user: AuthUser | undefined): void {
-    if (user?.role !== 'ACC') {
+    if (user?.role !== EUserRole.Accountant) {
       throw new BusinessException('4030', 'Accountant role is required');
     }
   }

@@ -30,7 +30,7 @@ export class UserManageService {
 
   async register(registerDto: registerDto, authUser: AuthUser) {
     try {
-      if (registerDto.role === 'SO') {
+      if (registerDto.role === EUserRole.SystemOwner) {
         throw new BusinessException(
           '4030',
           'System owner must use the dedicated creation flow',
@@ -61,7 +61,10 @@ export class UserManageService {
         );
       }
 
-      if (authUser.role == 'ADM' || authUser.role == 'SO') {
+      if (
+        authUser.role == EUserRole.Admin ||
+        authUser.role == EUserRole.SystemOwner
+      ) {
         const createUser = await this.usersRepository.createUser(
           registerDto,
           hashedPassword,
@@ -103,7 +106,7 @@ export class UserManageService {
           'Invalid private key for sys owner creation',
         );
       }
-      if (registerDto.role !== 'SO') {
+      if (registerDto.role !== EUserRole.SystemOwner) {
         throw new BusinessException(
           '4001',
           'Dedicated flow creates system owners only',
@@ -149,7 +152,10 @@ export class UserManageService {
     activeFlag: boolean,
     authUser: AuthUser,
   ) {
-    if (authUser.role !== 'ADM' && authUser.role !== 'SO') {
+    if (
+      authUser.role !== EUserRole.Admin &&
+      authUser.role !== EUserRole.SystemOwner
+    ) {
       throw new BusinessException(
         '4030',
         'Only system owner or admin can change user access status',
@@ -159,7 +165,7 @@ export class UserManageService {
     if (!user) throw new BusinessException('4040', 'User does not exist');
     this.assertCanManageRole(authUser, user.role);
     if (
-      user.role === 'SO' &&
+      user.role === EUserRole.SystemOwner &&
       !activeFlag &&
       (await this.usersRepository.countActiveSystemOwners()) <= 1
     ) {
@@ -185,7 +191,11 @@ export class UserManageService {
     param: getUserWithPaginationDto,
   ): Promise<IGetUserWithPagination> {
     try {
-      if (role !== 'SO' && role !== 'ADM' && role !== 'MNG') {
+      if (
+        role !== EUserRole.SystemOwner &&
+        role !== EUserRole.Admin &&
+        role !== EUserRole.Manager
+      ) {
         throw new BusinessException(
           '4030',
           'Only admin or manager can get user list',
@@ -262,15 +272,15 @@ export class UserManageService {
         data.role !== undefined || data.managerId !== undefined;
       if (
         changesRoleOrManager &&
-        authUser.role !== 'SO' &&
-        authUser.role !== 'ADM'
+        authUser.role !== EUserRole.SystemOwner &&
+        authUser.role !== EUserRole.Admin
       ) {
         throw new BusinessException(
           '4030',
           'Only system owner or admin can change role or manager',
         );
       }
-      if (data.role === 'SO') {
+      if (data.role === EUserRole.SystemOwner) {
         throw new BusinessException(
           '4030',
           'System owner role cannot be assigned through user update',
@@ -380,7 +390,10 @@ export class UserManageService {
     authUser: AuthUser,
   ) {
     try {
-      if (authUser.role !== 'SO' && authUser.role !== 'ADM') {
+      if (
+        authUser.role !== EUserRole.SystemOwner &&
+        authUser.role !== EUserRole.Admin
+      ) {
         throw new BusinessException(
           '4030',
           'Only system owner, admin can reset password',

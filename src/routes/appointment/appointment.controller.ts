@@ -28,17 +28,23 @@ import {
   UpdateAppointmentDto,
 } from './dtos/appointment.dto';
 import { CreateWorkOrderDto } from '../work-order/dtos/work-order.dto';
+import { EUserRole } from 'src/common/dto/roles.enum';
 
-const APPOINTMENT_VIEW_ROLES = new Set([
-  'SO',
-  'ADM',
-  'MNG',
-  'ACC',
-  'SAL',
-  'STC',
-  'MEC',
+const APPOINTMENT_VIEW_ROLES: ReadonlySet<EUserRole> = new Set([
+  EUserRole.SystemOwner,
+  EUserRole.Admin,
+  EUserRole.Manager,
+  EUserRole.Accountant,
+  EUserRole.Sale,
+  EUserRole.StockController,
+  EUserRole.Mechanic,
 ]);
-const APPOINTMENT_OPERATION_ROLES = new Set(['SO', 'ADM', 'MNG', 'SAL']);
+const APPOINTMENT_OPERATION_ROLES: ReadonlySet<EUserRole> = new Set([
+  EUserRole.SystemOwner,
+  EUserRole.Admin,
+  EUserRole.Manager,
+  EUserRole.Sale,
+]);
 
 @Controller('appointments')
 @UseGuards(PermissionsGuard)

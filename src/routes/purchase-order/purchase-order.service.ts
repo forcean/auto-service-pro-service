@@ -30,6 +30,7 @@ import {
 import { getPagination } from 'src/common/utils/pagination.util';
 import { AccountingService } from '../accounting/accounting.service';
 import { EPaymentMethod } from '../billing/enums/billing.enum';
+import { EUserRole } from 'src/common/dto/roles.enum';
 
 @Injectable()
 export class PurchaseOrderService {
@@ -49,7 +50,7 @@ export class PurchaseOrderService {
   ) {}
 
   async createSupplier(dto: CreateSupplierDto, user: AuthUser) {
-    this.requireRole(user, ['STC']);
+    this.requireRole(user, [EUserRole.StockController]);
     return this.suppliers.create({
       ...dto,
       name: dto.name.trim(),
@@ -58,12 +59,18 @@ export class PurchaseOrderService {
   }
 
   listSuppliers(user: AuthUser) {
-    this.requireRole(user, ['SO', 'ADM', 'MNG', 'ACC', 'STC']);
+    this.requireRole(user, [
+      EUserRole.SystemOwner,
+      EUserRole.Admin,
+      EUserRole.Manager,
+      EUserRole.Accountant,
+      EUserRole.StockController,
+    ]);
     return this.suppliers.list();
   }
 
   async createOrder(dto: CreatePurchaseOrderDto, user: AuthUser) {
-    this.requireRole(user, ['STC']);
+    this.requireRole(user, [EUserRole.StockController]);
     const supplier = await this.suppliers.findActive(dto.supplierId);
     if (!supplier) throw new BusinessException('4040', 'Supplier not found');
     const ids = dto.items.map((item) => item.productId);
@@ -107,7 +114,13 @@ export class PurchaseOrderService {
   }
 
   listOrders(user: AuthUser, query: PurchaseOrderListQueryDto) {
-    this.requireRole(user, ['SO', 'ADM', 'MNG', 'ACC', 'STC']);
+    this.requireRole(user, [
+      EUserRole.SystemOwner,
+      EUserRole.Admin,
+      EUserRole.Manager,
+      EUserRole.Accountant,
+      EUserRole.StockController,
+    ]);
     const { page, limit, skip } = getPagination(query);
     return this.orders.list({
       page,
@@ -120,12 +133,18 @@ export class PurchaseOrderService {
   }
 
   incomingByProduct(user: AuthUser) {
-    this.requireRole(user, ['SO', 'ADM', 'MNG', 'ACC', 'STC']);
+    this.requireRole(user, [
+      EUserRole.SystemOwner,
+      EUserRole.Admin,
+      EUserRole.Manager,
+      EUserRole.Accountant,
+      EUserRole.StockController,
+    ]);
     return this.orders.incomingByProduct();
   }
 
   async allocatableIssues(productId: string, user: AuthUser) {
-    this.requireRole(user, ['STC']);
+    this.requireRole(user, [EUserRole.StockController]);
     const issues = await this.partIssues.findAllocatableByProductId(productId);
     return issues.flatMap((issue) =>
       issue.items.flatMap((item) => {
@@ -155,7 +174,13 @@ export class PurchaseOrderService {
   }
 
   async getLeadTimeReport(user: AuthUser) {
-    this.requireRole(user, ['SO', 'ADM', 'MNG', 'ACC', 'STC']);
+    this.requireRole(user, [
+      EUserRole.SystemOwner,
+      EUserRole.Admin,
+      EUserRole.Manager,
+      EUserRole.Accountant,
+      EUserRole.StockController,
+    ]);
 
     const now = new Date();
     const periodStart = new Date(now);
@@ -220,14 +245,20 @@ export class PurchaseOrderService {
   }
 
   async getOrder(poNo: string, user: AuthUser) {
-    this.requireRole(user, ['SO', 'ADM', 'MNG', 'ACC', 'STC']);
+    this.requireRole(user, [
+      EUserRole.SystemOwner,
+      EUserRole.Admin,
+      EUserRole.Manager,
+      EUserRole.Accountant,
+      EUserRole.StockController,
+    ]);
     const order = await this.orders.findByNo(poNo);
     if (!order) throw new BusinessException('4040', 'Purchase order not found');
     return order;
   }
 
   async approve(poNo: string, user: AuthUser) {
-    this.requireRole(user, ['ADM', 'MNG']);
+    this.requireRole(user, [EUserRole.Admin, EUserRole.Manager]);
     const order = await this.orders.changeStatus(
       poNo,
       'PENDING_APPROVAL',
@@ -243,7 +274,7 @@ export class PurchaseOrderService {
   }
 
   async reject(poNo: string, reason: string, user: AuthUser) {
-    this.requireRole(user, ['ADM', 'MNG']);
+    this.requireRole(user, [EUserRole.Admin, EUserRole.Manager]);
     const order = await this.orders.changeStatus(
       poNo,
       'PENDING_APPROVAL',
@@ -263,7 +294,7 @@ export class PurchaseOrderService {
   }
 
   async receive(poNo: string, dto: ReceivePurchaseOrderDto, user: AuthUser) {
-    this.requireRole(user, ['STC']);
+    this.requireRole(user, [EUserRole.StockController]);
     if (dto.idempotencyKey) {
       const existing = await this.orders.findByReceiptIdempotencyKey(
         dto.idempotencyKey,
@@ -418,7 +449,7 @@ export class PurchaseOrderService {
   }
 
   async pay(poNo: string, dto: PayPurchaseOrderDto, user: AuthUser) {
-    this.requireRole(user, ['ACC']);
+    this.requireRole(user, [EUserRole.Accountant]);
     if (dto.idempotencyKey) {
       const existing = await this.orders.findByPaymentIdempotencyKey(
         dto.idempotencyKey,

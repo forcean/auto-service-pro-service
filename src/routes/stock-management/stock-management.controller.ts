@@ -40,6 +40,7 @@ import {
 } from './dtos/stock-management.dto';
 import { ParseSortPipe } from 'src/common/pipes/parse-sort.pipe';
 import type { SortCriterial } from 'src/common/pipes/parse-sort.pipe';
+import { EUserRole } from 'src/common/dto/roles.enum';
 
 @Controller('stock-management')
 @UseGuards(PermissionsGuard)
@@ -95,7 +96,7 @@ export class StockManagementController {
       throw new BusinessException('4013', 'No auth user found');
     }
     throw new BusinessException(
-      authUser.role === 'STC' ? '4030' : '4001',
+      authUser.role === EUserRole.StockController ? '4030' : '4001',
       'Supplier goods must be received through an approved purchase order',
     );
   }

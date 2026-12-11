@@ -38,6 +38,7 @@ import { SortCriterial } from 'src/common/pipes/parse-sort.pipe';
 import { getPagination } from 'src/common/utils/pagination.util';
 import { AccountingService } from 'src/routes/accounting/accounting.service';
 import { multiplyMoney, sumMoney } from 'src/common/utils/money.util';
+import { EUserRole } from 'src/common/dto/roles.enum';
 
 @Injectable()
 export class PartIssueService {
@@ -495,7 +496,7 @@ export class PartIssueService {
     payload: ReturnPartIssueDto,
     user: AuthUser,
   ) {
-    if (user.role !== 'STC') {
+    if (user.role !== EUserRole.StockController) {
       throw new BusinessException(
         '4030',
         'Only stock controller can return issued parts',

@@ -1,11 +1,9 @@
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { RouteModule } from './routes/route.module';
 import { MongooseModule } from '@nestjs/mongoose';
-import { ConfigModule, ConfigService } from '@nestjs/config';
-import { UsersEntity } from './repository/users/users.schema';
+import { ConfigModule } from '@nestjs/config';
 import { RepositoryModule } from './repository/repository.module';
 import { AuthMiddleware } from './core/middleware/auth.middleware';
-import { CoreModule } from './core/core.module';
 import { APP_GUARD } from '@nestjs/core';
 import { AuditLogModule } from './common/audit/audit-log.module';
 import { PermissionsGuard } from './common/permission/permission.guard';
@@ -22,7 +20,6 @@ import { RolePermissionsService } from './common/permission/role-permissions.ser
     RouteModule,
     AuditLogModule,
     RepositoryModule,
-    // CoreModule
   ],
   controllers: [],
   providers: [

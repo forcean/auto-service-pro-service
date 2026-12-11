@@ -5,6 +5,7 @@ import { AuditLogRepository } from 'src/repository/audit-log/audit-log.repositor
 import { AuditOutcome } from 'src/repository/audit-log/audit-log.schema';
 import { AuthUser } from 'src/types/user.type';
 import { AuditLogQueryDto } from 'src/routes/platform-admin/dtos/audit-log.dto';
+import { EUserRole } from 'src/common/dto/roles.enum';
 
 @Injectable()
 export class AuditLogService {
@@ -39,7 +40,7 @@ export class AuditLogService {
   }
 
   list(user: AuthUser, query: AuditLogQueryDto) {
-    if (user.role !== 'SO') {
+    if (user.role !== EUserRole.SystemOwner) {
       throw new BusinessException('4030', 'System owner role is required');
     }
 

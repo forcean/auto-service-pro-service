@@ -1,4 +1,5 @@
 import { OperationsRepository } from './operations.repository';
+import { EUserRole } from 'src/common/dto/roles.enum';
 
 describe('OperationsRepository daily cash flow', () => {
   it('includes work-order prepayment receipts and refunds in daily cash totals', async () => {
@@ -129,7 +130,7 @@ describe('OperationsRepository daily cash flow', () => {
         email: 'admin@example.com',
         firstname: 'Admin',
         lastname: 'One',
-        role: 'ADM',
+        role: EUserRole.Admin,
         activeFlag: true,
         permissions: [],
       },

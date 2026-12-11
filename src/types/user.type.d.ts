@@ -1,4 +1,5 @@
 import type { Types } from 'mongoose';
+import type { EUserRole } from 'src/common/dto/roles.enum';
 
 export type AuthUser = {
   id: string;
@@ -7,7 +8,7 @@ export type AuthUser = {
   email: string;
   firstname: string;
   lastname: string;
-  role: string;
+  role: EUserRole;
   activeFlag: boolean;
   permissions: string[];
 };

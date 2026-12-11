@@ -193,7 +193,7 @@ export class UserManageController {
   @UseInterceptors(ResponseInterceptor)
   @ResponseResultCode('2000')
   @ResponseMessage('Get user permissions successful')
-  async getUserPermissions(@Req() { authUser }: Request) {
+  getUserPermissions(@Req() { authUser }: Request) {
     if (!authUser) {
       throw new BusinessException('4013', 'No auth user found');
     }

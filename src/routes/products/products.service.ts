@@ -31,6 +31,7 @@ import { StockManagementService } from '../stock-management/stock-management.ser
 import { CreateStockDto } from '../stock-management/dtos/stock-management.dto';
 import { Types } from 'mongoose';
 import { SortCriterial } from 'src/common/pipes/parse-sort.pipe';
+import { EUserRole } from 'src/common/dto/roles.enum';
 
 @Injectable()
 export class ProductsService {
@@ -57,7 +58,10 @@ export class ProductsService {
     const session = await this.productsRepository.startSession();
     try {
       session.startTransaction();
-      if (authUser.role !== 'ADM' && authUser.role !== 'SO') {
+      if (
+        authUser.role !== EUserRole.Admin &&
+        authUser.role !== EUserRole.SystemOwner
+      ) {
         throw new BusinessException(
           '4030',
           'Only system owner or admin can create product',
@@ -150,7 +154,10 @@ export class ProductsService {
 
   async deleteProduct(skuId: string, authUser: AuthUser) {
     try {
-      if (authUser.role !== 'ADM' && authUser.role !== 'SO') {
+      if (
+        authUser.role !== EUserRole.Admin &&
+        authUser.role !== EUserRole.SystemOwner
+      ) {
         throw new BusinessException(
           '4030',
           'Only system owner or admin can delete product',
@@ -478,7 +485,10 @@ export class ProductsService {
   }
 
   private ensureCatalogAccess(authUser: AuthUser) {
-    if (authUser.role !== 'ADM' && authUser.role !== 'SO') {
+    if (
+      authUser.role !== EUserRole.Admin &&
+      authUser.role !== EUserRole.SystemOwner
+    ) {
       throw new BusinessException(
         '4030',
         'Only system owner or admin can manage product catalog',
@@ -530,7 +540,10 @@ export class ProductsService {
     authUser: AuthUser,
   ) {
     try {
-      if (authUser.role !== 'ADM' && authUser.role !== 'SO') {
+      if (
+        authUser.role !== EUserRole.Admin &&
+        authUser.role !== EUserRole.SystemOwner
+      ) {
         throw new BusinessException(
           '4030',
           'Only system owner or admin can update product',
@@ -609,7 +622,8 @@ export class ProductsService {
         product: this.sanitizeProductPricing(productDetail, user),
         stockInfo: stock
           ? {
-              ...(user?.role === 'SAL' || user?.role === 'MEC'
+              ...(user?.role === EUserRole.Sale ||
+              user?.role === EUserRole.Mechanic
                 ? (() => {
                     const { averageCost: _averageCost, ...safeStock } =
                       stock as typeof stock & {
@@ -666,7 +680,7 @@ export class ProductsService {
     product: IProductDetail,
     user?: AuthUser,
   ): IProductDetail {
-    if (user?.role === 'MEC') {
+    if (user?.role === EUserRole.Mechanic) {
       const {
         price: _price,
         prices: _legacyPrices,
@@ -680,7 +694,7 @@ export class ProductsService {
       };
       return visibleProduct;
     }
-    if (user?.role !== 'SAL') return product;
+    if (user?.role !== EUserRole.Sale) return product;
 
     const {
       prices: legacyPrice,

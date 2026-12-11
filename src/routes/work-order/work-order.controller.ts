@@ -30,6 +30,7 @@ import {
 } from './dtos/work-order.dto';
 import { ParseSortPipe } from 'src/common/pipes/parse-sort.pipe';
 import type { SortCriterial } from 'src/common/pipes/parse-sort.pipe';
+import { EUserRole } from 'src/common/dto/roles.enum';
 
 @Controller('work-order')
 export class WorkOrderController {
@@ -167,7 +168,7 @@ export class WorkOrderController {
       sortBy,
       authUser,
     );
-    if (authUser.role === 'STC') {
+    if (authUser.role === EUserRole.StockController) {
       return sanitizeCustomerDataForRole(
         {
           ...result,
@@ -176,7 +177,7 @@ export class WorkOrderController {
         authUser.role,
       );
     }
-    if (authUser.role === 'MEC') {
+    if (authUser.role === EUserRole.Mechanic) {
       return sanitizeCustomerDataForRole(
         {
           ...result,
@@ -206,13 +207,13 @@ export class WorkOrderController {
       workOrderNo,
       authUser,
     );
-    if (authUser.role === 'STC') {
+    if (authUser.role === EUserRole.StockController) {
       return sanitizeCustomerDataForRole(
         this.stockWorkOrderView(order),
         authUser.role,
       );
     }
-    if (authUser.role === 'MEC') {
+    if (authUser.role === EUserRole.Mechanic) {
       return sanitizeCustomerDataForRole(
         this.mechanicWorkOrderView(order),
         authUser.role,
