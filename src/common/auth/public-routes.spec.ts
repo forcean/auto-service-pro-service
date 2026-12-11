@@ -10,6 +10,9 @@ const EXPECTED_PUBLIC_ROUTES = [
   'POST /auth/login',
   'POST /auth/refresh',
   'POST /auth/revoke',
+  // Load-balancer probes (F-051); they reveal only up/down.
+  'GET /health',
+  'GET /health/ready',
 ];
 
 const SRC_DIR = join(__dirname, '..', '..');

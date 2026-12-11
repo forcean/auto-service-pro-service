@@ -1,7 +1,7 @@
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { RouteModule } from './routes/route.module';
 import { MongooseModule } from '@nestjs/mongoose';
-import { ConfigModule } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { RepositoryModule } from './repository/repository.module';
 import { AuthMiddleware } from './core/middleware/auth.middleware';
 import { APP_GUARD } from '@nestjs/core';
@@ -9,14 +9,22 @@ import { AuditLogModule } from './common/audit/audit-log.module';
 import { PermissionsGuard } from './common/permission/permission.guard';
 import { AuthenticationGuard } from './common/auth/authentication.guard';
 import { RolePermissionsService } from './common/permission/role-permissions.service';
+import { validateEnvironment } from './config/env.validation';
+import { MongoTopologyCheck } from './config/mongo-topology.check';
+import { HealthModule } from './routes/health/health.module';
 
 @Module({
   imports: [
-    ConfigModule.forRoot({ isGlobal: true }),
-    //มาแก้เรื่องช่องโหว่ของการเชื่อมต่อฐานข้อมูล กับเรื่องการวาง module
-    MongooseModule.forRoot(process.env.MONGO_URI!, {
+    // F-051: refuse to start with missing or malformed settings.
+    ConfigModule.forRoot({ isGlobal: true, validate: validateEnvironment }),
+    MongooseModule.forRootAsync({
       connectionName: 'autoservice',
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        uri: config.getOrThrow<string>('MONGO_URI'),
+      }),
     }),
+    HealthModule,
     RouteModule,
     AuditLogModule,
     RepositoryModule,
@@ -24,6 +32,7 @@ import { RolePermissionsService } from './common/permission/role-permissions.ser
   controllers: [],
   providers: [
     RolePermissionsService,
+    MongoTopologyCheck,
     // Global guards run in this order: sign-in first, then permissions.
     {
       provide: APP_GUARD,

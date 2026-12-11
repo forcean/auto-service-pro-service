@@ -1,4 +1,5 @@
 import { randomUUID } from 'crypto';
+import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
@@ -43,6 +44,15 @@ async function bootstrap() {
   app.setGlobalPrefix('api');
   app.use(cookieParser());
   app.useGlobalFilters(new HttpExceptionFilter());
+  // Finish in-flight requests and close the database cleanly on SIGTERM.
+  app.enableShutdownHooks();
   await app.listen(process.env.PORT ?? 3000);
 }
-bootstrap();
+
+bootstrap().catch((error: unknown) => {
+  // Bad configuration or a standalone MongoDB end up here (F-051, F-016).
+  new Logger('Bootstrap').error(
+    error instanceof Error ? error.message : 'Startup failed',
+  );
+  process.exit(1);
+});

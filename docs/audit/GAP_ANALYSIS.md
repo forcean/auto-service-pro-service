@@ -222,6 +222,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Business impact:** Every money and stock operation fails if production is deployed to a single-node MongoDB.
 - **Technical impact:** Deployment blocker.
 - **Recommended solution:** Document the replica-set requirement (Atlas or a 1-node replica set is fine). Fail fast at startup if `hello.setName` is absent.
+- **Status 2026-12-11:** FIXED in code (E3). `MongoTopologyCheck` runs MongoDB `hello` at startup and refuses to start unless the server is a replica set member (`setName`) or a mongos router. `MONGO_ALLOW_STANDALONE=true` downgrades this to a warning for local work and is rejected when `NODE_ENV=production`. Still open: documenting the requirement in a README (E4) and an integration test on a replica set (E2).
 - **Dependencies:** F-051.
 - **Suggested tests:** Integration test against a replica-set container (`mongodb-memory-server` replSet).
 
@@ -650,6 +651,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Business impact:** Hard-to-diagnose outages and failed deploys.
 - **Technical impact:** —
 - **Recommended solution:** `ConfigModule.forRoot({ validate })`, `app.enableShutdownHooks()`, a public `/api/health` (liveness) plus DB readiness, Dockerfile, and replace `console.*` with `Logger`.
+- **Status 2026-12-11:** PARTIAL (E3). Done: `ConfigModule` validates the environment at startup (`src/config/env.validation.ts`: `MONGO_URI` format, both JWT secrets present and different, 32+ characters in production, `PORT` range), Mongoose reads the URI through `ConfigService`, `enableShutdownHooks()`, `bootstrap()` failures are logged and exit with code 1, public `GET /api/health` (liveness) and `GET /api/health/ready` (database ping, 503 when down), and every `console.*` call is replaced by a Nest `Logger`. Still open: Dockerfile and runbook (E4).
 - **Dependencies:** F-016.
 - **Suggested tests:** Start without `MONGO_URI`: exits with a clear message. GET /api/health without auth gives 200.
 
