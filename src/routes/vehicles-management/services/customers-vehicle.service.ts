@@ -25,6 +25,7 @@ import { EWorkOrderStatus } from 'src/routes/work-order/enums/work-order.enum';
 import { Types } from 'mongoose';
 import { CustomerRepository } from 'src/repository/customer/customer.repository';
 import { EUserRole } from 'src/common/dto/roles.enum';
+import { isDuplicateKeyError } from 'src/common/utils/mongo-error.util';
 import { VehicleOwnershipRecord } from 'src/repository/customers-vehicle/customers-vehicle.schema';
 import { ICustomerVehicleRecord } from '../interfaces/vehicles-record.interface';
 
@@ -55,21 +56,26 @@ export class CustomersVehicleService {
         );
 
       if (existingVehicle) {
-        throw new BusinessException('4090', 'This vehicle already exists');
+        throw new BusinessException(
+          '4090',
+          'This vehicle already exists',
+          HttpStatus.CONFLICT,
+        );
       }
 
       const customer = await this.customerRepository.resolveForVehicle(
         dto,
         user,
       );
-      const result =
-        await this.customersVehicleRepository.createCustomerVehicle(
+      const result = await this.customersVehicleRepository
+        .createCustomerVehicle(
           {
             ...dto,
             ...this.customerRepository.vehicleSnapshot(customer),
           },
           user.publicId,
-        );
+        )
+        .catch(this.rethrowDuplicatePlate);
 
       if (!result) {
         throw new BusinessException('4011', 'Failed to create vehicle');
@@ -130,8 +136,8 @@ export class CustomersVehicleService {
         user,
         existingVehicle,
       );
-      const updatedVehicle =
-        await this.customersVehicleRepository.updateCustomerVehicleByLicensePlate(
+      const updatedVehicle = await this.customersVehicleRepository
+        .updateCustomerVehicleByLicensePlate(
           licensePlate,
           province,
           {
@@ -140,7 +146,8 @@ export class CustomersVehicleService {
           },
           user.publicId,
           this.previousOwnerOnChange(existingVehicle, customer._id, user),
-        );
+        )
+        .catch(this.rethrowDuplicatePlate);
 
       if (!updatedVehicle) {
         throw new BusinessException('4011', 'Failed to update vehicle');
@@ -701,6 +708,18 @@ export class CustomersVehicleService {
       changedBy: user.publicId,
     };
   }
+
+  /** The unique plate index (F-039) caught a duplicate another request made. */
+  private readonly rethrowDuplicatePlate = (error: unknown): never => {
+    if (isDuplicateKeyError(error)) {
+      throw new BusinessException(
+        '4090',
+        'This vehicle already exists',
+        HttpStatus.CONFLICT,
+      );
+    }
+    throw error;
+  };
 
   private async assertVehicleHasNoHistory(vehicleId: string): Promise<void> {
     const [hasWorkOrder, hasServiceHistory] = await Promise.all([

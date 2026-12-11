@@ -349,3 +349,35 @@ describe('CustomersVehicleService ownership history (F-040)', () => {
     ).toBeUndefined();
   });
 });
+
+describe('CustomersVehicleService duplicate plates (F-039)', () => {
+  const sale = { role: 'SAL', publicId: 'sale-1' } as AuthUser;
+  const dto = {
+    licensePlate: 'AB-1',
+    province: 'BANGKOK',
+    status: 'PENDING',
+  } as any;
+
+  it('answers 409 when the unique index catches a concurrent duplicate', async () => {
+    const vehicles = {
+      getVehicleByLicensePlate: jest.fn().mockResolvedValue(null),
+      createCustomerVehicle: jest.fn().mockRejectedValue({ code: 11000 }),
+    };
+    const customers = {
+      resolveForVehicle: jest.fn().mockResolvedValue({ _id: 'customer-1' }),
+      vehicleSnapshot: jest.fn().mockReturnValue({}),
+    };
+    const service = new CustomersVehicleService(
+      vehicles as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      customers as any,
+      {} as any,
+    );
+
+    await expect(
+      service.createCustomersVehicle(dto, sale),
+    ).rejects.toMatchObject({ resultCode: '4090', status: 409 });
+  });
+});

@@ -9,6 +9,8 @@ import { UsersEntity } from './users.schema';
 import { InjectModel } from '@nestjs/mongoose';
 import { Types } from 'mongoose';
 import { EUserRole } from 'src/common/dto/roles.enum';
+import { BusinessException } from 'src/common/exceptions/business.exception';
+import { isDuplicateKeyError } from 'src/common/utils/mongo-error.util';
 
 @Injectable()
 export class UsersRepository {
@@ -68,6 +70,10 @@ export class UsersRepository {
       });
       return true;
     } catch (error) {
+      // The unique publicId index (F-007) catches a concurrent duplicate.
+      if (isDuplicateKeyError(error)) {
+        throw new BusinessException('4090', 'User already exists');
+      }
       return false;
     }
   }
@@ -92,6 +98,10 @@ export class UsersRepository {
       });
       return true;
     } catch (error) {
+      // The unique publicId index (F-007) catches a concurrent duplicate.
+      if (isDuplicateKeyError(error)) {
+        throw new BusinessException('4090', 'User already exists');
+      }
       return false;
     }
   }

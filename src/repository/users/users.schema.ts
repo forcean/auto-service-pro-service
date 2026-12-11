@@ -57,3 +57,10 @@ export class UsersEntity {
 }
 
 export const UsersSchema = SchemaFactory.createForClass(UsersEntity);
+
+// F-007: the login id must be unique. Duplicates already in the data stop the
+// build; run scripts/indexes/2026-12-11-unique-indexes.mongosh.js first.
+UsersSchema.index(
+  { publicId: 1 },
+  { name: 'uniq_user_public_id', unique: true },
+);

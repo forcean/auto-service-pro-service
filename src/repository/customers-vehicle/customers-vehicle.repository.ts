@@ -18,6 +18,20 @@ import { SortCriterial } from 'src/common/pipes/parse-sort.pipe';
 /** Vehicles that have not been deleted; legacy rows lack the field. */
 export const ACTIVE_VEHICLE_FILTER = { isDeleted: { $ne: true } } as const;
 
+/**
+ * The stored form of a plate key (F-039): surrounding spaces removed and the
+ * province upper-cased, so lookups and the unique index agree.
+ */
+export function normalizePlateKey(
+  licensePlate: string,
+  province: string,
+): { licensePlate: string; province: string } {
+  return {
+    licensePlate: licensePlate.trim(),
+    province: province.trim().toUpperCase(),
+  };
+}
+
 @Injectable()
 export class CustomersVehicleRepository {
   constructor(
@@ -30,8 +44,7 @@ export class CustomersVehicleRepository {
     province: string,
   ): Promise<ICustomerVehicleRecord | null> {
     return this.CustomersVehicleEntity.findOne({
-      licensePlate: plate,
-      province: province,
+      ...normalizePlateKey(plate, province),
       ...ACTIVE_VEHICLE_FILTER,
     });
   }
@@ -39,7 +52,7 @@ export class CustomersVehicleRepository {
   async createCustomerVehicle(dto: customerVehicleDto, publicId: string) {
     return this.CustomersVehicleEntity.create({
       ...dto,
-      province: dto.province.toUpperCase(),
+      ...normalizePlateKey(dto.licensePlate, dto.province),
       status: dto.status.toUpperCase(),
       registrationDt: new Date(),
       createdBy: publicId,
@@ -55,14 +68,16 @@ export class CustomersVehicleRepository {
   ): Promise<ICustomerVehicleRecord | null> {
     return this.CustomersVehicleEntity.findOneAndUpdate(
       {
-        licensePlate: licensePlate,
-        province: province,
+        ...normalizePlateKey(licensePlate, province),
         ...ACTIVE_VEHICLE_FILTER,
       },
       {
         $set: {
           ...dto,
-          province: dto.province?.toUpperCase(),
+          ...(dto.licensePlate
+            ? { licensePlate: dto.licensePlate.trim() }
+            : {}),
+          province: dto.province?.trim().toUpperCase(),
           status: dto.status?.toUpperCase(),
           updatedBy: publicId,
           updatedDt: new Date(),

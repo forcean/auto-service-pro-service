@@ -127,6 +127,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Business impact:** Two accounts with one login id: login picks an arbitrary one.
 - **Technical impact:** Race-prone.
 - **Recommended solution:** Add a unique index on `publicId` (and on email if it must be unique). Check for existing duplicates before building the index.
+- **Status 2026-12-11:** FIXED in code (C3) for `publicId`: unique index `uniq_user_public_id`; a concurrent duplicate insert answers `4090` instead of "failed to create user". Email stays non-unique until the owner decides. **Before deploy:** run `scripts/indexes/2026-12-11-unique-indexes.mongosh.js` (dry run, then `APPLY = true`).
 - **Dependencies:** a data-cleanup script.
 - **Suggested tests:** Concurrent register with the same publicId: exactly one succeeds.
 
@@ -484,6 +485,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Business impact:** Duplicate car records split the service history.
 - **Technical impact:** Race-prone.
 - **Recommended solution:** Unique index on normalised `(licensePlate, province)`. Check for existing duplicates first. Decide on VIN uniqueness.
+- **Status 2026-12-11:** FIXED in code (C3). Unique index `uniq_active_vehicle_plate` on `(licensePlate, province)` for vehicles with `isDeleted: false`, so a deleted plate can be registered again (F-038). Plate keys are normalised on write and lookup (plate trimmed, province trimmed and upper-cased). A duplicate on create or update answers 409 (`4090`), the same as the existing pre-check, which now also uses HTTP 409. VIN stays non-unique until the owner decides. **Before deploy:** run `scripts/indexes/2026-12-11-unique-indexes.mongosh.js`: it reports duplicates (with the work-order count of each copy), and with `APPLY = true` backfills `isDeleted: false` on legacy rows, normalises plate keys and builds both indexes; it changes nothing while duplicates remain.
 - **Dependencies:** a data-cleanup script.
 - **Suggested tests:** Concurrent creates with the same plate: one succeeds.
 

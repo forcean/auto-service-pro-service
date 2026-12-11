@@ -175,3 +175,16 @@ export class CustomersVehicleEntity {
 export const CustomersVehicleSchema = SchemaFactory.createForClass(
   CustomersVehicleEntity,
 );
+
+// F-039: one active vehicle per plate and province. Deleted vehicles (F-038)
+// are left out so a plate can be registered again. Rows created before
+// isDeleted existed must be backfilled with isDeleted: false, and duplicates
+// removed, before the build: scripts/indexes/2026-12-11-unique-indexes.mongosh.js.
+CustomersVehicleSchema.index(
+  { licensePlate: 1, province: 1 },
+  {
+    name: 'uniq_active_vehicle_plate',
+    unique: true,
+    partialFilterExpression: { isDeleted: false },
+  },
+);
