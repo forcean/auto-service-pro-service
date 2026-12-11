@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, Types, Schema as MongooseSchema } from 'mongoose';
 import { CustomerEntity } from '../customer/customer.schema';
 import { InvoiceEntity } from '../invoice/invoice.schema';
 
@@ -10,7 +10,11 @@ export class CustomerCreditAllocation {
   @Prop({ required: true })
   invoiceNo!: string;
 
-  @Prop({ type: Types.ObjectId, ref: InvoiceEntity.name, required: true })
+  @Prop({
+    type: MongooseSchema.Types.ObjectId,
+    ref: InvoiceEntity.name,
+    required: true,
+  })
   invoiceId!: Types.ObjectId;
 
   @Prop({ required: true, min: 0.01 })
@@ -26,7 +30,7 @@ export class CustomerCreditAllocation {
 @Schema({ timestamps: true, collection: 'customer_credits' })
 export class CustomerCreditEntity {
   /** Operational branch assignment; unset for the current single-branch setup. */
-  @Prop({ type: Types.ObjectId, index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, index: true })
   branchId?: Types.ObjectId;
 
   @Prop({ type: String })
@@ -36,7 +40,7 @@ export class CustomerCreditEntity {
   creditNo!: string;
 
   @Prop({
-    type: Types.ObjectId,
+    type: MongooseSchema.Types.ObjectId,
     ref: CustomerEntity.name,
     required: true,
     index: true,

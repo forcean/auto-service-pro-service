@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, Types, Schema as MongooseSchema } from 'mongoose';
 import { WorkOrderEntity } from '../work-order/work-order.schema';
 import { CustomersVehicleEntity } from '../customers-vehicle/customers-vehicle.schema';
 import { InvoiceEntity } from '../invoice/invoice.schema';
@@ -16,11 +16,11 @@ export class ServiceHistoryItem {
 @Schema({ timestamps: true, collection: 'service_histories' })
 export class ServiceHistoryEntity {
   /** Operational branch assignment; unset for the current single-branch setup. */
-  @Prop({ type: Types.ObjectId, index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, index: true })
   branchId?: Types.ObjectId;
 
   @Prop({
-    type: Types.ObjectId,
+    type: MongooseSchema.Types.ObjectId,
     ref: WorkOrderEntity.name,
     required: true,
     unique: true,
@@ -28,7 +28,7 @@ export class ServiceHistoryEntity {
   workOrderId!: Types.ObjectId;
 
   @Prop({
-    type: Types.ObjectId,
+    type: MongooseSchema.Types.ObjectId,
     ref: CustomersVehicleEntity.name,
     required: true,
     index: true,
@@ -36,7 +36,7 @@ export class ServiceHistoryEntity {
   vehicleId!: Types.ObjectId;
 
   @Prop({
-    type: Types.ObjectId,
+    type: MongooseSchema.Types.ObjectId,
     ref: InvoiceEntity.name,
     index: true,
   })

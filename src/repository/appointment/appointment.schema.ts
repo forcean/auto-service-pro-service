@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, Types, Schema as MongooseSchema } from 'mongoose';
 
 export const APPOINTMENT_STATUSES = [
   'BOOKED',
@@ -36,7 +36,7 @@ export type AppointmentDocument = HydratedDocument<AppointmentEntity>;
 })
 export class AppointmentEntity {
   /** Operational branch assignment; unset for the current single-branch setup. */
-  @Prop({ type: Types.ObjectId, index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, index: true })
   branchId?: Types.ObjectId;
 
   @Prop({ required: true, trim: true })
@@ -102,10 +102,18 @@ export class AppointmentEntity {
   checkInAt?: Date;
 
   /** Links a reception appointment to the operational work order it produced. */
-  @Prop({ type: Types.ObjectId, ref: 'CustomersVehicleEntity', index: true })
+  @Prop({
+    type: MongooseSchema.Types.ObjectId,
+    ref: 'CustomersVehicleEntity',
+    index: true,
+  })
   vehicleId?: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'WorkOrderEntity', index: true })
+  @Prop({
+    type: MongooseSchema.Types.ObjectId,
+    ref: 'WorkOrderEntity',
+    index: true,
+  })
   workOrderId?: Types.ObjectId;
 
   @Prop({ trim: true, index: true })

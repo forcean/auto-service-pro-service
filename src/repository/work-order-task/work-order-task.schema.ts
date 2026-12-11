@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, Types, Schema as MongooseSchema } from 'mongoose';
 import {
   EAdditionalProblemStatus,
   ETaskBlockedReason,
@@ -17,7 +17,7 @@ export type WorkOrderTaskDocument = HydratedDocument<WorkOrderTaskEntity>;
 @Schema({ _id: false })
 export class MechanicItem {
   @Prop({
-    type: Types.ObjectId,
+    type: MongooseSchema.Types.ObjectId,
     ref: UsersEntity.name,
     required: true,
   })
@@ -36,7 +36,7 @@ export class AdditionalProblem {
   @Prop({ required: true, trim: true })
   description!: string;
 
-  @Prop({ type: Types.ObjectId, ref: 'QuotationEntity' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'QuotationEntity' })
   reportedAgainstQuotationId?: Types.ObjectId;
 
   @Prop({ required: true })
@@ -112,7 +112,7 @@ export const TaskAssignmentChangeSchema =
 })
 export class WorkOrderTaskEntity {
   /** Operational branch assignment; unset for the current single-branch setup. */
-  @Prop({ type: Types.ObjectId, index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, index: true })
   branchId?: Types.ObjectId;
 
   @Prop({

@@ -245,7 +245,7 @@ export class QuotationRepository {
       new Types.ObjectId(quotationId),
       {
         isLatest: false,
-        updatedBy: new Types.ObjectId(user.id),
+        updatedBy: user.publicId,
       },
       {
         new: true,
@@ -288,7 +288,7 @@ export class QuotationRepository {
   ) {
     return this.quotationEntity.findByIdAndUpdate(
       new Types.ObjectId(quotationId),
-      { isLatest: true, updatedBy: new Types.ObjectId(user.id) },
+      { isLatest: true, updatedBy: user.publicId },
       { new: true, session },
     );
   }

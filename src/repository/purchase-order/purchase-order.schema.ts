@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, Types, Schema as MongooseSchema } from 'mongoose';
 import { SupplierEntity } from '../supplier/supplier.schema';
 
 export type PurchaseOrderDocument = HydratedDocument<PurchaseOrderEntity>;
@@ -12,7 +12,7 @@ export type PurchaseOrderStatus =
 
 @Schema({ _id: false })
 export class PurchaseOrderLine {
-  @Prop({ type: Types.ObjectId, required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, required: true })
   productId!: Types.ObjectId;
 
   @Prop({ required: true })
@@ -51,7 +51,7 @@ export class PurchaseOrderReceipt {
   @Prop()
   idempotencyKey?: string;
 
-  @Prop({ type: Types.ObjectId, required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, required: true })
   productId!: Types.ObjectId;
 
   @Prop({ required: true, min: 1 })
@@ -83,14 +83,14 @@ export class PurchaseOrderPayment {
 @Schema({ collection: 'purchase_orders', timestamps: true })
 export class PurchaseOrderEntity {
   /** Operational branch assignment; unset for the current single-branch setup. */
-  @Prop({ type: Types.ObjectId, index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, index: true })
   branchId?: Types.ObjectId;
 
   @Prop({ required: true, unique: true, index: true })
   poNo!: string;
 
   @Prop({
-    type: Types.ObjectId,
+    type: MongooseSchema.Types.ObjectId,
     ref: SupplierEntity.name,
     required: true,
     index: true,

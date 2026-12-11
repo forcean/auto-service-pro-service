@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, Types, Schema as MongooseSchema } from 'mongoose';
 import {
   EApprovalMethod,
   ECustomerDecision,
@@ -7,7 +7,6 @@ import {
   EQuotationStatus,
 } from 'src/routes/quotation/enums/quotation.enum';
 import { ProductsEntity } from '../products/products.schema';
-import { UsersEntity } from '../users/users.schema';
 
 export type QuotationDocument = HydratedDocument<QuotationEntity>;
 @Schema({ _id: false })
@@ -20,7 +19,7 @@ export class QuotationItem {
   itemType!: EQuotationItemType;
 
   @Prop({
-    type: Types.ObjectId,
+    type: MongooseSchema.Types.ObjectId,
     ref: ProductsEntity.name,
   })
   productId?: Types.ObjectId;
@@ -78,11 +77,9 @@ export class ApprovalHistory {
   })
   method!: EApprovalMethod;
 
-  @Prop({
-    type: Types.ObjectId,
-    ref: UsersEntity.name,
-  })
-  approvedBy!: Types.ObjectId;
+  // Holds the acting user's publicId (free text), not an ObjectId ref.
+  @Prop({ type: String })
+  approvedBy!: string;
 
   @Prop({
     default: Date.now,
@@ -99,7 +96,7 @@ export class ApprovalHistory {
 })
 export class QuotationEntity {
   /** Operational branch assignment; unset for the current single-branch setup. */
-  @Prop({ type: Types.ObjectId, index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, index: true })
   branchId?: Types.ObjectId;
 
   @Prop({
@@ -110,7 +107,7 @@ export class QuotationEntity {
   quotationNo!: string;
 
   @Prop({
-    type: Types.ObjectId,
+    type: MongooseSchema.Types.ObjectId,
     ref: 'WorkOrderEntity',
     required: true,
     index: true,
@@ -136,7 +133,7 @@ export class QuotationEntity {
   })
   isLatest!: boolean;
 
-  @Prop({ type: Types.ObjectId })
+  @Prop({ type: MongooseSchema.Types.ObjectId })
   additionalProblemId?: Types.ObjectId;
 
   // Summary
@@ -204,17 +201,13 @@ export class QuotationEntity {
   })
   items!: QuotationItem[];
 
-  @Prop({
-    type: Types.ObjectId,
-    ref: 'User',
-  })
-  createdBy!: Types.ObjectId;
+  // Holds the acting user's publicId (free text), not an ObjectId ref.
+  @Prop({ type: String })
+  createdBy!: string;
 
-  @Prop({
-    type: Types.ObjectId,
-    ref: 'User',
-  })
-  updatedBy?: Types.ObjectId;
+  // Holds the acting user's publicId (free text), not an ObjectId ref.
+  @Prop({ type: String })
+  updatedBy?: string;
 
   @Prop({
     default: false,

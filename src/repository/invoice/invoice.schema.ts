@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, Types, Schema as MongooseSchema } from 'mongoose';
 import { WorkOrderEntity } from '../work-order/work-order.schema';
 import { QuotationEntity } from '../quotation/quotation.schema';
 import {
@@ -15,7 +15,7 @@ export class InvoiceItem {
   @Prop({ type: String, enum: EInvoiceItemType, required: true })
   itemType!: EInvoiceItemType;
 
-  @Prop({ type: Types.ObjectId, ref: 'ProductsEntity' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'ProductsEntity' })
   productId?: Types.ObjectId;
 
   @Prop()
@@ -177,19 +177,19 @@ export class AppliedCustomerCredit {
 @Schema({ timestamps: true, collection: 'invoices' })
 export class InvoiceEntity {
   /** Operational branch assignment; unset for the current single-branch setup. */
-  @Prop({ type: Types.ObjectId, index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, index: true })
   branchId?: Types.ObjectId;
 
   @Prop({ required: true, unique: true, index: true }) invoiceNo!: string;
   @Prop({
-    type: Types.ObjectId,
+    type: MongooseSchema.Types.ObjectId,
     ref: WorkOrderEntity.name,
     required: true,
   })
   workOrderId!: Types.ObjectId;
 
   @Prop({
-    type: Types.ObjectId,
+    type: MongooseSchema.Types.ObjectId,
     ref: QuotationEntity.name,
     required: true,
     index: true,

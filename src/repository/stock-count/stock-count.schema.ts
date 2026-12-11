@@ -1,12 +1,12 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, Types, Schema as MongooseSchema } from 'mongoose';
 
 export type StockCountDocument = HydratedDocument<StockCountEntity>;
 export type StockCountStatus = 'OPEN' | 'COMPLETED' | 'CANCELLED';
 
 @Schema({ _id: false })
 export class StockCountItem {
-  @Prop({ type: Types.ObjectId, required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, required: true })
   productId!: Types.ObjectId;
 
   @Prop({ required: true })
@@ -36,7 +36,7 @@ export class StockCountItem {
 
 @Schema({ collection: 'stock_counts', timestamps: true })
 export class StockCountEntity {
-  @Prop({ type: Types.ObjectId, index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, index: true })
   branchId?: Types.ObjectId;
 
   @Prop({ required: true, unique: true, index: true })

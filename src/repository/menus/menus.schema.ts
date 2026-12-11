@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, Types, Schema as MongooseSchema } from 'mongoose';
 
 export type MenuDocument = HydratedDocument<MenuEntity>;
 @Schema({ collection: 'menus' })
@@ -23,7 +23,7 @@ export class MenuEntity {
   activeFlag!: boolean;
 
   @Prop({
-    type: Types.ObjectId,
+    type: MongooseSchema.Types.ObjectId,
     ref: MenuEntity.name,
     default: null,
   })

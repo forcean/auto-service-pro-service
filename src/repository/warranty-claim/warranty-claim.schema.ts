@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, Types, Schema as MongooseSchema } from 'mongoose';
 
 import { WorkOrderEntity } from 'src/repository/work-order/work-order.schema';
 import { CustomersVehicleEntity } from 'src/repository/customers-vehicle/customers-vehicle.schema';
@@ -14,14 +14,14 @@ export type WarrantyClaimStatus = 'OPEN' | 'APPROVED' | 'REJECTED' | 'CLOSED';
 @Schema({ timestamps: true, collection: 'warranty_claims' })
 export class WarrantyClaimEntity {
   /** Operational branch assignment; unset for the current single-branch setup. */
-  @Prop({ type: Types.ObjectId, index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, index: true })
   branchId?: Types.ObjectId;
 
   @Prop({ required: true, unique: true, index: true })
   claimNo!: string;
 
   @Prop({
-    type: Types.ObjectId,
+    type: MongooseSchema.Types.ObjectId,
     ref: WorkOrderEntity.name,
     required: true,
     index: true,
@@ -32,7 +32,7 @@ export class WarrantyClaimEntity {
   originalWorkOrderNo!: string;
 
   @Prop({
-    type: Types.ObjectId,
+    type: MongooseSchema.Types.ObjectId,
     ref: CustomersVehicleEntity.name,
     required: true,
     index: true,
@@ -66,7 +66,7 @@ export class WarrantyClaimEntity {
   @Prop()
   followUpWorkOrderNo?: string;
 
-  @Prop({ type: Types.ObjectId, ref: WorkOrderEntity.name })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: WorkOrderEntity.name })
   followUpWorkOrderId?: Types.ObjectId;
 
   @Prop()

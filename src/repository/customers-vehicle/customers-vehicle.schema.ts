@@ -1,6 +1,6 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { EVehicleStatus } from 'src/routes/vehicles-management/enums/customers-vehicle.enum';
-import { Types } from 'mongoose';
+import { Types, Schema as MongooseSchema } from 'mongoose';
 import { CustomerEntity } from '../customer/customer.schema';
 
 export class Vehicle {
@@ -46,7 +46,7 @@ export class Vehicle {
 /** Who owned a vehicle at a point in time (F-040). */
 @Schema({ _id: false })
 export class VehicleOwnerSnapshot {
-  @Prop({ type: Types.ObjectId, ref: CustomerEntity.name })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: CustomerEntity.name })
   customerId?: Types.ObjectId;
 
   @Prop({ type: String })
@@ -94,7 +94,11 @@ export const OWNER_SNAPSHOT_FIELDS = [
 
 @Schema({ collection: 'customersVehicle' })
 export class CustomersVehicleEntity {
-  @Prop({ type: Types.ObjectId, ref: CustomerEntity.name, index: true })
+  @Prop({
+    type: MongooseSchema.Types.ObjectId,
+    ref: CustomerEntity.name,
+    index: true,
+  })
   customerId?: Types.ObjectId;
 
   @Prop({ required: true, type: String })

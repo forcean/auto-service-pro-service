@@ -1,6 +1,6 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, Types, Schema as MongooseSchema } from 'mongoose';
 import { EStockMovementType } from 'src/routes/stock-management/enums/stock.enum';
 import { ProductsEntity } from '../products/products.schema';
 
@@ -12,11 +12,11 @@ export type StockMovementDocument = HydratedDocument<StockMovementEntity>;
 })
 export class StockMovementEntity {
   /** Operational branch assignment; unset for the current single-branch setup. */
-  @Prop({ type: Types.ObjectId, index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, index: true })
   branchId?: Types.ObjectId;
 
   @Prop({
-    type: Types.ObjectId,
+    type: MongooseSchema.Types.ObjectId,
     ref: ProductsEntity.name,
     required: true,
     index: true,

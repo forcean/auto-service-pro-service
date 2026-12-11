@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, Types, Schema as MongooseSchema } from 'mongoose';
 
 export type DailyClosingDocument = HydratedDocument<DailyClosingEntity>;
 
@@ -7,7 +7,7 @@ export type DailyClosingDocument = HydratedDocument<DailyClosingEntity>;
 @Schema({ timestamps: true, collection: 'daily_closings' })
 export class DailyClosingEntity {
   /** Operational branch assignment; unset for the current single-branch setup. */
-  @Prop({ type: Types.ObjectId, index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, index: true })
   branchId?: Types.ObjectId;
 
   @Prop({ required: true, unique: true, index: true })

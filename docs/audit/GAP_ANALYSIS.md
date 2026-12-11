@@ -841,6 +841,22 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Recommended solution:** Declare these paths as `MongooseSchema.Types.ObjectId`. First run a migration that converts string values that are valid ObjectIds to ObjectId in every affected collection (dry run, report, then apply), because after the schema change Mongoose casts query values to ObjectId and would stop matching stored strings. Deploy migration and schema change together.
 - **Dependencies:** none (do before go-live).
 - **Suggested tests:** Turn the `it.failing` test in `stock-guards.int-spec.ts` into a normal test; add a schema test asserting no `Mixed` path whose name ends in `Id`.
+- **Status 2026-12-11:** FIXED in code; the data migration must still run before deploy.
+  - Every reference path is now `MongooseSchema.Types.ObjectId`: 60 paths in 20 collections. This includes `work_orders.invoiceId`, whose type had been commented out.
+  - Seven user audit fields hold the acting user's `publicId`, which is free text, not an ObjectId. Casting them would throw, so they are now `String`:
+    - `quotations.createdBy`, `quotations.updatedBy` and `quotations.approvalHistory.approvedBy`.
+    - `work_orders.createdBy` and `work_orders.updatedBy`.
+    - `part_issues.requestedBy` and `part_issues.issuedBy`.
+  - The work-order repository and two quotation writers that stored `user.id` now store `user.publicId`, like every other writer.
+  - Migration `scripts/migrations/2026-12-11-objectid-fields.mongosh.js`:
+    - Dry run by default; `APPLY = true` changes data. Stop the app before applying.
+    - Converts 24-hex strings, and embedded documents that have an `_id`, to ObjectId. Values it cannot convert are reported and left alone.
+    - Maps ObjectId audit values to the user's `publicId`.
+  - Tests:
+    - `src/repository/schema-types.spec.ts` fails on any Mixed path outside an allowlist of 6 free-form paths. It also checks that the script's path list matches the schemas, and runs the script against fake collections.
+    - The `it.failing` integration test is now a normal test.
+  - Readers were checked: id comparisons go through `toString()`/`String()`, and aggregates already use `$toString`/`$convert`.
+  - Still open: product `vehicles`/`media` arrays are Mixed because their classes have no schema. These are not ids, so they are left for a separate fix.
 
 ## Verified as COMPLETE (with evidence)
 

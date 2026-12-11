@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, Types, Schema as MongooseSchema } from 'mongoose';
 import { ProductsEntity } from '../products/products.schema';
 
 export type QuotationPresetDocument = HydratedDocument<QuotationPresetEntity>;
@@ -7,7 +7,7 @@ export type QuotationPresetDocument = HydratedDocument<QuotationPresetEntity>;
 @Schema({ _id: false })
 export class QuotationPresetItem {
   @Prop({
-    type: Types.ObjectId,
+    type: MongooseSchema.Types.ObjectId,
     ref: ProductsEntity.name,
     required: true,
   })

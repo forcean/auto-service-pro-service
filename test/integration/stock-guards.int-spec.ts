@@ -97,7 +97,7 @@ describe('stock guards on a real database', () => {
     expect(rejected).toEqual([expect.objectContaining({ resultCode: '4002' })]);
     const recorded = await db.connection
       .collection('stock_movements')
-      .find({ productId: productIdAsStored(productId) })
+      .find({ productId: new Types.ObjectId(productId) })
       .sort({ afterQty: 1 })
       .toArray();
     expect(recorded.map((m): unknown[] => [m.beforeQty, m.afterQty])).toEqual([
@@ -128,15 +128,13 @@ describe('stock guards on a real database', () => {
     await expect(
       db.connection
         .collection('stock_movements')
-        .countDocuments({ productId: productIdAsStored(productId) }),
+        .countDocuments({ productId: new Types.ObjectId(productId) }),
     ).resolves.toBe(0);
   });
 
-  // F-064: `type: Types.ObjectId` makes the path Mixed, so the string the
-  // service passes is stored as a string and ObjectId queries miss it. This
-  // test fails today (hence it.failing); it starts passing once the schemas
-  // use Schema.Types.ObjectId, and must then become a normal it().
-  it.failing('stores a movement productId as an ObjectId (F-064)', async () => {
+  // F-064: the service passes a string id; the schema must cast it, or
+  // ObjectId queries and $lookup joins miss the movement.
+  it('stores a movement productId as an ObjectId (F-064)', async () => {
     const productId = await createStock(1);
     await stockService().reserveStock(
       productId,
@@ -151,8 +149,3 @@ describe('stock guards on a real database', () => {
     ).resolves.toBe(1);
   });
 });
-
-/** Matches the product id whether it was stored as a string or an ObjectId. */
-function productIdAsStored(productId: string) {
-  return { $in: [productId, new Types.ObjectId(productId)] };
-}

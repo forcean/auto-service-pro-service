@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, Types, Schema as MongooseSchema } from 'mongoose';
 import { WorkOrderEntity } from '../work-order/work-order.schema';
 import {
   EPaymentMethod,
@@ -46,7 +46,7 @@ export class WorkOrderPaymentCreditTransfer {
   @Prop({ required: true, min: 0.01 })
   amount!: number;
 
-  @Prop({ type: Types.ObjectId, required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, required: true })
   customerId!: Types.ObjectId;
 
   @Prop({ required: true })
@@ -62,7 +62,7 @@ export class WorkOrderPaymentCreditTransfer {
 @Schema({ timestamps: true, collection: 'work_order_payments' })
 export class WorkOrderPaymentEntity {
   /** Operational branch assignment; unset for the current single-branch setup. */
-  @Prop({ type: Types.ObjectId, index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, index: true })
   branchId?: Types.ObjectId;
 
   @Prop({ required: true, unique: true, index: true })
@@ -72,7 +72,7 @@ export class WorkOrderPaymentEntity {
   idempotencyKey?: string;
 
   @Prop({
-    type: Types.ObjectId,
+    type: MongooseSchema.Types.ObjectId,
     ref: WorkOrderEntity.name,
     required: true,
     index: true,

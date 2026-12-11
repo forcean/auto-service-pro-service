@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, Types, Schema as MongooseSchema } from 'mongoose';
 import { CustomersVehicleEntity } from '../customers-vehicle/customers-vehicle.schema';
 
 export type VehicleDocumentDocument = HydratedDocument<VehicleDocumentEntity>;
@@ -7,7 +7,7 @@ export type VehicleDocumentDocument = HydratedDocument<VehicleDocumentEntity>;
 @Schema({ timestamps: true, collection: 'vehicle_documents' })
 export class VehicleDocumentEntity {
   @Prop({
-    type: Types.ObjectId,
+    type: MongooseSchema.Types.ObjectId,
     ref: CustomersVehicleEntity.name,
     required: true,
     index: true,

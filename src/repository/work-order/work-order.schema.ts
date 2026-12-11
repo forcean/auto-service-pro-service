@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, Types, Schema as MongooseSchema } from 'mongoose';
 import {
   EFuelLevel,
   EWorkOrderStatus,
@@ -60,7 +60,7 @@ export class CustomerContactLog {
 })
 export class WorkOrderEntity {
   /** Operational branch assignment; unset for the current single-branch setup. */
-  @Prop({ type: Types.ObjectId, index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, index: true })
   branchId?: Types.ObjectId;
 
   @Prop({
@@ -71,7 +71,7 @@ export class WorkOrderEntity {
   workOrderNo!: string;
 
   @Prop({
-    type: Types.ObjectId,
+    type: MongooseSchema.Types.ObjectId,
     ref: CustomersVehicleEntity.name,
     required: true,
     index: true,
@@ -87,7 +87,11 @@ export class WorkOrderEntity {
   ownerSnapshot?: VehicleOwnerSnapshot;
 
   /** Reception appointment that produced this job; absent for walk-ins/legacy jobs. */
-  @Prop({ type: Types.ObjectId, ref: 'AppointmentEntity', index: true })
+  @Prop({
+    type: MongooseSchema.Types.ObjectId,
+    ref: 'AppointmentEntity',
+    index: true,
+  })
   appointmentId?: Types.ObjectId;
 
   @Prop({
@@ -102,7 +106,11 @@ export class WorkOrderEntity {
   @Prop({ default: false, index: true })
   billingExempt!: boolean;
 
-  @Prop({ type: Types.ObjectId, ref: 'WarrantyClaimEntity', index: true })
+  @Prop({
+    type: MongooseSchema.Types.ObjectId,
+    ref: 'WarrantyClaimEntity',
+    index: true,
+  })
   warrantyClaimId?: Types.ObjectId;
 
   @Prop({
@@ -188,38 +196,34 @@ export class WorkOrderEntity {
   deliveredBy?: string;
 
   /** Reserved when a pickup is booked and retained when delivery is completed. */
-  @Prop({ type: Types.ObjectId, ref: 'AppointmentEntity' })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'AppointmentEntity' })
   pickupAppointmentId?: Types.ObjectId;
 
   @Prop({
-    type: Types.ObjectId,
+    type: MongooseSchema.Types.ObjectId,
     ref: 'QuotationEntity',
   })
   currentQuotationId?: Types.ObjectId;
 
   @Prop({
-    // type: Types.ObjectId,
-    // ref: 'Invoice',
+    type: MongooseSchema.Types.ObjectId,
+    ref: 'Invoice',
   })
   invoiceId?: Types.ObjectId;
 
   @Prop({
-    type: Types.ObjectId,
+    type: MongooseSchema.Types.ObjectId,
     ref: UsersEntity.name,
   })
   advisorId?: Types.ObjectId;
 
-  @Prop({
-    type: Types.ObjectId,
-    ref: UsersEntity.name,
-  })
-  createdBy!: Types.ObjectId;
+  // Holds the acting user's publicId (free text), not an ObjectId ref.
+  @Prop({ type: String })
+  createdBy!: string;
 
-  @Prop({
-    type: Types.ObjectId,
-    ref: UsersEntity.name,
-  })
-  updatedBy?: Types.ObjectId;
+  // Holds the acting user's publicId (free text), not an ObjectId ref.
+  @Prop({ type: String })
+  updatedBy?: string;
 
   @Prop({
     default: false,

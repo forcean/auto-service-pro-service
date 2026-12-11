@@ -113,7 +113,7 @@ export class WorkOrderRepository {
             : {}),
           vehicleId: new Types.ObjectId(payload.vehicleId),
           workOrderNo,
-          createdBy: user.id,
+          createdBy: user.publicId,
         },
       ],
       { session },
@@ -210,7 +210,7 @@ export class WorkOrderRepository {
     const payloadWithAdvisor = this.mapAdvisorPayload(payload);
     const update: Record<string, unknown> = {
       ...payloadWithAdvisor.$set,
-      updatedBy: user.id,
+      updatedBy: user.publicId,
       ...(payload.diagnosis !== undefined
         ? { diagnosisUpdatedAt: new Date(), diagnosisUpdatedBy: user.publicId }
         : {}),
@@ -258,7 +258,7 @@ export class WorkOrderRepository {
               ...(note?.trim() ? { note: note.trim() } : {}),
             },
           },
-          $set: { updatedBy: user.id },
+          $set: { updatedBy: user.publicId },
         },
         { new: true },
       )
@@ -275,7 +275,7 @@ export class WorkOrderRepository {
       id,
       {
         status,
-        updatedBy: user.id,
+        updatedBy: user.publicId,
       },
       { new: true, session },
     );
@@ -299,7 +299,7 @@ export class WorkOrderRepository {
         ...(pickupAppointmentId
           ? { pickupAppointmentId: new Types.ObjectId(pickupAppointmentId) }
           : {}),
-        updatedBy: user.id,
+        updatedBy: user.publicId,
       },
       { new: true, session },
     );
@@ -325,7 +325,7 @@ export class WorkOrderRepository {
         {
           $set: {
             pickupAppointmentId: new Types.ObjectId(pickupAppointmentId),
-            updatedBy: user.id,
+            updatedBy: user.publicId,
           },
         },
         { new: true, session },
@@ -348,7 +348,7 @@ export class WorkOrderRepository {
         },
         {
           $unset: { pickupAppointmentId: '' },
-          $set: { updatedBy: user.id },
+          $set: { updatedBy: user.publicId },
         },
         { new: true, session },
       )
@@ -382,7 +382,7 @@ export class WorkOrderRepository {
   ) {
     return this.model.findByIdAndUpdate(
       workOrderId,
-      { invoiceId: new Types.ObjectId(invoiceId), updatedBy: user.id },
+      { invoiceId: new Types.ObjectId(invoiceId), updatedBy: user.publicId },
       { new: true, session },
     );
   }

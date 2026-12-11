@@ -1,8 +1,7 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, Types, Schema as MongooseSchema } from 'mongoose';
 
 import { WorkOrderEntity } from '../work-order/work-order.schema';
-import { UsersEntity } from '../users/users.schema';
 import { ProductsEntity } from '../products/products.schema';
 import { QuotationEntity } from '../quotation/quotation.schema';
 import {
@@ -26,7 +25,7 @@ export type PartIssueDocument = HydratedDocument<PartIssueEntity>;
 export class PartIssueItem {
   [x: string]: any;
   @Prop({
-    type: Types.ObjectId,
+    type: MongooseSchema.Types.ObjectId,
     ref: ProductsEntity.name,
     required: true,
   })
@@ -89,7 +88,7 @@ export const PartIssueItemSchema = SchemaFactory.createForClass(PartIssueItem);
 })
 export class PartIssueEntity {
   /** Operational branch assignment; unset for the current single-branch setup. */
-  @Prop({ type: Types.ObjectId, index: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, index: true })
   branchId?: Types.ObjectId;
 
   @Prop({
@@ -113,7 +112,11 @@ export class PartIssueEntity {
   })
   taskNo!: string;
 
-  @Prop({ type: Types.ObjectId, ref: QuotationEntity.name, index: true })
+  @Prop({
+    type: MongooseSchema.Types.ObjectId,
+    ref: QuotationEntity.name,
+    index: true,
+  })
   quotationId?: Types.ObjectId;
 
   @Prop({ index: true })
@@ -135,11 +138,9 @@ export class PartIssueEntity {
   })
   status!: EPartIssueStatus;
 
-  @Prop({
-    type: Types.ObjectId,
-    ref: UsersEntity.name,
-  })
-  requestedBy?: Types.ObjectId;
+  // Holds the acting user's publicId (free text), not an ObjectId ref.
+  @Prop({ type: String })
+  requestedBy?: string;
 
   @Prop()
   requestedByName?: string;
@@ -147,11 +148,9 @@ export class PartIssueEntity {
   @Prop()
   requestedAt?: Date;
 
-  @Prop({
-    type: Types.ObjectId,
-    ref: UsersEntity.name,
-  })
-  issuedBy?: Types.ObjectId;
+  // Holds the acting user's publicId (free text), not an ObjectId ref.
+  @Prop({ type: String })
+  issuedBy?: string;
 
   @Prop()
   issuedByName?: string;
