@@ -176,6 +176,13 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Recommended solution:** Derive the HTTP status from the result code prefix (401x→401, 403x→403, 404x→404, 409x→409), keeping `resultCode` unchanged so the front end is not broken.
 - **Dependencies:** none (status-code change must be announced to front end).
 - **Suggested tests:** Role-denied request returns 403 and emits `security_access_denied`.
+- **Status 2026-12-11:** FIXED (C2). When the caller gives no status, `BusinessException` now derives one from the result code:
+  - 403x → 403, 404x → 404, 409x → 409.
+  - 4013 → 401. The rest of the 401x family stays 400, because 4011 and 4012 are also used for failed writes ("Failed to create user", "Failed to delete product"), and a 401 there would make the front end log the user out.
+  - Everything else stays 400, including the 500x "failed to …" codes. Whether those should be 500 is a separate decision.
+  - An explicit status still wins, and `resultCode` in the body is unchanged.
+  - **Front end:** these codes now arrive with non-400 statuses, so handlers that only expect 400 must also handle 401/403/404/409. Most affected: 4013 (110 call sites), 4040–4042 and 4090/4091.
+  - Tests: `src/common/exceptions/business.exception.spec.ts`.
 
 ### F-012 — Meaning of role `SO` is inconsistent
 - **Module:** Authorization / Business
