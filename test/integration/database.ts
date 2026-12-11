@@ -18,10 +18,26 @@ export interface TestDatabase {
   stop(): Promise<void>;
 }
 
+const START_ATTEMPTS = 3;
+
+/**
+ * mongodb-memory-server picks a free port and then starts mongod on it; on a
+ * busy machine another process can take the port in between ("Port ... already
+ * in use"). A new attempt picks a new port.
+ */
+async function startReplicaSet(attempt = 1): Promise<MongoMemoryReplSet> {
+  try {
+    return await MongoMemoryReplSet.create({
+      replSet: { count: 1, storageEngine: 'wiredTiger' },
+    });
+  } catch (error: unknown) {
+    if (attempt >= START_ATTEMPTS) throw error;
+    return startReplicaSet(attempt + 1);
+  }
+}
+
 export async function startTestDatabase(): Promise<TestDatabase> {
-  const replSet = await MongoMemoryReplSet.create({
-    replSet: { count: 1, storageEngine: 'wiredTiger' },
-  });
+  const replSet = await startReplicaSet();
   const module = await Test.createTestingModule({
     imports: [
       MongooseModule.forRoot(replSet.getUri('autoservice_test'), {
