@@ -19,11 +19,14 @@ import {
 } from 'src/common/response/response.decorator';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { readCookie } from 'src/common/utils/cookie.util';
+import { Public } from 'src/common/auth/public.decorator';
 import {
   AUTH_THROTTLE_TTL_MS,
   LOGIN_THROTTLE_LIMIT,
 } from './constants/auth.constant';
 // recheck ของข้างใน func ทั้งหมด
+// Login, refresh and revoke run without a valid access token.
+@Public()
 @Controller('auth')
 @UseGuards(ThrottlerGuard)
 export class AuthController {

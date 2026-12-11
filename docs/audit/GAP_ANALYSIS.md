@@ -160,6 +160,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Business impact:** One forgotten check exposes data. Role responsibilities can't be audited from one place.
 - **Technical impact:** Duplicated role lists. Permission strings and role lists can disagree.
 - **Recommended solution:** Make authentication default-deny (a global guard requiring `authUser`, with an explicit `@Public()` for auth routes). Standardise on one mechanism (permission strings from `policies`) and keep service-level checks only for resource ownership rules.
+- **Status 2026-12-11:** PARTIAL. Authentication is default-deny: a global `AuthenticationGuard` (before `PermissionsGuard`) answers 401 with resultCode `4013` when no session user exists, and `@Public()` opens a route. Only `POST /auth/login`, `/auth/refresh` and `/auth/revoke` are public; `src/common/auth/public-routes.spec.ts` scans every controller and fails on any other public route. Still open: one authorization mechanism (role lists in services remain).
 - **Dependencies:** F-009, F-011, F-012.
 - **Suggested tests:** A test that boots the app and calls every route without a cookie: all except `/auth/login`, `/auth/refresh` return 401.
 
