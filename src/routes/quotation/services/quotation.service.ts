@@ -1,4 +1,4 @@
-import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import { ClientSession, Connection, Types } from 'mongoose';
 import { EDocumentType } from 'src/common/enums/document-type.enum';
 import { BusinessException } from 'src/common/exceptions/business.exception';
@@ -38,6 +38,8 @@ const CURRENT_VAT_RATE_PERCENT = 7;
 
 @Injectable()
 export class QuotationService {
+  private readonly logger = new Logger(QuotationService.name);
+
   constructor(
     @InjectConnection('autoservice')
     private readonly connection: Connection,
@@ -124,7 +126,9 @@ export class QuotationService {
     } catch (error) {
       await session.abortTransaction();
 
-      console.error(`[QuotationService.createQuotation]`, error);
+      this.logger.error(
+        `Error creating quotation: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      );
 
       throw error;
     } finally {

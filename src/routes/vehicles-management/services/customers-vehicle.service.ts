@@ -1,4 +1,4 @@
-import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import {
   customerVehicleDto,
   getVehiclesWithPaginationDto,
@@ -31,6 +31,8 @@ import { ICustomerVehicleRecord } from '../interfaces/vehicles-record.interface'
 
 @Injectable()
 export class CustomersVehicleService {
+  private readonly logger = new Logger(CustomersVehicleService.name);
+
   constructor(
     @Inject(CustomersVehicleRepository)
     private readonly customersVehicleRepository: CustomersVehicleRepository,
@@ -81,7 +83,7 @@ export class CustomersVehicleService {
         throw new BusinessException('4011', 'Failed to create vehicle');
       }
     } catch (error) {
-      console.error(
+      this.logger.error(
         `Error creating product vehicles: ${error instanceof Error ? error.message : 'Unknown error'}`,
       );
       throw error;
@@ -105,7 +107,7 @@ export class CustomersVehicleService {
 
       return getVehicle;
     } catch (error) {
-      console.error(
+      this.logger.error(
         `Error getting customer vehicle: ${error instanceof Error ? error.message : 'Unknown error'}`,
       );
       throw error;
@@ -155,7 +157,7 @@ export class CustomersVehicleService {
 
       return updatedVehicle;
     } catch (error) {
-      console.error(
+      this.logger.error(
         `Error getting customer vehicle: ${error instanceof Error ? error.message : 'Unknown error'}`,
       );
       throw error;
@@ -210,7 +212,7 @@ export class CustomersVehicleService {
 
       return result;
     } catch (error) {
-      console.error(
+      this.logger.error(
         `Error getting customer vehicle: ${error instanceof Error ? error.message : 'Unknown error'}`,
       );
       throw error;

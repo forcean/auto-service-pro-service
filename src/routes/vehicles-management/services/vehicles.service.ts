@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
 import { ClientSession, Connection, Types } from 'mongoose';
 import { BusinessException } from 'src/common/exceptions/business.exception';
@@ -17,6 +17,8 @@ import { EUserRole } from 'src/common/dto/roles.enum';
 
 @Injectable()
 export class VehiclesService {
+  private readonly logger = new Logger(VehiclesService.name);
+
   constructor(
     @Inject(VehiclesRepository)
     private readonly vehiclesRepository: VehiclesRepository,
@@ -56,7 +58,7 @@ export class VehiclesService {
         throw new BusinessException('4040', 'Failed to create vehicle');
       }
     } catch (error) {
-      console.error(
+      this.logger.error(
         `Error creating product vehicles: ${error instanceof Error ? error.message : 'Unknown error'}`,
       );
       throw error;
@@ -515,7 +517,7 @@ export class VehiclesService {
         return result;
       }
     } catch (error) {
-      console.error(
+      this.logger.error(
         `Error getting product vehicles: ${error instanceof Error ? error.message : 'Unknown error'}`,
       );
       throw error;

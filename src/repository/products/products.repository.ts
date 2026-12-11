@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { ClientSession, FilterQuery, Model, Types } from 'mongoose';
 import { ProductsEntity } from './products.schema';
 import { InjectModel } from '@nestjs/mongoose';
@@ -18,6 +18,8 @@ import { StockEntity } from '../stock/stock.schema';
 
 @Injectable()
 export class ProductsRepository {
+  private readonly logger = new Logger(ProductsRepository.name);
+
   constructor(
     @InjectModel(ProductsEntity.name, 'autoservice')
     private readonly productsEntity: Model<ProductsEntity>,
@@ -117,7 +119,9 @@ export class ProductsRepository {
 
       return mapMongoId(created.toObject());
     } catch (error) {
-      console.error('Error created product', error);
+      this.logger.error(
+        `Error creating product: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      );
       throw error;
     }
   }
@@ -228,7 +232,9 @@ export class ProductsRepository {
 
       return result.modifiedCount > 0;
     } catch (error) {
-      console.error('Error deleting product', error);
+      this.logger.error(
+        `Error deleting product: ${error instanceof Error ? error.message : 'Unknown error'}`,
+      );
       return false;
     }
   }

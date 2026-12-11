@@ -1,4 +1,4 @@
-import { HttpStatus, Inject, Injectable } from '@nestjs/common';
+import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
 import { WorkOrderRepository } from 'src/repository/work-order/work-order.repository';
 import { AuthUser } from 'src/types/user.type';
@@ -68,6 +68,8 @@ const OPEN_PART_ISSUE_STATUSES: ReadonlySet<string> = new Set([
 
 @Injectable()
 export class WorkOrderService {
+  private readonly logger = new Logger(WorkOrderService.name);
+
   constructor(
     @Inject(WorkOrderRepository)
     private readonly workOrderRepository: WorkOrderRepository,
@@ -635,7 +637,7 @@ export class WorkOrderService {
       );
       return { ...result, data };
     } catch (error) {
-      console.error(
+      this.logger.error(
         `Error getting customer vehicle: ${error instanceof Error ? error.message : 'Unknown error'}`,
       );
       throw error;

@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   createProductBrandDto,
   createProductCategoryDto,
@@ -35,6 +35,8 @@ import { EUserRole } from 'src/common/dto/roles.enum';
 
 @Injectable()
 export class ProductsService {
+  private readonly logger = new Logger(ProductsService.name);
+
   constructor(
     @Inject(ProductsRepository)
     private readonly productsRepository: ProductsRepository,
@@ -143,7 +145,7 @@ export class ProductsService {
       return createProduct;
     } catch (error) {
       await session.abortTransaction();
-      console.error(
+      this.logger.error(
         `Error creating product: ${error instanceof Error ? error.message : 'Unknown error'}`,
       );
       throw error;
@@ -179,7 +181,7 @@ export class ProductsService {
         throw new BusinessException('4012', 'Failed to delete product');
       }
     } catch (error) {
-      console.error(
+      this.logger.error(
         `Error deleting product: ${error instanceof Error ? error.message : 'Unknown error'}`,
       );
       throw error;
@@ -198,7 +200,7 @@ export class ProductsService {
       const tree = await this.buildTree(getCategories);
       return { categories: tree };
     } catch (error) {
-      console.error(
+      this.logger.error(
         `Error getting product categories: ${error instanceof Error ? error.message : 'Unknown error'}`,
       );
       throw error;
@@ -361,7 +363,7 @@ export class ProductsService {
         })),
       };
     } catch (error) {
-      console.error(
+      this.logger.error(
         `Error getting product brands: ${error instanceof Error ? error.message : 'Unknown error'}`,
       );
       throw error;
@@ -451,7 +453,7 @@ export class ProductsService {
         })),
       };
     } catch (error) {
-      console.error(
+      this.logger.error(
         `Error getting product vehicles by brand: ${error instanceof Error ? error.message : 'Unknown error'}`,
       );
       throw error;
@@ -477,7 +479,7 @@ export class ProductsService {
         })),
       };
     } catch (error) {
-      console.error(
+      this.logger.error(
         `Error getting product vehicles by brand: ${error instanceof Error ? error.message : 'Unknown error'}`,
       );
       throw error;
@@ -563,7 +565,7 @@ export class ProductsService {
         throw new BusinessException('4040', 'Failed to update product');
       }
     } catch (error) {
-      console.error(
+      this.logger.error(
         `Error updating product: ${error instanceof Error ? error.message : 'Unknown error'}`,
       );
       throw error;
@@ -594,7 +596,7 @@ export class ProductsService {
         ),
       };
     } catch (error) {
-      console.error(
+      this.logger.error(
         `Error getting customer vehicle: ${error instanceof Error ? error.message : 'Unknown error'}`,
       );
       throw error;
@@ -649,7 +651,7 @@ export class ProductsService {
         })),
       };
     } catch (error) {
-      console.error(
+      this.logger.error(
         `Error getting product detail: ${
           error instanceof Error ? error.message : 'Unknown error'
         }`,

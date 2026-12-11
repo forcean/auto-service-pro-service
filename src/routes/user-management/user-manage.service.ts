@@ -1,4 +1,4 @@
-import { Injectable, Inject } from '@nestjs/common';
+import { Injectable, Inject, Logger } from '@nestjs/common';
 import { UsersRepository } from 'src/repository/users/users.repository';
 import { registerDto, updateUserDto } from './dtos/user-manage.dto';
 import * as bcrypt from 'bcrypt';
@@ -22,6 +22,8 @@ const OWNER_MANAGED_ROLES: ReadonlySet<string> = new Set([
 
 @Injectable()
 export class UserManageService {
+  private readonly logger = new Logger(UserManageService.name);
+
   constructor(
     @Inject(PoliciesRepository)
     private readonly policiesRepository: PoliciesRepository,
@@ -81,7 +83,7 @@ export class UserManageService {
         );
       }
     } catch (error) {
-      console.log(
+      this.logger.error(
         `Error creating user: ${error instanceof Error ? error.message : 'Unknown error'}`,
       );
       throw error;
@@ -136,7 +138,7 @@ export class UserManageService {
         throw new BusinessException('4011', 'Failed to create user');
       }
     } catch (error) {
-      console.log(
+      this.logger.error(
         `Failed to create system owner: ${error instanceof Error ? error.message : 'Unknown error'}`,
       );
       throw error;
@@ -249,7 +251,7 @@ export class UserManageService {
         })),
       };
     } catch (error) {
-      console.log(
+      this.logger.error(
         `Get user failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
       );
       throw error;
@@ -313,9 +315,8 @@ export class UserManageService {
         throw new BusinessException('4011', 'Failed to update user');
       }
     } catch (error) {
-      console.log(
-        'Error updating user:',
-        error instanceof Error ? error.message : 'Unknown error',
+      this.logger.error(
+        `Error updating user: ${error instanceof Error ? error.message : 'Unknown error'}`,
       );
       throw error;
     }
@@ -344,7 +345,7 @@ export class UserManageService {
         updatedBy: user.updatedBy,
       };
     } catch (error) {
-      console.log(
+      this.logger.error(
         `Get user failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
       );
       throw error;
@@ -377,7 +378,7 @@ export class UserManageService {
         updatedBy: user.updatedBy,
       };
     } catch (error) {
-      console.log(
+      this.logger.error(
         `Get current user profile failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
       );
       throw error;
@@ -416,7 +417,7 @@ export class UserManageService {
         throw new BusinessException('4011', 'Failed to reset password');
       }
     } catch (error) {
-      console.log(
+      this.logger.error(
         `Reset password failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
       );
       throw error;
@@ -447,7 +448,7 @@ export class UserManageService {
         throw new BusinessException('4011', 'Failed to update user permission');
       }
     } catch (error) {
-      console.log(
+      this.logger.error(
         `Update user permission failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
       );
       throw error;
