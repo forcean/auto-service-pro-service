@@ -113,6 +113,9 @@ describe('BillingService work-order payments', () => {
       reverseSource: jest.fn().mockResolvedValue({}),
       getTaxInvoiceProfileForDocument: jest.fn().mockResolvedValue(null),
     };
+    const usersRepository = {
+      findDisplayNamesByPublicIds: jest.fn().mockResolvedValue(new Map()),
+    };
     const service = new BillingService(
       connection as any,
       invoiceRepository as any,
@@ -127,6 +130,7 @@ describe('BillingService work-order payments', () => {
       customerCreditRepository as any,
       customerRepository as any,
       accountingService as any,
+      usersRepository as any,
     );
     return {
       service,
@@ -143,8 +147,48 @@ describe('BillingService work-order payments', () => {
       customerCreditRepository,
       customerRepository,
       accountingService,
+      usersRepository,
     };
   };
+
+  it('lists invoice audit events newest first with the actor name', async () => {
+    const { service, invoiceRepository, usersRepository } = createService();
+    invoiceRepository.findById.mockResolvedValue({
+      _id: 'inv-1',
+      auditEvents: [
+        { action: 'ISSUED', performedBy: 'u-1', occurredAt: new Date('2026-12-01T09:00:00Z') },
+        { action: 'PAYMENT_RECEIVED', performedBy: 'u-2', occurredAt: new Date('2026-12-02T09:00:00Z') },
+        { action: 'REFUNDED', performedBy: 'u-1', occurredAt: new Date('2026-12-03T09:00:00Z') },
+        { action: 'PREPAYMENT_APPLIED', occurredAt: new Date('2026-12-01T09:00:01Z') },
+      ],
+    });
+    usersRepository.findDisplayNamesByPublicIds.mockResolvedValue(
+      new Map([['u-1', 'สมชาย ใจดี']]),
+    );
+
+    const events = await service.getAuditEvents('inv-1');
+
+    expect(usersRepository.findDisplayNamesByPublicIds).toHaveBeenCalledTimes(1);
+    expect(usersRepository.findDisplayNamesByPublicIds).toHaveBeenCalledWith(['u-1', 'u-2']);
+    expect(events.map((event) => event.action)).toEqual([
+      'REFUNDED',
+      'PAYMENT_RECEIVED',
+      'PREPAYMENT_APPLIED',
+      'ISSUED',
+    ]);
+    expect(events[0].performedByName).toBe('สมชาย ใจดี');
+    expect(events[1].performedByName).toBeUndefined();
+    expect(events[2].performedByName).toBeUndefined();
+  });
+
+  it('refuses audit events for an unknown invoice', async () => {
+    const { service, invoiceRepository } = createService();
+    invoiceRepository.findById.mockResolvedValue(null);
+
+    await expect(service.getAuditEvents('missing')).rejects.toMatchObject({
+      resultCode: '4040',
+    });
+  });
 
   it('replays an invoice payment without writing a second payment', async () => {
     const { service, invoiceRepository } = createService();
@@ -534,6 +578,41 @@ describe('BillingService work-order payments', () => {
       'PM-INVOICE',
     ]);
     expect(result.data[0].source).toBe('PREPAYMENT');
+  });
+
+  it('names who received each payment, looking all receivers up at once', async () => {
+    const {
+      service,
+      invoiceRepository,
+      workOrderPaymentRepository,
+      usersRepository,
+    } = createService();
+    invoiceRepository.findPaymentsPaginated.mockResolvedValue({
+      total: 2,
+      data: [
+        { paymentNo: 'PM-1', receivedBy: 'u-1', paidAt: new Date('2026-09-20T10:00:00Z') },
+        { paymentNo: 'PM-2', receivedBy: 'u-gone', paidAt: new Date('2026-09-19T10:00:00Z') },
+      ],
+    });
+    workOrderPaymentRepository.findPaymentsPaginated.mockResolvedValue({
+      total: 1,
+      data: [
+        { paymentNo: 'PM-3', source: 'PREPAYMENT', receivedBy: 'u-1', paidAt: new Date('2026-09-18T10:00:00Z') },
+      ],
+    });
+    usersRepository.findDisplayNamesByPublicIds.mockResolvedValue(
+      new Map([['u-1', 'สมหญิง รับเงิน']]),
+    );
+
+    const result = await service.listPayments({ page: 1, limit: 10 } as any);
+
+    expect(usersRepository.findDisplayNamesByPublicIds).toHaveBeenCalledTimes(1);
+    expect(usersRepository.findDisplayNamesByPublicIds).toHaveBeenCalledWith(['u-1', 'u-gone']);
+    expect(result.data.map((item: any) => item.receivedByName)).toEqual([
+      'สมหญิง รับเงิน',
+      undefined,
+      'สมหญิง รับเงิน',
+    ]);
   });
 
   it('adds work-order prepayments to payment summary totals and methods', async () => {

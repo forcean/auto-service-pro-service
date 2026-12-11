@@ -203,6 +203,28 @@ export class UsersRepository {
     return updateResult.modifiedCount > 0;
   }
 
+  /**
+   * Display names ("firstname lastname") for the given publicIds, read in one
+   * query. Ids without a user or without a name are left out of the map.
+   */
+  async findDisplayNamesByPublicIds(
+    publicIds: readonly string[],
+  ): Promise<Map<string, string>> {
+    if (publicIds.length === 0) return new Map();
+    const users = await this.usersEntity
+      .find(
+        { publicId: { $in: publicIds } },
+        { _id: 0, publicId: 1, firstname: 1, lastname: 1 },
+      )
+      .lean<Pick<UsersEntity, 'publicId' | 'firstname' | 'lastname'>[]>();
+    const names = new Map<string, string>();
+    for (const user of users) {
+      const name = [user.firstname, user.lastname].filter(Boolean).join(' ');
+      if (name) names.set(user.publicId, name);
+    }
+    return names;
+  }
+
   async getUsersByIds(userIds: string[]) {
     return await this.usersEntity.find({
       _id: { $in: userIds },

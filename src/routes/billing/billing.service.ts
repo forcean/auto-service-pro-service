@@ -16,6 +16,8 @@ import { ServiceHistoryRepository } from 'src/repository/service-history/service
 import { WorkOrderPaymentRepository } from 'src/repository/work-order-payment/work-order-payment.repository';
 import { CustomerCreditRepository } from 'src/repository/customer-credit/customer-credit.repository';
 import { CustomerRepository } from 'src/repository/customer/customer.repository';
+import { UsersRepository } from 'src/repository/users/users.repository';
+import { InvoiceAuditEvent } from 'src/repository/invoice/invoice.schema';
 import { AuthUser } from 'src/types/user.type';
 import { QuotationService } from '../quotation/services/quotation.service';
 import { WorkOrderService } from '../work-order/services/work-order.service';
@@ -57,6 +59,11 @@ import { JournalLine } from 'src/repository/accounting/accounting.schema';
 type ReceiptPrintSize = 'a4' | '80mm' | '58mm';
 
 /** The invoice fields that void and refund checks rely on. */
+/** An invoice audit event with the actor's name for display. */
+export interface IInvoiceAuditEventView extends InvoiceAuditEvent {
+  performedByName?: string;
+}
+
 export interface IBillingInvoice {
   _id: { toString(): string };
   invoiceNo: string;
@@ -107,6 +114,8 @@ export class BillingService {
     private readonly customerRepository: CustomerRepository,
     @Inject(AccountingService)
     private readonly accountingService: AccountingService,
+    @Inject(UsersRepository)
+    private readonly usersRepository: UsersRepository,
   ) {}
 
   async createInvoice(workOrderId: string, user: AuthUser) {
@@ -1343,12 +1352,24 @@ export class BillingService {
     return history;
   }
 
-  async getAuditEvents(invoiceId: string) {
-    const invoice: any = await this.getInvoice(invoiceId);
-    return [...(invoice.auditEvents ?? [])].sort(
-      (a: any, b: any) =>
+  /** Newest first, each with the name of the user who did it. */
+  async getAuditEvents(invoiceId: string): Promise<IInvoiceAuditEventView[]> {
+    const invoice = await this.getInvoice(invoiceId);
+    const events = [...(invoice.auditEvents ?? [])].sort(
+      (a, b) =>
         new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime(),
     );
+    const performerIds = [
+      ...new Set(events.map((event) => event.performedBy).filter(isPresent)),
+    ];
+    const names =
+      await this.usersRepository.findDisplayNamesByPublicIds(performerIds);
+    return events.map((event) => ({
+      ...event,
+      performedByName: event.performedBy
+        ? names.get(event.performedBy)
+        : undefined,
+    }));
   }
 
   async listPayments(query: PaymentListQueryDto) {
@@ -1384,8 +1405,27 @@ export class BillingService {
       limit: pagination.limit,
       total,
       totalPages: Math.ceil(total / pagination.limit),
-      data,
+      data: await this.withReceiverNames(data),
     };
+  }
+
+  /** Adds receivedByName to each payment, resolving every receiver in one query. */
+  private async withReceiverNames<T extends { receivedBy?: string }>(
+    payments: T[],
+  ): Promise<Array<T & { receivedByName?: string }>> {
+    const receiverIds = [
+      ...new Set(
+        payments.map((payment) => payment.receivedBy).filter(isPresent),
+      ),
+    ];
+    const names =
+      await this.usersRepository.findDisplayNamesByPublicIds(receiverIds);
+    return payments.map((payment) => ({
+      ...payment,
+      receivedByName: payment.receivedBy
+        ? names.get(payment.receivedBy)
+        : undefined,
+    }));
   }
 
   async getPaymentSummary(query: PaymentListQueryDto) {
@@ -2205,4 +2245,8 @@ export class BillingService {
   </body>
 </html>`;
   }
+}
+
+function isPresent(value: string | undefined): value is string {
+  return Boolean(value);
 }
