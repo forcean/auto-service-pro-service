@@ -560,6 +560,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Technical impact:** Inconsistent catalogue.
 - **Recommended solution:** Block if stock quantity or reserved > 0, or if open quotations or part issues reference the product.
 - **Dependencies:** none.
+- **Status 2026-12-14:** FIXED (B9). `deleteProduct` returns 409 (`4091`) while the stock record has quantity or reserved > 0, while the latest live quotation (not rejected, expired or cancelled) of an open work order lists the product, or while a part issue in REQUESTED, PARTIAL or RESERVED lists it. Tests: `products.service.spec.ts`, `test/integration/product-references.int-spec.ts`.
 - **Suggested tests:** Delete a product with quantity 5: 409.
 
 ## API and validation

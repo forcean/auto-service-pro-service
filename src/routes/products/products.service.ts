@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import {
   createProductBrandDto,
   createProductCategoryDto,
@@ -32,6 +32,10 @@ import { CreateStockDto } from '../stock-management/dtos/stock-management.dto';
 import { Types } from 'mongoose';
 import { SortCriterial } from 'src/common/pipes/parse-sort.pipe';
 import { EUserRole } from 'src/common/dto/roles.enum';
+import { StocksRepository } from 'src/repository/stock/stock.repository';
+import { QuotationRepository } from 'src/repository/quotation/quotation.repository';
+import { PartIssueRepository } from 'src/repository/part-issue/part-issue.repository';
+import { WorkOrderRepository } from 'src/repository/work-order/work-order.repository';
 
 @Injectable()
 export class ProductsService {
@@ -54,6 +58,14 @@ export class ProductsService {
     private readonly vehicleModelsRepository: VehicleModelsRepository,
     @Inject(StockManagementService)
     private readonly stockManagementService: StockManagementService,
+    @Inject(StocksRepository)
+    private readonly stocksRepository: StocksRepository,
+    @Inject(QuotationRepository)
+    private readonly quotationRepository: QuotationRepository,
+    @Inject(PartIssueRepository)
+    private readonly partIssueRepository: PartIssueRepository,
+    @Inject(WorkOrderRepository)
+    private readonly workOrderRepository: WorkOrderRepository,
   ) {}
 
   async createProduct(dto: createProductDto, authUser: AuthUser) {
@@ -172,6 +184,8 @@ export class ProductsService {
         throw new BusinessException('4040', 'Product not found');
       }
 
+      await this.assertProductNotInUse(getProduct.id);
+
       const deleteProduct = await this.productsRepository.deleteProductBySku(
         skuId,
         authUser,
@@ -185,6 +199,39 @@ export class ProductsService {
         `Error deleting product: ${error instanceof Error ? error.message : 'Unknown error'}`,
       );
       throw error;
+    }
+  }
+
+  /**
+   * Refuses to delete a product that still has stock or a reservation, or
+   * that an open quotation or part issue lists (F-043).
+   */
+  private async assertProductNotInUse(productId: string): Promise<void> {
+    const stock = await this.stocksRepository.getByProductId(productId);
+    if (stock && (stock.quantity > 0 || stock.reserved > 0)) {
+      throw new BusinessException(
+        '4091',
+        'Product still has stock or reservations and cannot be deleted',
+        HttpStatus.CONFLICT,
+      );
+    }
+
+    const quotedOn =
+      await this.quotationRepository.findWorkOrderIdsQuotingProduct(productId);
+    if (await this.workOrderRepository.hasOpenWorkOrder(quotedOn)) {
+      throw new BusinessException(
+        '4091',
+        'Product is on an open quotation and cannot be deleted',
+        HttpStatus.CONFLICT,
+      );
+    }
+
+    if (await this.partIssueRepository.hasOpenIssueForProduct(productId)) {
+      throw new BusinessException(
+        '4091',
+        'Product is on an open part issue and cannot be deleted',
+        HttpStatus.CONFLICT,
+      );
     }
   }
 

@@ -216,6 +216,27 @@ export class QuotationRepository {
     return result.modifiedCount;
   }
 
+  /**
+   * Work orders whose latest live quotation (not rejected, expired or
+   * cancelled) lists the product (F-043).
+   */
+  async findWorkOrderIdsQuotingProduct(
+    productId: string,
+  ): Promise<Types.ObjectId[]> {
+    return this.quotationEntity.distinct('workOrderId', {
+      'items.productId': new Types.ObjectId(productId),
+      isLatest: true,
+      isDeleted: false,
+      status: {
+        $nin: [
+          EQuotationStatus.REJECTED,
+          EQuotationStatus.EXPIRED,
+          EQuotationStatus.CANCELLED,
+        ],
+      },
+    });
+  }
+
   async expireQuotation(session?: ClientSession) {
     return this.quotationEntity.updateMany(
       {

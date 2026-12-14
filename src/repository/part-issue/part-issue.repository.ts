@@ -239,6 +239,22 @@ export class PartIssueRepository {
   /**
    * Soft Delete
    */
+  /** True when a part issue that is not finished lists the product (F-043). */
+  async hasOpenIssueForProduct(productId: string): Promise<boolean> {
+    const found = await this.partIssueEntity.exists({
+      'items.productId': new Types.ObjectId(productId),
+      isDeleted: false,
+      status: {
+        $in: [
+          EPartIssueStatus.REQUESTED,
+          EPartIssueStatus.PARTIAL,
+          EPartIssueStatus.RESERVED,
+        ],
+      },
+    });
+    return found !== null;
+  }
+
   async softDelete(issueNo: string, user: AuthUser, session?: ClientSession) {
     return this.partIssueEntity.findOneAndUpdate(
       {

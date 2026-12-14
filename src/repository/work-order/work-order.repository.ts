@@ -195,6 +195,19 @@ export class WorkOrderRepository {
     return workOrder?.workOrderNo ?? null;
   }
 
+  /** True when any of the given work orders is still open. */
+  async hasOpenWorkOrder(ids: Types.ObjectId[]): Promise<boolean> {
+    if (!ids.length) {
+      return false;
+    }
+    const found = await this.model.exists({
+      _id: { $in: ids },
+      isDeleted: false,
+      status: { $in: [...OPEN_WORK_ORDER_STATUSES] },
+    });
+    return found !== null;
+  }
+
   async exists(workOrderNo: string) {
     return this.model.exists({
       workOrderNo,
