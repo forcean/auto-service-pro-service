@@ -55,9 +55,7 @@ export class StocksRepository {
         ? new Types.ObjectId(payload.warehouseId)
         : null,
       createdBy: authUser.publicId,
-      createdDt: new Date(),
       updatedBy: authUser.publicId,
-      updatedDt: new Date(),
       isDeleted: false,
     });
 
@@ -263,9 +261,8 @@ export class StocksRepository {
     const [data, total] = await Promise.all([
       this.stockModel
         .find(query)
-        .sort({
-          updatedDt: -1,
-        })
+        // Newest change first; _id keeps pages stable on equal times (F-017).
+        .sort({ updatedAt: -1, _id: -1 })
         .skip(skip)
         .limit(limit)
         .lean()
@@ -327,7 +324,6 @@ export class StocksRepository {
         $set: {
           ...updateData,
           updatedBy: authUser.publicId,
-          updatedDt: new Date(),
         },
       },
       { session },
@@ -350,7 +346,6 @@ export class StocksRepository {
           deletedBy: authUser.publicId,
           deletedDt: new Date(),
           updatedBy: authUser.publicId,
-          updatedDt: new Date(),
         },
       },
     );
@@ -368,7 +363,6 @@ export class StocksRepository {
         $set: {
           isDeleted: false,
           updatedBy: authUser.publicId,
-          updatedDt: new Date(),
         },
         $unset: {
           deletedBy: 1,
@@ -476,7 +470,6 @@ export class StocksRepository {
           $set: {
             quantity,
             updatedBy: authUser.publicId,
-            updatedDt: new Date(),
           },
         },
         { new: false, session, projection: { quantity: 1, reserved: 1 } },
@@ -500,7 +493,7 @@ export class StocksRepository {
         },
         {
           $inc: change,
-          $set: { updatedBy: authUser.publicId, updatedDt: new Date() },
+          $set: { updatedBy: authUser.publicId },
         },
         { new: true, session, projection: { quantity: 1, reserved: 1 } },
       )

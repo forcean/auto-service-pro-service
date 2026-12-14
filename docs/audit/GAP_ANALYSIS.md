@@ -242,6 +242,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Technical impact:** Dead writes.
 - **Recommended solution:** Sort by `updatedAt`. Remove the `updatedDt` writes.
 - **Dependencies:** none.
+- **Status 2026-12-14:** FIXED (D-4). `getStocks` sorts by `updatedAt` (with `_id` as tie-break). The dead `updatedDt` and `createdDt` writes are removed from `stock.repository.ts`; Mongoose timestamps keep `createdAt`/`updatedAt`. Tests: `test/integration/stock-list-order.int-spec.ts`.
 - **Suggested tests:** The most recently changed stock appears first.
 
 ## Part issue
