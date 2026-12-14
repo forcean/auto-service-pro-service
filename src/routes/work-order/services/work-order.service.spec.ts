@@ -826,6 +826,7 @@ describe('WorkOrderService cancel and delete (F-023, F-022)', () => {
     );
     expect(mocks.workOrders.updateStatus).toHaveBeenCalledWith(
       'wo-id',
+      EWorkOrderStatus.IN_PROGRESS,
       EWorkOrderStatus.CANCELLED,
       user,
       expect.anything(),
@@ -931,5 +932,63 @@ describe('WorkOrderService cancel and delete (F-023, F-022)', () => {
     });
     expect(mocks.workOrders.softDeleteByWorkOrderNo).not.toHaveBeenCalled();
     expect(mocks.stock.releaseReservation).not.toHaveBeenCalled();
+  });
+});
+
+describe('WorkOrderService conditional status write (F-024)', () => {
+  const buildService = (updateResult: unknown) => {
+    const workOrderRepository = {
+      updateStatus: jest.fn().mockResolvedValue(updateResult),
+    };
+    const vehicles = { updateStatusById: jest.fn().mockResolvedValue(true) };
+    const service = new WorkOrderService(
+      workOrderRepository as any,
+      {} as any,
+      { hasPendingAdditionalProblems: jest.fn() } as any,
+      {} as any,
+      vehicles as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+    );
+    jest.spyOn(service, 'getWorkOrderByNo').mockResolvedValue({
+      _id: 'wo-id',
+      workOrderNo: 'WO-1',
+      status: EWorkOrderStatus.REWORK,
+      vehicleId: 'vehicle-id',
+    } as any);
+    return { service, workOrderRepository };
+  };
+
+  it('writes only over the status it validated', async () => {
+    const { service, workOrderRepository } = buildService({
+      status: EWorkOrderStatus.HOLD,
+    });
+
+    await service.updateStatus('WO-1', EWorkOrderStatus.HOLD, {
+      publicId: 'staff-1',
+    } as any);
+
+    expect(workOrderRepository.updateStatus).toHaveBeenCalledWith(
+      'wo-id',
+      EWorkOrderStatus.REWORK,
+      EWorkOrderStatus.HOLD,
+      expect.anything(),
+      undefined,
+    );
+  });
+
+  it('answers 409 when another request changed the status first', async () => {
+    const { service } = buildService(null);
+
+    await expect(
+      service.updateStatus('WO-1', EWorkOrderStatus.HOLD, {
+        publicId: 'staff-1',
+      } as any),
+    ).rejects.toMatchObject({ resultCode: '4090', status: 409 });
   });
 });

@@ -447,17 +447,12 @@ export class WorkOrderService {
       }
       const workOrder = await this.workOrderRepository.updateStatus(
         foundWorkOrder._id.toString(),
+        foundWorkOrder.status,
         status,
         user,
         session,
       );
-
-      if (!workOrder) {
-        throw new BusinessException(
-          '5003',
-          'Failed to update work order status',
-        );
-      }
+      if (!workOrder) throw this.statusChanged(workOrderNo);
 
       await this.syncVehicleStatus(
         this.getVehicleId(foundWorkOrder.vehicleId),
@@ -604,6 +599,15 @@ export class WorkOrderService {
         'Payments were recorded for this work order; cancel it instead of deleting',
       );
     }
+  }
+
+  /** Another request changed the status after it was read (F-024). */
+  private statusChanged(workOrderNo: string): BusinessException {
+    return new BusinessException(
+      '4090',
+      `Work order ${workOrderNo} status changed; refresh and retry`,
+      HttpStatus.CONFLICT,
+    );
   }
 
   private deleteBlocked(message: string): BusinessException {
@@ -1085,13 +1089,12 @@ export class WorkOrderService {
 
     const result = await this.workOrderRepository.updateStatus(
       workOrder._id.toString(),
+      workOrder.status,
       EWorkOrderStatus.CANCELLED,
       user,
       session,
     );
-    if (!result) {
-      throw new BusinessException('5003', 'Failed to cancel work order');
-    }
+    if (!result) throw this.statusChanged(workOrderNo);
     await this.syncVehicleStatus(
       this.getVehicleId(workOrder.vehicleId),
       EWorkOrderStatus.CANCELLED,

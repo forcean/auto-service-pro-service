@@ -326,6 +326,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Technical impact:** Race condition.
 - **Recommended solution:** Filter on `{ _id, status: currentStatus }` and treat a null result as 409.
 - **Dependencies:** none.
+- **Status 2026-12-14:** FIXED (C8). `WorkOrderRepository.updateStatus` writes with the filter `{ _id, status: <status the caller validated>, isDeleted: false }`; status changes and cancellations answer 4090 (HTTP 409) "Work order <no> status changed; refresh and retry" when another request changed it first. Tests: `work-order.service.spec.ts`, `test/integration/work-order-status.int-spec.ts`.
 - **Suggested tests:** Two concurrent transitions from the same state: one gets 409.
 
 ### F-025 — Work-order creation can leave an orphan record

@@ -265,14 +265,20 @@ export class WorkOrderRepository {
       .lean();
   }
 
+  /**
+   * Writes the new status only while the work order still has the status
+   * the caller validated (F-024). Returns null when another request changed
+   * it first.
+   */
   async updateStatus(
     id: string,
+    fromStatus: EWorkOrderStatus,
     status: EWorkOrderStatus,
     user: AuthUser,
     session?: ClientSession,
   ) {
-    return this.model.findByIdAndUpdate(
-      id,
+    return this.model.findOneAndUpdate(
+      { _id: new Types.ObjectId(id), status: fromStatus, isDeleted: false },
       {
         status,
         updatedBy: user.publicId,
