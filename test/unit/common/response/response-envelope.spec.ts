@@ -53,7 +53,7 @@ describe('Response envelope (F-045)', () => {
 
   afterAll(() => app.close());
 
-  it('spells resultStatus correctly on success and keeps the old spelling for now', async () => {
+  it('spells resultStatus correctly on success and drops the old misspelling', async () => {
     const res = await request(app.getHttpServer())
       .get('/envelope/ok')
       .expect(200);
@@ -62,10 +62,10 @@ describe('Response envelope (F-045)', () => {
       expect.objectContaining({
         resultCode: '2000',
         resultStatus: 'Success',
-        resultSatatus: 'Success',
         resultData: { value: 1 },
       }),
     );
+    expect(res.body).not.toHaveProperty('resultSatatus');
   });
 
   it('sends resultCode as a string for a plain HTTP error', async () => {

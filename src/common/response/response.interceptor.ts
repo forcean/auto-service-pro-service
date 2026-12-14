@@ -15,8 +15,6 @@ import { map } from 'rxjs/operators';
 export interface BaseResponse<T> {
   resultCode: string;
   resultStatus: 'Success';
-  /** @deprecated Misspelling of resultStatus; remove once clients read resultStatus (F-045). */
-  resultSatatus: 'Success';
   developerMessage: string;
   resultData: T;
 }
@@ -45,8 +43,6 @@ export class ResponseInterceptor<T>
         return {
           resultCode,
           resultStatus: 'Success',
-          /** @deprecated Misspelled; kept for one release so old clients keep working (F-045). */
-          resultSatatus: 'Success',
           developerMessage,
           resultData,
         };

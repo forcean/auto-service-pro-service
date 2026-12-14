@@ -601,7 +601,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Technical impact:** API contract inconsistency.
 - **Recommended solution:** Announce, then emit both spellings for one release, then remove the typo. Standardise `resultCode` as a string.
 - **Dependencies:** front end.
-- **Status 2026-12-14:** PARTIAL. Success responses now carry `resultStatus: 'Success'` and still the misspelled `resultSatatus` for one release; error `resultCode` is always a string (HTTP errors send the status as a string, e.g. `"403"`). The client no longer declares the misspelling. Still open: remove `resultSatatus` once no client reads it. Tests: `response-envelope.spec.ts`.
+- **Status 2026-12-14:** DONE. Success responses carry only `resultStatus: 'Success'`; the misspelled `resultSatatus` is removed. Error `resultCode` is always a string (HTTP errors send the status as a string, e.g. `"403"`). Tests: `response-envelope.spec.ts`.
 - **Suggested tests:** Contract test on both envelopes.
 
 ### F-046 — No API documentation, versioning or REST naming conventions
