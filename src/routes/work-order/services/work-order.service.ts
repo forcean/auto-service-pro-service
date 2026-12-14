@@ -380,7 +380,7 @@ export class WorkOrderService {
     ) {
       throw new BusinessException(
         '4001',
-        'Advisor must be an active admin, manager, or service officer',
+        'Advisor must be an active admin, manager or system owner',
       );
     }
   }

@@ -1038,3 +1038,45 @@ describe('WorkOrderService list progress (F-058)', () => {
     ]);
   });
 });
+
+describe('WorkOrderService advisor rule (F-012)', () => {
+  const serviceWithAdvisor = (advisor: unknown) => {
+    const users = { getUserById: jest.fn().mockResolvedValue(advisor) };
+    const unused = {} as any;
+    const service = new WorkOrderService(
+      unused,
+      unused,
+      unused,
+      unused,
+      unused,
+      unused,
+      unused,
+      unused,
+      users as any,
+      unused,
+      unused,
+      unused,
+    );
+    return (id: string) =>
+      (
+        service as unknown as {
+          validateAdvisor: (advisorId?: string) => Promise<void>;
+        }
+      ).validateAdvisor(id);
+  };
+
+  it('accepts an active system owner as advisor', async () => {
+    const validate = serviceWithAdvisor({ role: 'SO', activeFlag: true });
+    await expect(validate('so-id')).resolves.toBeUndefined();
+  });
+
+  it('names system owner, not service officer, when refusing', async () => {
+    const validate = serviceWithAdvisor({ role: 'MEC', activeFlag: true });
+    await expect(validate('mec-id')).rejects.toMatchObject({
+      response: {
+        developerMessage:
+          'Advisor must be an active admin, manager or system owner',
+      },
+    });
+  });
+});

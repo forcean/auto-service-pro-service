@@ -193,6 +193,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Technical impact:** Every role list that includes `SO` must be re-reviewed once this is decided.
 - **Recommended solution:** Owner decides. If both roles are needed, add a distinct code (for example `SVO` for service officer) and keep `SO` for system owner.
 - **Dependencies:** F-005, F-010, ROLE_PERMISSION_MATRIX.md.
+- **Status 2026-12-14:** FIXED. D1 settled the meaning (SO = System Owner); the last "service officer" wording, in `validateAdvisor`, now reads "Advisor must be an active admin, manager or system owner". The rule itself is unchanged. Test: `work-order.service.spec.ts`.
 - **Suggested tests:** Covered by the role matrix tests after the decision.
 
 ## Inventory
