@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { QuotationService } from './services/quotation.service';
+import { QuotationExpiryScheduler } from './services/quotation-expiry.scheduler';
 import { QuotationController } from './quotation.controller';
 import { RepositoryModule } from 'src/repository/repository.module';
 import { DocumentNoService } from 'src/common/services/document-no.service';
@@ -8,7 +9,7 @@ import { ProductsModule } from '../products/products.module';
 
 @Module({
   imports: [RepositoryModule, WorkOrderModule, ProductsModule],
-  providers: [QuotationService, DocumentNoService],
+  providers: [QuotationService, DocumentNoService, QuotationExpiryScheduler],
   controllers: [QuotationController],
   exports: [QuotationService],
 })
