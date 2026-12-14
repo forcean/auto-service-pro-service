@@ -17,6 +17,12 @@ No load testing was performed (no running database was available). Items below c
 | 9 | Platform overview runs 13 `countDocuments` in parallel | `platform-admin.controller.ts:79-98` | SO-only, low frequency. Acceptable. Use `estimatedDocumentCount` for unfiltered totals. | Optional |
 | 10 | Operations dashboard aggregates daily ranges | `src/repository/operations/operations.repository.ts` | Uses date ranges. Needs `createdAt`/`paidAt` indexes, which partly exist. | Verify with `explain()` |
 
+**Status 2026-12-14:**
+- #1 fixed (D-1, F-044).
+- #2 fixed (D-2, F-058): the list loads tasks for the whole page in one query; the ready-to-invoice list batches its lookups.
+- #5 fixed (D-3): `work_orders` gets `{checkInDate: -1}`, `{status: 1, checkInDate: -1}` and `{vehicleId: 1, checkInDate: -1}`, and `quotations` gets `{workOrderId: 1, isLatest: 1}`. `checkInDate` replaces the suggested `updatedAt` because the list and vehicle pages sort on it. The `token` lookups were already indexed. Vehicle history now matches `vehicleId` directly; the old `$expr` fallback for string and embedded ids forced a collection scan, and the ObjectId migration converts those rows. `test/integration/query-indexes.int-spec.ts` checks the plans with `explain()`.
+- #6 fixed (C11): per-route sort whitelist.
+
 ## Concurrency and `Promise.all`
 
 - `Promise.all` is used only for **independent reads** (list + count, dashboard aggregates, platform counts). This is safe and no change is needed.

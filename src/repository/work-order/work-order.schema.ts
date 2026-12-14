@@ -243,6 +243,12 @@ export const WorkOrderSchema = SchemaFactory.createForClass(WorkOrderEntity);
 
 WorkOrderSchema.index({ createdAt: -1 });
 
+// D-3: the hot reads. The list filters by status and sorts by checkInDate
+// (its default order); vehicle pages read one vehicle's history newest first.
+WorkOrderSchema.index({ checkInDate: -1 });
+WorkOrderSchema.index({ status: 1, checkInDate: -1 });
+WorkOrderSchema.index({ vehicleId: 1, checkInDate: -1 });
+
 // Owner decision D10: a vehicle may have only one open work order. The index
 // makes concurrent creations for the same vehicle fail instead of both
 // succeeding. `$in` in a partial filter needs MongoDB 6.0 or newer.

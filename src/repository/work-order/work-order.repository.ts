@@ -556,41 +556,10 @@ export class WorkOrderRepository {
         // Older work orders may not have the soft-delete flag. Treat missing
         // values as active so completed jobs remain visible on vehicle pages.
         isDeleted: { $ne: true },
-        // New work orders store an ObjectId. Keep legacy string/object-shaped
-        // relations readable so completed jobs remain visible on vehicle pages.
-        $or: [
-          { vehicleId: normalizedVehicleId },
-          {
-            $expr: {
-              $eq: [
-                {
-                  $convert: {
-                    input: '$vehicleId',
-                    to: 'string',
-                    onError: null,
-                    onNull: null,
-                  },
-                },
-                vehicleId,
-              ],
-            },
-          },
-          {
-            $expr: {
-              $eq: [
-                {
-                  $convert: {
-                    input: '$vehicleId._id',
-                    to: 'string',
-                    onError: null,
-                    onNull: null,
-                  },
-                },
-                vehicleId,
-              ],
-            },
-          },
-        ],
+        // Legacy string and embedded-document vehicleIds are converted by
+        // scripts/migrations/2026-12-11-objectid-fields.mongosh.js, so a plain
+        // match is enough and can use the { vehicleId, checkInDate } index.
+        vehicleId: normalizedVehicleId,
       })
       .populate({
         path: 'advisorId',

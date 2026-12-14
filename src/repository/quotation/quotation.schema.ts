@@ -223,3 +223,5 @@ export const QuotationSchema = SchemaFactory.createForClass(QuotationEntity);
 QuotationSchema.index({ version: 1 });
 QuotationSchema.index({ isLatest: 1 });
 QuotationSchema.index({ createdAt: -1 });
+// D-3: the latest quotation of a work order.
+QuotationSchema.index({ workOrderId: 1, isLatest: 1 });
