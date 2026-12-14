@@ -69,6 +69,42 @@ export class InvoiceRepository {
       .lean();
   }
 
+  /**
+   * Non-void invoices of several work orders, matched by id or by number as
+   * findByWorkOrderId and findByWorkOrderNo do one at a time (F-058).
+   */
+  async findActiveByWorkOrders(
+    workOrders: ReadonlyArray<{
+      _id: { toString(): string };
+      workOrderNo: string;
+    }>,
+  ) {
+    if (!workOrders.length) {
+      return [];
+    }
+    return this.model
+      .find({
+        $or: [
+          {
+            workOrderId: {
+              $in: workOrders.map(
+                (workOrder) => new Types.ObjectId(workOrder._id.toString()),
+              ),
+            },
+          },
+          {
+            workOrderNo: {
+              $in: workOrders.map((workOrder) => workOrder.workOrderNo),
+            },
+          },
+        ],
+        isDeleted: false,
+        status: { $ne: EInvoiceStatus.VOID },
+      })
+      .select('workOrderId workOrderNo')
+      .lean();
+  }
+
   async findVoidedByWorkOrderId(workOrderId: string, session?: ClientSession) {
     return this.model
       .findOne({

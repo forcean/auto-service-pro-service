@@ -774,6 +774,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Technical impact:** —
 - **Recommended solution:** Batch task loading with `$in` (one query per page). Move print rendering to a separate provider. Type financial records.
 - **Dependencies:** F-044.
+- **Status 2026-12-14:** PARTIAL (D-2). N+1 removed: the work-order list loads tasks for the whole page in one `$in` query, and `getReadyToInvoiceWorkOrders` loads invoices, tasks, quotations and part issues once for the whole list (4 queries in parallel, not 4 per work order). Still open: `findBillingCandidates` returns every COMPLETED/READY_DELIVERY work order ever, including invoiced ones, so the list grows without bound; print rendering and `any` in billing (F3, F5). Tests: `billing.service.spec.ts`, `work-order.service.spec.ts`, `test/integration/billing-batch-lookups.int-spec.ts`.
 - **Suggested tests:** Work-order list issues ≤ 3 queries per page.
 
 ### F-059 — No-op try/catch wrappers and console logging

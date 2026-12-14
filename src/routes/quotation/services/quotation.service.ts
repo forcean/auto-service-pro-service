@@ -344,6 +344,19 @@ export class QuotationService {
     }
   }
 
+  /** Quotation records keyed by id; ids that are not found are left out. */
+  async getQuotationsByIds(
+    ids: readonly string[],
+  ): Promise<Map<string, IQuotationRecord>> {
+    const quotations = await this.quotationRepository.getQuotationsByIds(ids);
+    return new Map(
+      quotations.map((quotation) => [
+        quotation._id.toString(),
+        QuotationMapper.toRecord(quotation),
+      ]),
+    );
+  }
+
   async updateQuotationStatus(id: string, status: string, user: AuthUser) {
     try {
       // if (status) { เช็คว่าห้าม update status นี้ถ้าเป็น

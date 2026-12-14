@@ -185,6 +185,7 @@ describe('WorkOrderService mechanic work order filter', () => {
     };
     const tasks = {
       getAssignedWorkOrderNos: jest.fn().mockResolvedValue(['WO-1', 'WO-2']),
+      getByWorkOrderNos: jest.fn().mockResolvedValue([]),
     };
     const service = new WorkOrderService(
       orders as any,
@@ -990,5 +991,50 @@ describe('WorkOrderService conditional status write (F-024)', () => {
         publicId: 'staff-1',
       } as any),
     ).rejects.toMatchObject({ resultCode: '4090', status: 409 });
+  });
+});
+
+describe('WorkOrderService list progress (F-058)', () => {
+  it('loads tasks for the whole page in one query', async () => {
+    const orders = {
+      findAllWithPaginated: jest.fn().mockResolvedValue({
+        data: [{ workOrderNo: 'WO-1' }, { workOrderNo: 'WO-2' }],
+        total: 2,
+      }),
+    };
+    const tasks = {
+      getByWorkOrderNo: jest.fn(),
+      getByWorkOrderNos: jest.fn().mockResolvedValue([
+        { workOrderNo: 'WO-1', status: 'FINISHED', progress: 100 },
+        { workOrderNo: 'WO-1', status: 'IN_PROGRESS', progress: 0 },
+      ]),
+    };
+    const service = new WorkOrderService(
+      orders as any,
+      {} as any,
+      tasks as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+    );
+
+    const result = await service.getWorkOrdersWithPagination(
+      { page: 1, limit: 10 } as any,
+      null as any,
+      { role: 'ADM' } as any,
+    );
+
+    expect(tasks.getByWorkOrderNos).toHaveBeenCalledTimes(1);
+    expect(tasks.getByWorkOrderNos).toHaveBeenCalledWith(['WO-1', 'WO-2']);
+    expect(tasks.getByWorkOrderNo).not.toHaveBeenCalled();
+    expect(result.data.map((row) => row.taskSummary.totalTasks)).toEqual([
+      2, 0,
+    ]);
   });
 });

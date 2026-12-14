@@ -947,59 +947,80 @@ export class BillingService {
     return this.invoiceRepository.getSummary();
   }
 
+  /**
+   * Billing candidates with what blocks each from invoicing. Invoices,
+   * tasks, quotations and part issues are loaded once for the whole list,
+   * not once per work order (F-058).
+   */
   async getReadyToInvoiceWorkOrders() {
     const workOrders: any[] =
       await this.workOrderRepository.findBillingCandidates();
-    return Promise.all(
-      workOrders.map(async (workOrder) => {
-        const blockers: string[] = [];
-        if (await this.findInvoiceForWorkOrder(workOrder)) {
-          blockers.push('INVOICE_ALREADY_EXISTS');
-        }
-        const tasks: any[] = await this.taskService.getTasksByWorkOrderNo(
-          workOrder.workOrderNo,
-        );
-        const billingTasks = getActiveRequiredExecutionTasks(tasks);
-        if (!tasks.length) blockers.push('NO_TASKS');
-        else if (
-          !billingTasks.length ||
-          billingTasks.some((task) => task.status !== ETaskStatus.FINISHED)
-        ) {
-          blockers.push('TASKS_NOT_FINISHED');
-        }
+    if (!workOrders.length) {
+      return [];
+    }
+    const workOrderNos = workOrders.map((workOrder) => workOrder.workOrderNo);
+    const quotationIds = workOrders
+      .map((workOrder) => workOrder.currentQuotationId?.toString())
+      .filter((id): id is string => Boolean(id));
 
-        if (!workOrder.currentQuotationId) {
-          blockers.push('NO_QUOTATION');
+    const [invoices, tasks, quotations, issues] = await Promise.all([
+      this.invoiceRepository.findActiveByWorkOrders(workOrders),
+      this.taskService.getTasksByWorkOrderNos(workOrderNos),
+      this.quotationService.getQuotationsByIds(quotationIds),
+      this.partIssueRepository.getPartIssuesByWorkOrderNos(workOrderNos),
+    ]);
+
+    const invoicedIds = new Set(
+      invoices.map((invoice) => invoice.workOrderId?.toString()),
+    );
+    const invoicedNos = new Set(invoices.map((invoice) => invoice.workOrderNo));
+    const tasksByNo = groupBy(tasks, (task) => task.workOrderNo);
+    const issuesByNo = groupBy(issues, (issue) => issue.workOrderNo);
+
+    return workOrders.map((workOrder) => {
+      const blockers: string[] = [];
+      if (
+        invoicedIds.has(workOrder._id.toString()) ||
+        invoicedNos.has(workOrder.workOrderNo)
+      ) {
+        blockers.push('INVOICE_ALREADY_EXISTS');
+      }
+      const workOrderTasks: any[] = tasksByNo.get(workOrder.workOrderNo) ?? [];
+      const billingTasks = getActiveRequiredExecutionTasks(workOrderTasks);
+      if (!workOrderTasks.length) blockers.push('NO_TASKS');
+      else if (
+        !billingTasks.length ||
+        billingTasks.some((task) => task.status !== ETaskStatus.FINISHED)
+      ) {
+        blockers.push('TASKS_NOT_FINISHED');
+      }
+
+      if (!workOrder.currentQuotationId) {
+        blockers.push('NO_QUOTATION');
+      } else {
+        const quotation = quotations.get(
+          workOrder.currentQuotationId.toString(),
+        );
+        if (!quotation) {
+          blockers.push('QUOTATION_NOT_FOUND');
+        } else if (quotation.status !== EQuotationStatus.APPROVED) {
+          blockers.push('QUOTATION_NOT_APPROVED');
         } else {
-          try {
-            const quotation: any = await this.quotationService.getQuotationById(
-              workOrder.currentQuotationId.toString(),
-            );
-            if (quotation.status !== EQuotationStatus.APPROVED) {
-              blockers.push('QUOTATION_NOT_APPROVED');
-            } else {
-              const issues: any[] =
-                await this.partIssueRepository.getPartIssueByWorkOrderNo(
-                  workOrder.workOrderNo,
-                );
-              if (hasUnresolvedPartIssues(issues)) {
-                blockers.push('PART_ISSUES_PENDING');
-              } else if (!this.hasMatchingIssuedParts(issues, quotation)) {
-                blockers.push('PART_ISSUES_DO_NOT_MATCH_QUOTATION');
-              }
-            }
-          } catch {
-            blockers.push('QUOTATION_NOT_FOUND');
+          const workOrderIssues = issuesByNo.get(workOrder.workOrderNo) ?? [];
+          if (hasUnresolvedPartIssues(workOrderIssues)) {
+            blockers.push('PART_ISSUES_PENDING');
+          } else if (!this.hasMatchingIssuedParts(workOrderIssues, quotation)) {
+            blockers.push('PART_ISSUES_DO_NOT_MATCH_QUOTATION');
           }
         }
-        return {
-          ...workOrder,
-          vehicle: workOrder.vehicleId,
-          canCreateInvoice: blockers.length === 0,
-          blockers,
-        };
-      }),
-    );
+      }
+      return {
+        ...workOrder,
+        vehicle: workOrder.vehicleId,
+        canCreateInvoice: blockers.length === 0,
+        blockers,
+      };
+    });
   }
 
   /**
@@ -2250,4 +2271,14 @@ export class BillingService {
 
 function isPresent(value: string | undefined): value is string {
   return Boolean(value);
+}
+
+function groupBy<T>(items: readonly T[], key: (item: T) => string) {
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    const group = groups.get(key(item)) ?? [];
+    group.push(item);
+    groups.set(key(item), group);
+  }
+  return groups;
 }

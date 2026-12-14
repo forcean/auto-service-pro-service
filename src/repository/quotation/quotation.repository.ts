@@ -66,6 +66,23 @@ export class QuotationRepository {
       .lean();
   }
 
+  /** Several quotations by id, loaded as getQuotationById loads one (F-058). */
+  async getQuotationsByIds(ids: readonly string[]) {
+    if (!ids.length) {
+      return [];
+    }
+    return this.quotationEntity
+      .find({
+        _id: { $in: ids.map((id) => new Types.ObjectId(id)) },
+        isDeleted: false,
+      })
+      .populate({
+        path: 'workOrderId',
+        select: 'workOrderNo vehicleId advisorId status',
+      })
+      .lean();
+  }
+
   async getByQuotationNo(quotationNo: string, session?: ClientSession) {
     return this.quotationEntity
       .findOne({ quotationNo, isDeleted: false })

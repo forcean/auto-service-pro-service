@@ -122,6 +122,21 @@ export class PartIssueRepository {
       .session(session ?? null);
   }
 
+  /** Part issues of several work orders in one query, newest first (F-058). */
+  async getPartIssuesByWorkOrderNos(workOrderNos: readonly string[]) {
+    if (!workOrderNos.length) {
+      return [];
+    }
+    return this.partIssueEntity
+      .find({
+        workOrderNo: { $in: [...workOrderNos] },
+        isDeleted: false,
+      })
+      .sort({
+        createdAt: -1,
+      });
+  }
+
   /**
    * Find by Task
    */

@@ -311,6 +311,10 @@ export class TaskService {
     return this.taskRepository.getByWorkOrderNo(workOrderNo);
   }
 
+  async getTasksByWorkOrderNos(workOrderNos: readonly string[]) {
+    return this.taskRepository.getByWorkOrderNos(workOrderNos);
+  }
+
   async getTaskForUser(taskNo: string, user: AuthUser) {
     const task = await this.getTaskByNo(taskNo);
     if (user.role === EUserRole.Mechanic) {

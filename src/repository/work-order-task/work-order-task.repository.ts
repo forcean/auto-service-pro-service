@@ -100,6 +100,22 @@ export class WorkOrderTaskRepository {
       .lean();
   }
 
+  /** Tasks of several work orders in one query, for list pages (F-058). */
+  async getByWorkOrderNos(workOrderNos: readonly string[]) {
+    if (!workOrderNos.length) {
+      return [];
+    }
+    return this.model
+      .find({
+        workOrderNo: { $in: [...workOrderNos] },
+        isDeleted: false,
+      })
+      .select(
+        'workOrderNo status progress estimateMinute taskType isRequired parentTaskNo',
+      )
+      .lean();
+  }
+
   async findPendingAdditionalProblem(
     workOrderNo: string,
     problemId: string,

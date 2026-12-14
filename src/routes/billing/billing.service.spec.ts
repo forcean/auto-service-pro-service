@@ -56,6 +56,7 @@ describe('BillingService work-order payments', () => {
       voidInvoice: jest.fn(),
       findByWorkOrderId: jest.fn().mockResolvedValue(null),
       findByWorkOrderNo: jest.fn().mockResolvedValue(null),
+      findActiveByWorkOrders: jest.fn().mockResolvedValue([]),
       findVoidedByWorkOrderId: jest.fn().mockResolvedValue(null),
       findVoidedByWorkOrderNo: jest.fn().mockResolvedValue(null),
       reissueVoided: jest.fn(),
@@ -75,12 +76,15 @@ describe('BillingService work-order payments', () => {
     };
     const partIssueRepository = {
       getPartIssueByWorkOrderNo: jest.fn().mockResolvedValue([]),
+      getPartIssuesByWorkOrderNos: jest.fn().mockResolvedValue([]),
     };
     const quotationService = {
       getQuotationById: jest.fn(),
+      getQuotationsByIds: jest.fn().mockResolvedValue(new Map()),
     };
     const taskService = {
       getTasksByWorkOrderNo: jest.fn(),
+      getTasksByWorkOrderNos: jest.fn().mockResolvedValue([]),
     };
     const workOrderPaymentRepository = {
       create: jest.fn(),
@@ -156,10 +160,25 @@ describe('BillingService work-order payments', () => {
     invoiceRepository.findById.mockResolvedValue({
       _id: 'inv-1',
       auditEvents: [
-        { action: 'ISSUED', performedBy: 'u-1', occurredAt: new Date('2026-12-01T09:00:00Z') },
-        { action: 'PAYMENT_RECEIVED', performedBy: 'u-2', occurredAt: new Date('2026-12-02T09:00:00Z') },
-        { action: 'REFUNDED', performedBy: 'u-1', occurredAt: new Date('2026-12-03T09:00:00Z') },
-        { action: 'PREPAYMENT_APPLIED', occurredAt: new Date('2026-12-01T09:00:01Z') },
+        {
+          action: 'ISSUED',
+          performedBy: 'u-1',
+          occurredAt: new Date('2026-12-01T09:00:00Z'),
+        },
+        {
+          action: 'PAYMENT_RECEIVED',
+          performedBy: 'u-2',
+          occurredAt: new Date('2026-12-02T09:00:00Z'),
+        },
+        {
+          action: 'REFUNDED',
+          performedBy: 'u-1',
+          occurredAt: new Date('2026-12-03T09:00:00Z'),
+        },
+        {
+          action: 'PREPAYMENT_APPLIED',
+          occurredAt: new Date('2026-12-01T09:00:01Z'),
+        },
       ],
     });
     usersRepository.findDisplayNamesByPublicIds.mockResolvedValue(
@@ -168,8 +187,13 @@ describe('BillingService work-order payments', () => {
 
     const events = await service.getAuditEvents('inv-1');
 
-    expect(usersRepository.findDisplayNamesByPublicIds).toHaveBeenCalledTimes(1);
-    expect(usersRepository.findDisplayNamesByPublicIds).toHaveBeenCalledWith(['u-1', 'u-2']);
+    expect(usersRepository.findDisplayNamesByPublicIds).toHaveBeenCalledTimes(
+      1,
+    );
+    expect(usersRepository.findDisplayNamesByPublicIds).toHaveBeenCalledWith([
+      'u-1',
+      'u-2',
+    ]);
     expect(events.map((event) => event.action)).toEqual([
       'REFUNDED',
       'PAYMENT_RECEIVED',
@@ -385,18 +409,26 @@ describe('BillingService work-order payments', () => {
         status: 'READY_DELIVERY',
       },
     ]);
-    taskService.getTasksByWorkOrderNo.mockResolvedValue([
-      { status: 'FINISHED' },
+    taskService.getTasksByWorkOrderNos.mockResolvedValue([
+      { workOrderNo: 'WO-1', status: 'FINISHED' },
     ]);
-    quotationService.getQuotationById.mockResolvedValue({
-      status: 'APPROVED',
-      items: [
-        { itemType: 'PART', productId: 'part-id', quantity: 1 },
-        { itemType: 'PART', productId: 'part-id', quantity: 1 },
-      ],
-    });
-    partIssueRepository.getPartIssueByWorkOrderNo.mockResolvedValue([
+    quotationService.getQuotationsByIds.mockResolvedValue(
+      new Map([
+        [
+          'quote-id',
+          {
+            status: 'APPROVED',
+            items: [
+              { itemType: 'PART', productId: 'part-id', quantity: 1 },
+              { itemType: 'PART', productId: 'part-id', quantity: 1 },
+            ],
+          },
+        ],
+      ]),
+    );
+    partIssueRepository.getPartIssuesByWorkOrderNos.mockResolvedValue([
       {
+        workOrderNo: 'WO-1',
         status: 'ISSUED',
         issueNo: 'PI-1',
         items: [{ productId: 'part-id', issuedQty: 2 }],
@@ -407,6 +439,62 @@ describe('BillingService work-order payments', () => {
 
     expect(candidate.canCreateInvoice).toBe(true);
     expect(candidate.blockers).toEqual([]);
+  });
+
+  it('loads the ready-to-invoice lookups once for the whole list (F-058)', async () => {
+    const {
+      service,
+      workOrderRepository,
+      invoiceRepository,
+      taskService,
+      quotationService,
+      partIssueRepository,
+    } = createService();
+    workOrderRepository.findBillingCandidates.mockResolvedValue([
+      {
+        _id: { toString: () => 'wo-1' },
+        workOrderNo: 'WO-1',
+        currentQuotationId: 'quote-1',
+      },
+      {
+        _id: { toString: () => 'wo-2' },
+        workOrderNo: 'WO-2',
+        currentQuotationId: 'missing-quote',
+      },
+      { _id: { toString: () => 'wo-3' }, workOrderNo: 'WO-3' },
+    ]);
+    invoiceRepository.findActiveByWorkOrders.mockResolvedValue([
+      { workOrderNo: 'WO-1' },
+    ]);
+    taskService.getTasksByWorkOrderNos.mockResolvedValue([
+      { workOrderNo: 'WO-1', status: 'FINISHED' },
+      { workOrderNo: 'WO-2', status: 'IN_PROGRESS' },
+    ]);
+    quotationService.getQuotationsByIds.mockResolvedValue(
+      new Map([['quote-1', { status: 'APPROVED', items: [] }]]),
+    );
+
+    const result = await service.getReadyToInvoiceWorkOrders();
+
+    expect(result.map((candidate) => candidate.blockers)).toEqual([
+      ['INVOICE_ALREADY_EXISTS'],
+      ['TASKS_NOT_FINISHED', 'QUOTATION_NOT_FOUND'],
+      ['NO_TASKS', 'NO_QUOTATION'],
+    ]);
+    expect(invoiceRepository.findActiveByWorkOrders).toHaveBeenCalledTimes(1);
+    expect(taskService.getTasksByWorkOrderNos).toHaveBeenCalledWith([
+      'WO-1',
+      'WO-2',
+      'WO-3',
+    ]);
+    expect(quotationService.getQuotationsByIds).toHaveBeenCalledWith([
+      'quote-1',
+      'missing-quote',
+    ]);
+    expect(
+      partIssueRepository.getPartIssuesByWorkOrderNos,
+    ).toHaveBeenCalledTimes(1);
+    expect(taskService.getTasksByWorkOrderNo).not.toHaveBeenCalled();
   });
 
   it('limits invoice refunds to direct invoice payments, excluding applied credit and deposits', async () => {
@@ -590,14 +678,27 @@ describe('BillingService work-order payments', () => {
     invoiceRepository.findPaymentsPaginated.mockResolvedValue({
       total: 2,
       data: [
-        { paymentNo: 'PM-1', receivedBy: 'u-1', paidAt: new Date('2026-09-20T10:00:00Z') },
-        { paymentNo: 'PM-2', receivedBy: 'u-gone', paidAt: new Date('2026-09-19T10:00:00Z') },
+        {
+          paymentNo: 'PM-1',
+          receivedBy: 'u-1',
+          paidAt: new Date('2026-09-20T10:00:00Z'),
+        },
+        {
+          paymentNo: 'PM-2',
+          receivedBy: 'u-gone',
+          paidAt: new Date('2026-09-19T10:00:00Z'),
+        },
       ],
     });
     workOrderPaymentRepository.findPaymentsPaginated.mockResolvedValue({
       total: 1,
       data: [
-        { paymentNo: 'PM-3', source: 'PREPAYMENT', receivedBy: 'u-1', paidAt: new Date('2026-09-18T10:00:00Z') },
+        {
+          paymentNo: 'PM-3',
+          source: 'PREPAYMENT',
+          receivedBy: 'u-1',
+          paidAt: new Date('2026-09-18T10:00:00Z'),
+        },
       ],
     });
     usersRepository.findDisplayNamesByPublicIds.mockResolvedValue(
@@ -606,8 +707,13 @@ describe('BillingService work-order payments', () => {
 
     const result = await service.listPayments({ page: 1, limit: 10 } as any);
 
-    expect(usersRepository.findDisplayNamesByPublicIds).toHaveBeenCalledTimes(1);
-    expect(usersRepository.findDisplayNamesByPublicIds).toHaveBeenCalledWith(['u-1', 'u-gone']);
+    expect(usersRepository.findDisplayNamesByPublicIds).toHaveBeenCalledTimes(
+      1,
+    );
+    expect(usersRepository.findDisplayNamesByPublicIds).toHaveBeenCalledWith([
+      'u-1',
+      'u-gone',
+    ]);
     expect(result.data.map((item: any) => item.receivedByName)).toEqual([
       'สมหญิง รับเงิน',
       undefined,

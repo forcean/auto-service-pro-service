@@ -636,8 +636,21 @@ export class WorkOrderService {
         assignedWorkOrderNos,
       );
 
-      const data = await Promise.all(
-        result.data.map((workOrder) => this.withProgress(workOrder)),
+      // One task query for the whole page, not one per work order (F-058).
+      const tasks = await this.taskRepository.getByWorkOrderNos(
+        result.data.map((workOrder) => workOrder.workOrderNo),
+      );
+      const tasksByWorkOrderNo = new Map<string, typeof tasks>();
+      for (const task of tasks) {
+        const group = tasksByWorkOrderNo.get(task.workOrderNo) ?? [];
+        group.push(task);
+        tasksByWorkOrderNo.set(task.workOrderNo, group);
+      }
+      const data = result.data.map((workOrder) =>
+        this.attachProgress(
+          workOrder,
+          tasksByWorkOrderNo.get(workOrder.workOrderNo) ?? [],
+        ),
       );
       return { ...result, data };
     } catch (error) {
@@ -652,6 +665,13 @@ export class WorkOrderService {
     const tasks = await this.taskRepository.getByWorkOrderNo(
       workOrder.workOrderNo,
     );
+    return this.attachProgress(workOrder, tasks);
+  }
+
+  private attachProgress<T>(
+    workOrder: T,
+    tasks: Parameters<typeof calculateWorkOrderProgress>[0],
+  ) {
     const taskProgress = calculateWorkOrderProgress(tasks);
 
     return {
