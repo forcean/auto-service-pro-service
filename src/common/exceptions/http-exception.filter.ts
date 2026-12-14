@@ -60,7 +60,8 @@ export class HttpExceptionFilter implements ExceptionFilter {
             : (exceptionResponse?.message ?? exception.message)));
 
     res.status(status).json({
-      resultCode: exceptionResponse?.resultCode ?? status,
+      // Always a string, like success responses and business codes (F-045).
+      resultCode: String(exceptionResponse?.resultCode ?? status),
       resultStatus: 'Error',
       developerMessage,
       ...(exceptionResponse?.data ? { data: exceptionResponse.data } : {}),
