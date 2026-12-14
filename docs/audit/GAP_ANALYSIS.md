@@ -360,7 +360,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Business impact:** Confusing API.
 - **Technical impact:** Maintenance noise.
 - **Recommended solution:** Remove or document as deprecated (after front-end confirmation).
-- **Status 2026-12-09:** PARTIAL. `cancelWorkOrder` is now used (F-023). `POST /work-order/:no/close` still always throws; remove after front-end confirmation.
+- **Status 2026-12-14:** FIXED. `cancelWorkOrder` is used (F-023). `POST /work-order/:no/close`, which always threw, is removed: the front end never called it, and work orders close through the vehicle-pickup appointment.
 - **Dependencies:** F-023 (reuse `cancelWorkOrder`).
 - **Suggested tests:** n/a.
 
@@ -398,7 +398,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Business impact:** Expired prices can be approved.
 - **Technical impact:** —
 - **Recommended solution:** Reject approval when `validUntil < now`, and add a scheduled job (or an external cron that calls the endpoint).
-- **Status 2026-12-09:** PARTIAL. Approval is refused with 4090 (HTTP 409) once `validUntil` has passed. A scheduled expiry job is still not in place; `PATCH /quotation/expire` must still be called by an external cron.
+- **Status 2026-12-14:** FIXED. Approval is refused with 4090 (HTTP 409) once `validUntil` has passed. `QuotationExpiryScheduler` marks overdue quotations awaiting approval as EXPIRED at startup and every 15 minutes (idempotent, safe with several instances); `PATCH /quotation/expire` stays for a manual run. Tests: `quotation-expiry.scheduler.spec.ts`.
 - **Dependencies:** none.
 - **Suggested tests:** Approving an expired quotation: 409.
 
@@ -593,6 +593,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Technical impact:** API contract inconsistency.
 - **Recommended solution:** Announce, then emit both spellings for one release, then remove the typo. Standardise `resultCode` as a string.
 - **Dependencies:** front end.
+- **Status 2026-12-14:** PARTIAL. Success responses now carry `resultStatus: 'Success'` and still the misspelled `resultSatatus` for one release; error `resultCode` is always a string (HTTP errors send the status as a string, e.g. `"403"`). The client no longer declares the misspelling. Still open: remove `resultSatatus` once no client reads it. Tests: `response-envelope.spec.ts`.
 - **Suggested tests:** Contract test on both envelopes.
 
 ### F-046 — No API documentation, versioning or REST naming conventions

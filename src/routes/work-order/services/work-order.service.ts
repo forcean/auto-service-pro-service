@@ -820,17 +820,6 @@ export class WorkOrderService {
     }
   }
 
-  async closeWorkOrder(
-    _workOrderNo: string,
-    _user: AuthUser,
-    _session?: ClientSession,
-  ) {
-    throw new BusinessException(
-      '4001',
-      'Work orders must be closed through a vehicle-pickup appointment',
-    );
-  }
-
   async reservePickupAppointment(
     workOrderNo: string,
     pickupAppointmentId: string,
