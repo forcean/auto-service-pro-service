@@ -585,6 +585,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Technical impact:** Unbounded memory.
 - **Recommended solution:** `@Max(100)` and a clamp in `getPagination`.
 - **Dependencies:** none.
+- **Status 2026-12-14:** FIXED (D-1). `PaginationQuery.limit` has `@Max(100)` (`MAX_PAGE_SIZE`), so `?limit=1000` gets 400. `getPagination` also clamps to 100 for callers that skip the DTO. The client's "load all vehicles" helper now pages 100 at a time. Tests: `pagination.util.spec.ts`.
 - **Suggested tests:** limit=1000 gives 400 or is clamped.
 
 ### F-045 — Success and error envelopes differ
