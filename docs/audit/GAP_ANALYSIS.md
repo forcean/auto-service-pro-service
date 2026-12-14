@@ -461,6 +461,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Technical impact:** —
 - **Recommended solution:** Pass the session into the counter update for tax documents, and compute the year in Asia/Bangkok.
 - **Dependencies:** F-016.
+- **Status 2026-12-14:** FIXED for the remaining item (C6). `DocumentNoService.generate` takes the year from `businessYear()`, the calendar year in Asia/Bangkok, so a number issued at 01:30 on 1 January Bangkok time carries the new year on a UTC server. Gaps stay accepted (D4). Tests: `document-no.service.spec.ts`.
 - **Suggested tests:** Abort an invoice transaction: the next invoice number has no gap.
 
 ### F-036 — Header discount is not prorated when fewer parts are billed
