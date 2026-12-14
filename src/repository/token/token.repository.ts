@@ -75,6 +75,23 @@ export class TokenRepository {
     await this.tokenEntity.deleteOne({ $or: matchers });
   }
 
+  /**
+   * Ends every session of the user, except the one holding keepAccessToken
+   * when given. Used after a password change or reset (F-008).
+   */
+  async deleteSessionsByPublicId(
+    publicId: string,
+    keepAccessToken?: string,
+  ): Promise<number> {
+    const result = await this.tokenEntity.deleteMany({
+      publicId: { $eq: publicId },
+      ...(keepAccessToken
+        ? { accessTokenHash: { $ne: hashToken(keepAccessToken) } }
+        : {}),
+    });
+    return result.deletedCount;
+  }
+
   private toHashedTokens(
     tokens: Omit<ISessionTokens, 'refreshTokenExpiresDt'>,
   ) {

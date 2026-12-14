@@ -11,6 +11,8 @@ import {
   getUserWithPaginationDto,
   updateUserDto,
   updateUserStatusDto,
+  resetPasswordDto,
+  changeOwnPasswordDto,
 } from './dtos/user-manage.dto';
 import { UserManageService } from './services/user-manage.service';
 import { PaginationQuery } from 'src/common/dto/pagination.dto';
@@ -23,6 +25,7 @@ import { BusinessException } from 'src/common/exceptions/business.exception';
 import { PermissionsGuard } from 'src/common/permission/permission.guard';
 import { Permissions } from 'src/common/permission/permission.decorator';
 import { ParseObjectIdPipe } from 'src/common/pipes/parse-object-id.pipe';
+import { readCookie } from 'src/common/utils/cookie.util';
 
 @Controller('users')
 export class UserManageController {
@@ -164,16 +167,35 @@ export class UserManageController {
   @ResponseMessage('Reset password successful')
   async resetPassword(
     @Req() { authUser }: Request,
-    @Param('userId') userId: string,
-    @Body('painTextPassword') newPainTextPassword: string,
+    @Param('userId', ParseObjectIdPipe) userId: string,
+    @Body() dto: resetPasswordDto,
   ) {
     if (!authUser) {
       throw new BusinessException('4013', 'No auth user found');
     }
     await this.userManageService.resetPassword(
       userId,
-      newPainTextPassword,
+      dto.painTextPassword,
       authUser,
+    );
+  }
+
+  /** Any signed-in user; no permission needed to change one's own password. */
+  @Patch('profile/password')
+  @UseInterceptors(ResponseInterceptor)
+  @ResponseResultCode('2000')
+  @ResponseMessage('Change password successful')
+  async changeOwnPassword(
+    @Req() req: Request,
+    @Body() dto: changeOwnPasswordDto,
+  ): Promise<void> {
+    if (!req.authUser) {
+      throw new BusinessException('4013', 'No auth user found');
+    }
+    await this.userManageService.changeOwnPassword(
+      req.authUser,
+      dto,
+      readCookie(req, 'accessToken'),
     );
   }
 

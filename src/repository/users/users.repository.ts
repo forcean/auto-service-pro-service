@@ -240,6 +240,21 @@ export class UsersRepository {
     return names;
   }
 
+  /**
+   * id → managerId for every user holding one of the roles. Read in one query
+   * so a reporting-line cycle can be checked in memory.
+   */
+  async findManagerLinksByRoles(
+    roles: readonly string[],
+  ): Promise<Map<string, string | undefined>> {
+    const users = await this.usersEntity
+      .find({ role: { $in: roles } }, { _id: 1, managerId: 1 })
+      .lean<{ _id: Types.ObjectId; managerId?: string }[]>();
+    return new Map(
+      users.map((user) => [user._id.toString(), user.managerId ?? undefined]),
+    );
+  }
+
   async getUsersByIds(userIds: string[]) {
     return await this.usersEntity.find({
       _id: { $in: userIds },

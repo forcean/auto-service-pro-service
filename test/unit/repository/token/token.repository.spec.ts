@@ -40,4 +40,34 @@ describe('TokenRepository (F-055)', () => {
     expect(filter.refreshTokenHash).toBe(hashToken('old-refresh'));
     expect(filter.refreshTokenExpiresDt.$gt).toBeInstanceOf(Date);
   });
+
+  describe('deleteSessionsByPublicId (F-008)', () => {
+    it('ends every session of the user', async () => {
+      const model = {
+        deleteMany: jest.fn().mockResolvedValue({ deletedCount: 3 }),
+      };
+      const repository = new TokenRepository(model as never);
+
+      await expect(
+        repository.deleteSessionsByPublicId('staff-1'),
+      ).resolves.toBe(3);
+      expect(model.deleteMany).toHaveBeenCalledWith({
+        publicId: { $eq: 'staff-1' },
+      });
+    });
+
+    it('keeps the session holding the given access token', async () => {
+      const model = {
+        deleteMany: jest.fn().mockResolvedValue({ deletedCount: 2 }),
+      };
+      const repository = new TokenRepository(model as never);
+
+      await repository.deleteSessionsByPublicId('staff-1', 'raw-access-token');
+
+      expect(model.deleteMany).toHaveBeenCalledWith({
+        publicId: { $eq: 'staff-1' },
+        accessTokenHash: { $ne: hashToken('raw-access-token') },
+      });
+    });
+  });
 });

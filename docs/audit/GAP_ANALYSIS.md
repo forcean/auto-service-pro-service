@@ -118,6 +118,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Recommended solution:** Validate that it is an ObjectId, exists, is active and has an allowed manager role (owner decision: MNG only, or ADM too). Reject self-reference. Use exact match in the filter.
 - **Dependencies:** none.
 - **Suggested tests:** Nonexistent id gives 400. Mechanic as manager gives 400. Self as manager gives 400.
+- **Status 2026-12-14:** FIXED. `managerId` must be an ObjectId (DTO) for an active SO, ADM or MNG user, not the user themselves, and not a line that leads back to them. Existing stored values are not checked.
 
 ### F-007 — No database uniqueness for `publicId` (login id) or email
 - **Module:** User management
@@ -141,6 +142,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Recommended solution:** Minimum length and complexity rule, change-own-password endpoint, and on reset delete the user's token rows (once F-001 makes them authoritative).
 - **Dependencies:** F-001.
 - **Suggested tests:** Short password gives 400. After reset, the old token gives 401.
+- **Status 2026-12-14:** FIXED. New passwords need 8–72 characters with a letter and a digit (register, reset, change); login still accepts older passwords. `PATCH /users/profile/password` lets a user change their own password and ends their other sessions. An admin reset ends every session of the user.
 
 ### F-009 — Permissions are copied onto each user and go stale
 - **Module:** Authorization

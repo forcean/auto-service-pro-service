@@ -1,6 +1,10 @@
 import { Injectable, Inject, Logger } from '@nestjs/common';
 import { UsersRepository } from 'src/repository/users/users.repository';
-import { registerDto, updateUserDto } from '../dtos/user-manage.dto';
+import {
+  changeOwnPasswordDto,
+  registerDto,
+  updateUserDto,
+} from '../dtos/user-manage.dto';
 import * as bcrypt from 'bcrypt';
 import { PoliciesRepository } from 'src/repository/permissions/policies.repository';
 import { getUserWithPaginationDto } from '../dtos/user-manage.dto';
@@ -13,12 +17,23 @@ import {
   IGetUserWithPagination,
 } from '../interfaces/user-management.interface';
 import { EUserRole } from 'src/common/dto/roles.enum';
+import { TokenRepository } from 'src/repository/token/token.repository';
+import { PASSWORD_HASH_ROUNDS } from 'src/common/auth/password-policy';
 
 /** Accounts that only a system owner may create, change, reset or deactivate. */
 const OWNER_MANAGED_ROLES: ReadonlySet<string> = new Set([
   EUserRole.SystemOwner,
   EUserRole.Admin,
 ]);
+
+/** F-006: roles a user may report to. */
+const MANAGER_ROLES: readonly EUserRole[] = [
+  EUserRole.SystemOwner,
+  EUserRole.Admin,
+  EUserRole.Manager,
+];
+const MANAGER_ROLE_SET: ReadonlySet<string> = new Set(MANAGER_ROLES);
+const INVALID_MANAGER_CODE = '4001';
 
 @Injectable()
 export class UserManageService {
@@ -28,6 +43,7 @@ export class UserManageService {
     @Inject(PoliciesRepository)
     private readonly policiesRepository: PoliciesRepository,
     @Inject(UsersRepository) private readonly usersRepository: UsersRepository,
+    @Inject(TokenRepository) private readonly tokenRepository: TokenRepository,
   ) {}
 
   async register(registerDto: registerDto, authUser: AuthUser) {
@@ -47,10 +63,13 @@ export class UserManageService {
       if (isUserExist) {
         throw new BusinessException('4090', 'User already exists');
       }
+      if (registerDto.managerId) {
+        await this.assertValidManager(registerDto.managerId);
+      }
 
       const hashedPassword = await bcrypt.hash(
         registerDto.painTextPassword,
-        10,
+        PASSWORD_HASH_ROUNDS,
       );
 
       const getPermissions = await this.policiesRepository.getPermissionsByRole(
@@ -127,7 +146,7 @@ export class UserManageService {
 
       const hashedPassword = await bcrypt.hash(
         registerDto.painTextPassword,
-        10,
+        PASSWORD_HASH_ROUNDS,
       );
       const createUserSysOwner = await this.usersRepository.createUserSysOwner(
         registerDto,
@@ -290,6 +309,12 @@ export class UserManageService {
       }
       this.assertCanUpdateUser(authUser, isUserExist, changesRoleOrManager);
       if (data.role) this.assertCanManageRole(authUser, data.role);
+      if (data.managerId) {
+        await this.assertValidManager(data.managerId, {
+          id: userId,
+          role: data.role ?? isUserExist.role,
+        });
+      }
 
       let permissions: string[] | undefined;
       if (data.role) {
@@ -407,7 +432,10 @@ export class UserManageService {
       }
       this.assertCanManageRole(authUser, user.role);
 
-      const hashedNewPassword = await bcrypt.hash(newPainTextPassword, 10);
+      const hashedNewPassword = await bcrypt.hash(
+        newPainTextPassword,
+        PASSWORD_HASH_ROUNDS,
+      );
       const resetPassword = await this.usersRepository.resetPassword(
         hashedNewPassword,
         authUser.publicId,
@@ -416,12 +444,60 @@ export class UserManageService {
       if (!resetPassword) {
         throw new BusinessException('4011', 'Failed to reset password');
       }
+      // F-008: whoever held the old password is signed out everywhere.
+      await this.tokenRepository.deleteSessionsByPublicId(user.publicId);
     } catch (error) {
       this.logger.error(
         `Reset password failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
       );
       throw error;
     }
+  }
+
+  /**
+   * F-008: the signed-in user changes their own password. Their other
+   * sessions end; the one making the request stays signed in.
+   */
+  async changeOwnPassword(
+    authUser: AuthUser,
+    dto: changeOwnPasswordDto,
+    currentAccessToken: string | undefined,
+  ): Promise<void> {
+    const user = await this.usersRepository.getUserByPublicId(
+      authUser.publicId,
+    );
+    if (!user) throw new BusinessException('4040', 'User does not exist');
+
+    const [isCurrentCorrect, isSameAsCurrent] = await Promise.all([
+      bcrypt.compare(dto.currentPassword, user.credentialId),
+      bcrypt.compare(dto.newPassword, user.credentialId),
+    ]);
+    if (!isCurrentCorrect) {
+      throw new BusinessException('4001', 'Current password is incorrect');
+    }
+    if (isSameAsCurrent) {
+      throw new BusinessException(
+        '4001',
+        'New password must differ from the current password',
+      );
+    }
+
+    const hashedNewPassword = await bcrypt.hash(
+      dto.newPassword,
+      PASSWORD_HASH_ROUNDS,
+    );
+    const isUpdated = await this.usersRepository.resetPassword(
+      hashedNewPassword,
+      user.publicId,
+      user._id.toString(),
+    );
+    if (!isUpdated) {
+      throw new BusinessException('4011', 'Failed to change password');
+    }
+    await this.tokenRepository.deleteSessionsByPublicId(
+      user.publicId,
+      currentAccessToken,
+    );
   }
 
   /**
@@ -476,6 +552,60 @@ export class UserManageService {
         '4030',
         'Only system owner can manage system owner or admin accounts',
       );
+    }
+  }
+
+  /**
+   * F-006: a manager must be an active SO, ADM or MNG, and not the user
+   * themselves. When the user can be a manager too, the new line must not
+   * lead back to them (A → B → A).
+   */
+  private async assertValidManager(
+    managerId: string,
+    target?: { id: string; role: string },
+  ): Promise<void> {
+    if (managerId === target?.id) {
+      throw new BusinessException(
+        INVALID_MANAGER_CODE,
+        'A user cannot be their own manager',
+      );
+    }
+    const manager = await this.usersRepository.getUserById(managerId);
+    if (!manager?.activeFlag) {
+      throw new BusinessException(
+        INVALID_MANAGER_CODE,
+        'Manager does not exist or is inactive',
+      );
+    }
+    if (!MANAGER_ROLE_SET.has(manager.role)) {
+      throw new BusinessException(
+        INVALID_MANAGER_CODE,
+        `Manager must have one of the roles ${MANAGER_ROLES.join(', ')}`,
+      );
+    }
+    // Only a manager-role user can sit above someone, so only then can a cycle form.
+    if (target && MANAGER_ROLE_SET.has(target.role)) {
+      await this.assertNoReportingCycle(managerId, target.id);
+    }
+  }
+
+  private async assertNoReportingCycle(
+    managerId: string,
+    userId: string,
+  ): Promise<void> {
+    const managerOf =
+      await this.usersRepository.findManagerLinksByRoles(MANAGER_ROLES);
+    const visited = new Set<string>();
+    let current: string | undefined = managerId;
+    while (current && !visited.has(current)) {
+      if (current === userId) {
+        throw new BusinessException(
+          INVALID_MANAGER_CODE,
+          'This manager would create a reporting cycle',
+        );
+      }
+      visited.add(current);
+      current = managerOf.get(current);
     }
   }
 

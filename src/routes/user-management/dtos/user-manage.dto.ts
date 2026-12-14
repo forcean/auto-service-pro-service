@@ -1,11 +1,13 @@
 import {
   IsBoolean,
   IsEnum,
+  IsMongoId,
   IsNotEmpty,
   IsOptional,
   IsString,
   ValidateIf,
 } from 'class-validator';
+import { IsAccountPassword } from 'src/common/auth/password-policy';
 import { PaginationQuery } from 'src/common/dto/pagination.dto';
 import { EUserRole } from 'src/common/dto/roles.enum';
 
@@ -14,8 +16,7 @@ export class registerDto {
   @IsNotEmpty()
   publicId!: string;
 
-  @IsString()
-  @IsNotEmpty()
+  @IsAccountPassword()
   painTextPassword!: string;
 
   @IsString()
@@ -39,8 +40,8 @@ export class registerDto {
   @IsEnum(EUserRole)
   role!: EUserRole;
 
-  @IsString()
   @IsOptional()
+  @IsMongoId()
   managerId?: string;
 }
 
@@ -65,8 +66,9 @@ export class updateUserDto {
   @IsEnum(EUserRole)
   role?: EUserRole;
 
-  @IsString()
+  /** null removes the manager. */
   @IsOptional()
+  @IsMongoId()
   managerId?: string | null;
 }
 export class updateUserStatusDto {
@@ -75,8 +77,8 @@ export class updateUserStatusDto {
 }
 
 export class getUserWithPaginationDto extends PaginationQuery {
-  @IsString()
   @IsOptional()
+  @IsMongoId()
   managerId?: string;
 
   @IsString()
@@ -87,4 +89,19 @@ export class getUserWithPaginationDto extends PaginationQuery {
   @IsString()
   @IsOptional()
   publicId?: string;
+}
+
+/** Field name kept from the old body so the front end does not change. */
+export class resetPasswordDto {
+  @IsAccountPassword()
+  painTextPassword!: string;
+}
+
+export class changeOwnPasswordDto {
+  @IsString()
+  @IsNotEmpty()
+  currentPassword!: string;
+
+  @IsAccountPassword()
+  newPassword!: string;
 }
