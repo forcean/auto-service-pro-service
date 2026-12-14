@@ -54,6 +54,11 @@ export class EnvironmentVariables {
   @IsString()
   SYS_OWNER_CREATE_KEY?: string;
 
+  /** Browser origins allowed to call the API, comma separated (F-050). */
+  @IsOptional()
+  @IsString()
+  CORS_ORIGINS?: string;
+
   /**
    * Transactions need a replica set (F-016). Only for local work on a
    * standalone server: startup then warns instead of failing.

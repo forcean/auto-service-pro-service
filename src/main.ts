@@ -8,12 +8,15 @@ import { StructuredLogger } from './common/logging/structured-logger.service';
 import 'dotenv/config';
 import { HttpExceptionFilter } from './common/exceptions/http-exception.filter';
 import { AppValidationPipe } from './common/pipes/app-validation.pipe';
-import { json, urlencoded } from 'express';
 import type { NextFunction, Request, Response } from 'express';
+import {
+  bodyParserErrorHandler,
+  bodyParsers,
+  corsOptions,
+  securityHeaders,
+} from './common/http/http-hardening';
 
 async function bootstrap() {
-  // Vehicle documents are transmitted as a data URL. The 8 MB parser limit
-  // safely covers the 5 MB file limit after Base64 overhead.
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     bodyParser: false,
     logger: new StructuredLogger(),
@@ -38,8 +41,14 @@ async function bootstrap() {
       /^\d+$/.test(trustProxy) ? Number(trustProxy) : trustProxy,
     );
   }
-  app.use(json({ limit: '8mb' }));
-  app.use(urlencoded({ extended: true, limit: '8mb' }));
+  // F-050 / F-053: security headers, CORS allow-list, per-route body limits.
+  app.use(securityHeaders());
+  const cors = corsOptions(process.env.CORS_ORIGINS);
+  if (cors) {
+    app.enableCors(cors);
+  }
+  app.use(...bodyParsers());
+  app.use(bodyParserErrorHandler);
   app.useGlobalPipes(new AppValidationPipe());
   app.setGlobalPrefix('api');
   app.use(cookieParser());

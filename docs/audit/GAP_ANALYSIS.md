@@ -661,6 +661,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Technical impact:** —
 - **Recommended solution:** Explicit CORS allow-list from env, `helmet`, `@nestjs/throttler` (strict on auth).
 - **Dependencies:** F-051 (config).
+- **Status 2026-12-14:** FIXED (C10). `helmet` sets security headers on every response. CORS is an allow-list from `CORS_ORIGINS` (comma separated, with credentials); unset means no CORS headers, as before, so other origins stay blocked by the browser. Rate limiting stays on `/auth/*` (F-004); no global throttle. Code: `src/common/http/http-hardening.ts`. Tests: `http-hardening.spec.ts`.
 - **Suggested tests:** Response has security headers. A foreign origin is rejected.
 
 ### F-051 — Production bootstrap gaps
@@ -707,6 +708,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Technical impact:** 16 MB per-document BSON limit and large backups.
 - **Recommended solution:** Apply the large limit only to the upload route (small default elsewhere). Verify magic bytes. Plan object storage (S3/GCS) later.
 - **Dependencies:** none.
+- **Status 2026-12-14:** PARTIAL (C10). Bodies are limited to 1 MB; only `POST /api/vehicles/customer/:province/:licensePlate/documents` keeps 8 MB. Too-large and malformed bodies answer 413 and 400 in the error envelope instead of Express's HTML page. Still open: magic-byte check and moving documents to object storage, deferred until GCP or S3 is chosen. Tests: `http-hardening.spec.ts`.
 - **Suggested tests:** 2 MB body on a non-upload route gives 413. A PDF renamed as an image is rejected.
 
 ### F-054 — Customer phone number in URL path

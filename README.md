@@ -32,6 +32,7 @@
 - ACC activates the ledger on the go-live date and enters balanced opening balances. Transactions before activation are not backfilled. ACC can post manual journals and close past periods; ADM and SO can view accounting reports.
 - Set `SYS_OWNER_CREATE_KEY` in the server environment before using the dedicated system-owner creation flow. Do not store its value in the repository.
 - `/auth/*` is rate limited per client IP (login: 5 attempts per minute). When the API runs behind a reverse proxy or load balancer, set `TRUST_PROXY` (for example `1` for one proxy hop) so the real client IP is used; otherwise all users share one limit.
+- Browser access from another origin needs `CORS_ORIGINS` (comma separated, e.g. `https://app.example.com`). Leave it unset when the client is served from the same origin or through a proxy. Request bodies are limited to 1 MB, except vehicle document uploads (8 MB); larger bodies get 413.
 
 ## Project setup
 
