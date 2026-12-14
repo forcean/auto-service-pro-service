@@ -953,8 +953,8 @@ export class BillingService {
    * not once per work order (F-058).
    */
   async getReadyToInvoiceWorkOrders() {
-    const workOrders: any[] =
-      await this.workOrderRepository.findBillingCandidates();
+    const workOrders =
+      (await this.workOrderRepository.findBillingCandidates()) as unknown as IBillingCandidate[];
     if (!workOrders.length) {
       return [];
     }
@@ -2271,6 +2271,14 @@ export class BillingService {
 
 function isPresent(value: string | undefined): value is string {
   return Boolean(value);
+}
+
+/** The fields of a billing candidate that the ready-to-invoice check reads. */
+interface IBillingCandidate {
+  _id: { toString(): string };
+  workOrderNo: string;
+  currentQuotationId?: { toString(): string } | null;
+  vehicleId?: unknown;
 }
 
 function groupBy<T>(items: readonly T[], key: (item: T) => string) {

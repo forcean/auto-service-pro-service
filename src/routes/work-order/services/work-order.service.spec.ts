@@ -1042,7 +1042,7 @@ describe('WorkOrderService list progress (F-058)', () => {
 describe('WorkOrderService advisor rule (F-012)', () => {
   const serviceWithAdvisor = (advisor: unknown) => {
     const users = { getUserById: jest.fn().mockResolvedValue(advisor) };
-    const unused = {} as any;
+    const unused = {} as never;
     const service = new WorkOrderService(
       unused,
       unused,
@@ -1052,7 +1052,7 @@ describe('WorkOrderService advisor rule (F-012)', () => {
       unused,
       unused,
       unused,
-      users as any,
+      users as never,
       unused,
       unused,
       unused,

@@ -476,7 +476,7 @@ describe('BillingService work-order payments', () => {
 
     const result = await service.getReadyToInvoiceWorkOrders();
 
-    expect(result.map((candidate) => candidate.blockers)).toEqual([
+    expect(result.map((candidate) => candidate.blockers as string[])).toEqual([
       ['INVOICE_ALREADY_EXISTS'],
       ['TASKS_NOT_FINISHED', 'QUOTATION_NOT_FOUND'],
       ['NO_TASKS', 'NO_QUOTATION'],
