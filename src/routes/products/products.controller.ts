@@ -11,7 +11,7 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
-import { ProductsService } from './products.service';
+import { ProductsService } from './services/products.service';
 import { PermissionsGuard } from 'src/common/permission/permission.guard';
 import { Permissions } from 'src/common/permission/permission.decorator';
 import { ResponseInterceptor } from 'src/common/response/response.interceptor';
@@ -29,7 +29,7 @@ import {
   updateProductBrandDto,
   updateProductCategoryDto,
   updateProductDto,
-} from './products.dto';
+} from './dtos/products.dto';
 import type { Request } from 'express';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { getUserWithPaginationDto } from '../user-management/dtos/user-manage.dto';

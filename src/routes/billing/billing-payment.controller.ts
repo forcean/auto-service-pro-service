@@ -12,7 +12,7 @@ import { Permissions } from 'src/common/permission/permission.decorator';
 import { PermissionsGuard } from 'src/common/permission/permission.guard';
 import { ResponseInterceptor } from 'src/common/response/response.interceptor';
 import { ResponseResultCode } from 'src/common/response/response.decorator';
-import { BillingService } from './billing.service';
+import { BillingService } from './services/billing.service';
 import { PaymentListQueryDto } from './dtos/billing.dto';
 
 @Controller('billing/payments')

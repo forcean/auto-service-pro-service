@@ -20,8 +20,8 @@ import {
   ResponseResultCode,
 } from 'src/common/response/response.decorator';
 import { BusinessException } from 'src/common/exceptions/business.exception';
-import { BillingService } from './billing.service';
-import { BillingApprovalService } from './billing-approval.service';
+import { BillingService } from './services/billing.service';
+import { BillingApprovalService } from './services/billing-approval.service';
 import {
   CreatePaymentDto,
   CreateCustomerCreditTransferDto,

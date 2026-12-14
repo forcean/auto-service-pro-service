@@ -21,7 +21,7 @@ import {
   ResponseResultCode,
 } from 'src/common/response/response.decorator';
 import { ResponseInterceptor } from 'src/common/response/response.interceptor';
-import { AppointmentService } from './appointment.service';
+import { AppointmentService } from './services/appointment.service';
 import {
   CreateAppointmentDto,
   GetAppointmentsDto,

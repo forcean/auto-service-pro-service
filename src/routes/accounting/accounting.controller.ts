@@ -12,7 +12,7 @@ import {
 import type { Request } from 'express';
 import { ResponseInterceptor } from 'src/common/response/response.interceptor';
 import { ResponseResultCode } from 'src/common/response/response.decorator';
-import { AccountingService } from './accounting.service';
+import { AccountingService } from './services/accounting.service';
 import {
   AccountingPeriodQueryDto,
   ActivateAccountingDto,

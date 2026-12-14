@@ -24,7 +24,7 @@ import {
   GetQuotationPresetDto,
   UpdateQuotationPresetDto,
 } from './dtos/quotation-preset.dto';
-import { QuotationPresetService } from './quotation-preset.service';
+import { QuotationPresetService } from './services/quotation-preset.service';
 
 @Controller('quotation-presets')
 export class QuotationPresetController {

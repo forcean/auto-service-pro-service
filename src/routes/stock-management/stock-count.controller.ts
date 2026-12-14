@@ -24,7 +24,7 @@ import {
   SaveStockCountLineDto,
   StartStockCountDto,
 } from './dtos/stock-count.dto';
-import { StockCountService } from './stock-count.service';
+import { StockCountService } from './services/stock-count.service';
 
 @Controller('stock-management/stock-counts')
 @UseGuards(PermissionsGuard)

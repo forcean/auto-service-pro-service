@@ -11,7 +11,7 @@ import {
   WorkOrderPaymentDocument,
   WorkOrderPaymentEntity,
 } from './work-order-payment.schema';
-import { getPaymentDateRange } from 'src/routes/billing/billing.utils';
+import { getPaymentDateRange } from 'src/routes/billing/utils/billing.utils';
 import { searchRegExp } from 'src/common/utils/regex.util';
 
 @Injectable()

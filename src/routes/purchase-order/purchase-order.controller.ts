@@ -23,7 +23,7 @@ import {
   ReceivePurchaseOrderDto,
   RejectPurchaseOrderDto,
 } from './dtos/purchase-order.dto';
-import { PurchaseOrderService } from './purchase-order.service';
+import { PurchaseOrderService } from './services/purchase-order.service';
 
 @Controller('purchase-orders')
 @UseInterceptors(ResponseInterceptor)

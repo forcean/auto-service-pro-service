@@ -12,7 +12,7 @@ import {
   updateUserDto,
   updateUserStatusDto,
 } from './dtos/user-manage.dto';
-import { UserManageService } from './user-manage.service';
+import { UserManageService } from './services/user-manage.service';
 import { PaginationQuery } from 'src/common/dto/pagination.dto';
 import { ResponseInterceptor } from 'src/common/response/response.interceptor';
 import {

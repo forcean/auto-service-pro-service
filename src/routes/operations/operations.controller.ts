@@ -22,7 +22,7 @@ import {
   DailyReportQueryDto,
   ManagementTrendQueryDto,
 } from './dtos/operations.dto';
-import { OperationsService } from './operations.service';
+import { OperationsService } from './services/operations.service';
 
 @Controller('operations')
 @UseGuards(PermissionsGuard)

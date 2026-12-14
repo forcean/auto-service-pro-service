@@ -5,7 +5,7 @@ import { PartIssueRepository } from 'src/repository/part-issue/part-issue.reposi
 import { QuotationRepository } from 'src/repository/quotation/quotation.repository';
 import { ProductsRepository } from 'src/repository/products/products.repository';
 import { WorkOrderRepository } from 'src/repository/work-order/work-order.repository';
-import { PartIssueService } from 'src/routes/part-issue/service/part-issue.service';
+import { PartIssueService } from 'src/routes/part-issue/services/part-issue.service';
 import type { CreatePartIssueDto } from 'src/routes/part-issue/dtos/part-issue.dto';
 import { EPartIssueReason } from 'src/routes/part-issue/enums/part-issue.enum';
 import { settleAll, startTestDatabase, type TestDatabase } from './database';

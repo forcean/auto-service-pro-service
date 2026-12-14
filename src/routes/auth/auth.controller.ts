@@ -10,7 +10,7 @@ import {
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import type { Response, Request } from 'express';
 import { LoginDto } from './dtos/auth.dto';
-import { AuthService } from './auth.service';
+import { AuthService } from './services/auth.service';
 import { refreshTokenDto } from './dtos/token.dto';
 import { ResponseInterceptor } from 'src/common/response/response.interceptor';
 import {

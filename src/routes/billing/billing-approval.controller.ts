@@ -19,7 +19,7 @@ import {
 } from 'src/common/response/response.decorator';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import type { AuthUser } from 'src/types/user.type';
-import { BillingApprovalService } from './billing-approval.service';
+import { BillingApprovalService } from './services/billing-approval.service';
 import { APPROVE_BILLING_REQUEST_PERMISSION } from './constants/billing-permissions.constant';
 import {
   ApproveBillingRequestDto,

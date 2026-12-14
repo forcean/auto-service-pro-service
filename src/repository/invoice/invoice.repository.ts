@@ -16,7 +16,7 @@ import {
   PaymentListQueryDto,
 } from 'src/routes/billing/dtos/billing.dto';
 import { InvoiceDocument, InvoiceEntity } from './invoice.schema';
-import { getPaymentDateRange } from 'src/routes/billing/billing.utils';
+import { getPaymentDateRange } from 'src/routes/billing/utils/billing.utils';
 import { searchRegExp } from 'src/common/utils/regex.util';
 
 type PageInput = { page: number; limit: number; skip: number };

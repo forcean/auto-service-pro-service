@@ -22,7 +22,7 @@ import {
   ResponseResultCode,
 } from 'src/common/response/response.decorator';
 import { ResponseInterceptor } from 'src/common/response/response.interceptor';
-import { CustomerService } from './customer.service';
+import { CustomerService } from './services/customer.service';
 import {
   CreateCustomerDto,
   CustomerListQueryDto,

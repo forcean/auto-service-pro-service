@@ -26,7 +26,7 @@ import { ResponseInterceptor } from 'src/common/response/response.interceptor';
 
 import { BusinessException } from 'src/common/exceptions/business.exception';
 
-import { StockManagementService } from './stock-management.service';
+import { StockManagementService } from './services/stock-management.service';
 import {
   AdjustStockDto,
   getMovementListDto,

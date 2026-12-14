@@ -19,7 +19,7 @@ import {
   IssuePartIssueDto,
   ReturnPartIssueDto,
 } from './dtos/part-issue.dto';
-import { PartIssueService } from './service/part-issue.service';
+import { PartIssueService } from './services/part-issue.service';
 
 import type { Request } from 'express';
 

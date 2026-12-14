@@ -1,6 +1,6 @@
 import { Controller, Get, Req, UseInterceptors } from '@nestjs/common';
 import type { Request } from 'express';
-import { MenuService } from './menus.service';
+import { MenuService } from './services/menus.service';
 import { ResponseInterceptor } from 'src/common/response/response.interceptor';
 import {
   ResponseMessage,

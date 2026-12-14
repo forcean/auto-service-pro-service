@@ -6,7 +6,7 @@ import {
   createProductDto,
   getProductListDto,
   updateProductDto,
-} from 'src/routes/products/products.dto';
+} from 'src/routes/products/dtos/products.dto';
 import { AuthUser } from 'src/types/user.type';
 import {
   ICreateProductResponse,

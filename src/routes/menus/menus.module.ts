@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { RepositoryModule } from 'src/repository/repository.module';
 import { MenuController } from './menus.controller';
-import { MenuService } from './menus.service';
+import { MenuService } from './services/menus.service';
 
 @Module({
   imports: [RepositoryModule],

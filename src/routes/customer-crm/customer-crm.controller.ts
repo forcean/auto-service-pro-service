@@ -20,7 +20,7 @@ import {
 } from 'src/common/response/response.decorator';
 import { ResponseInterceptor } from 'src/common/response/response.interceptor';
 import { CustomerCrmListQueryDto } from './dtos/customer-crm.dto';
-import { CustomerCrmService } from './customer-crm.service';
+import { CustomerCrmService } from './services/customer-crm.service';
 
 @Controller('crm/customers')
 @UseGuards(PermissionsGuard)

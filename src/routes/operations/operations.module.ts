@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 
 import { RepositoryModule } from 'src/repository/repository.module';
 import { OperationsController } from './operations.controller';
-import { OperationsService } from './operations.service';
+import { OperationsService } from './services/operations.service';
 
 @Module({
   imports: [RepositoryModule],

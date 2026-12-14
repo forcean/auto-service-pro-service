@@ -32,14 +32,14 @@ import { PartIssueRepository } from 'src/repository/part-issue/part-issue.reposi
 import { EVehicleStatus } from 'src/routes/vehicles-management/enums/customers-vehicle.enum';
 import { UsersRepository } from 'src/repository/users/users.repository';
 import { QuotationRepository } from 'src/repository/quotation/quotation.repository';
-import { StockManagementService } from 'src/routes/stock-management/stock-management.service';
+import { StockManagementService } from 'src/routes/stock-management/services/stock-management.service';
 import { EStockReferenceType } from 'src/routes/stock-management/enums/stock.enum';
 import { EPartIssueStatus } from 'src/routes/part-issue/enums/part-issue.enum';
 import {
   IStoredPartIssueItem,
   toCancelledItems,
 } from 'src/routes/part-issue/utils/part-issue-items.util';
-import { getNetIssuedQty } from 'src/routes/billing/billing.utils';
+import { getNetIssuedQty } from 'src/routes/billing/utils/billing.utils';
 import { EUserRole } from 'src/common/dto/roles.enum';
 import { VehicleOwnerSnapshot } from 'src/repository/customers-vehicle/customers-vehicle.schema';
 

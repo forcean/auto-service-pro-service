@@ -3,7 +3,7 @@ import { AuthModule } from './auth/auth.module';
 import { MenuModule } from './menus/menus.module';
 import { UserManageModule } from './user-management/user-manage.module';
 import { ProductsModule } from './products/products.module';
-import { StockManagementService } from './stock-management/stock-management.service';
+import { StockManagementService } from './stock-management/services/stock-management.service';
 import { StockManagementController } from './stock-management/stock-management.controller';
 import { StockManagementModule } from './stock-management/stock-management.module';
 import { VehiclesModule } from './vehicles-management/vehicles.module';

@@ -18,7 +18,7 @@ import {
   UpdateQuotationDto,
 } from '../dtos/quotation.dto';
 import { EXEMPT_VAT_PERMISSION } from '../constants/quotation-permissions.constant';
-import { ProductsService } from 'src/routes/products/products.service';
+import { ProductsService } from 'src/routes/products/services/products.service';
 import { IQuotationRecord } from '../interfaces/quotation-record.interface';
 import { InjectConnection } from '@nestjs/mongoose';
 import { SortCriterial } from 'src/common/pipes/parse-sort.pipe';

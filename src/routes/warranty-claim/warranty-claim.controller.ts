@@ -26,7 +26,7 @@ import {
   RejectWarrantyClaimDto,
   WarrantyClaimQueryDto,
 } from './dtos/warranty-claim.dto';
-import { WarrantyClaimService } from './warranty-claim.service';
+import { WarrantyClaimService } from './services/warranty-claim.service';
 
 const WARRANTY_CLAIM_READ_ROLES = new Set([
   EUserRole.SystemOwner,

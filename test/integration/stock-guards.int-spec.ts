@@ -2,7 +2,7 @@ import { Types } from 'mongoose';
 import type { AuthUser } from 'src/types/user.type';
 import { StocksRepository } from 'src/repository/stock/stock.repository';
 import { StockMovementRepository } from 'src/repository/stock-movement/stock-movement.repository';
-import { StockManagementService } from 'src/routes/stock-management/stock-management.service';
+import { StockManagementService } from 'src/routes/stock-management/services/stock-management.service';
 import { EStockReferenceType } from 'src/routes/stock-management/enums/stock.enum';
 import { settleAll, startTestDatabase, type TestDatabase } from './database';
 

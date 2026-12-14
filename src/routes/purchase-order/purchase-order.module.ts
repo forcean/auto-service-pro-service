@@ -3,7 +3,7 @@ import { DocumentNoService } from 'src/common/services/document-no.service';
 import { RepositoryModule } from 'src/repository/repository.module';
 import { StockManagementModule } from '../stock-management/stock-management.module';
 import { PurchaseOrderController } from './purchase-order.controller';
-import { PurchaseOrderService } from './purchase-order.service';
+import { PurchaseOrderService } from './services/purchase-order.service';
 import { AccountingModule } from '../accounting/accounting.module';
 import { PartIssueModule } from '../part-issue/part-issue.module';
 
