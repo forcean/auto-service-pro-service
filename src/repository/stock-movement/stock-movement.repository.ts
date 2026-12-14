@@ -13,6 +13,7 @@ import {
   EStockMovementType,
   EStockReferenceType,
 } from 'src/routes/stock-management/enums/stock.enum';
+import { searchRegExp } from 'src/common/utils/regex.util';
 
 @Injectable()
 export class StockMovementRepository {
@@ -208,7 +209,7 @@ export class StockMovementRepository {
   }
 
   private caseInsensitiveRegex(value: string): RegExp {
-    return new RegExp(value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    return searchRegExp(value);
   }
 
   private startOfBangkokDay(value: string): Date {

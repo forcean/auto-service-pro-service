@@ -34,7 +34,10 @@ import type { Request } from 'express';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { getUserWithPaginationDto } from '../user-management/dtos/user-manage.dto';
 import { PaginationQuery } from 'src/common/dto/pagination.dto';
-import { ParseSortPipe } from 'src/common/pipes/parse-sort.pipe';
+import {
+  ParseSortPipe,
+  SORTABLE_FIELDS,
+} from 'src/common/pipes/parse-sort.pipe';
 import type { SortCriterial } from 'src/common/pipes/parse-sort.pipe';
 
 @Controller('products')
@@ -266,7 +269,8 @@ export class ProductsController {
   @ResponseMessage('Get list products successful')
   async getProducts(
     @Query() dto: getProductListDto,
-    @Query('sort', ParseSortPipe) sortBy: SortCriterial,
+    @Query('sort', new ParseSortPipe(SORTABLE_FIELDS.products))
+    sortBy: SortCriterial,
     @Req() { authUser }: Request,
     // @Query() pagination: PaginationQuery,
   ) {

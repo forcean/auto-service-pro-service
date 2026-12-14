@@ -12,6 +12,7 @@ import {
 import { IStockManagementResponse } from 'src/routes/stock-management/interfaces/stock-management.interface';
 import { mapMongoId } from 'src/common/helper/mongo.helper';
 import { EStockStatus } from 'src/routes/stock-management/enums/stock.enum';
+import { searchPattern } from 'src/common/utils/regex.util';
 
 /** Quantities of a stock record right after a guarded update. */
 export interface StockBalance {
@@ -287,7 +288,7 @@ export class StocksRepository {
     const available = { $subtract: ['$quantity', '$reserved'] };
 
     if (dto.keyword?.trim()) {
-      filter.sku = { $regex: dto.keyword.trim(), $options: 'i' };
+      filter.sku = { $regex: searchPattern(dto.keyword), $options: 'i' };
     }
 
     if (dto.warehouseId) {

@@ -41,12 +41,12 @@ export class CreateQuotationItemDto {
 
   // PART ไม่ต้องส่งราคา
   @ValidateIf((o) => o.itemType !== EQuotationItemType.PART)
-  @IsNumber()
+  @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
   unitPrice?: number;
 
   @IsOptional()
-  @IsNumber()
+  @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
   discountAmount?: number;
 
@@ -79,7 +79,7 @@ export class CreateQuotationDto {
   taxExemptReason?: string;
 
   @IsOptional()
-  @IsNumber()
+  @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
   discountAmount?: number;
 

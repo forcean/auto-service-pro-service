@@ -16,6 +16,7 @@ import {
 import { mapMongoId } from 'src/common/helper/mongo.helper';
 import { SortCriterial } from 'src/common/pipes/parse-sort.pipe';
 import { StockEntity } from '../stock/stock.schema';
+import { searchPattern } from 'src/common/utils/regex.util';
 
 @Injectable()
 export class ProductsRepository {
@@ -186,8 +187,7 @@ export class ProductsRepository {
     const keyword = query.sku || query.name;
 
     if (keyword) {
-      const cleanKeyword = keyword.trim();
-      const searchRegex = { $regex: cleanKeyword, $options: 'i' };
+      const searchRegex = { $regex: searchPattern(keyword), $options: 'i' };
 
       // ใช้ $or เพื่อหาทั้งจาก sku OR name OR code
       filter.$or = [

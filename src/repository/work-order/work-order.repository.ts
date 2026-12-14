@@ -20,6 +20,7 @@ import {
   CustomersVehicleEntity,
   VehicleOwnerSnapshot,
 } from '../customers-vehicle/customers-vehicle.schema';
+import { searchRegExp } from 'src/common/utils/regex.util';
 
 type WorkOrderSystemFields = {
   appointmentId?: string;
@@ -453,9 +454,7 @@ export class WorkOrderRepository {
     }
 
     if (query.search?.trim()) {
-      const search = query.search.trim();
-      const escapedSearch = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const searchRegex = new RegExp(escapedSearch, 'i');
+      const searchRegex = searchRegExp(query.search);
       const matchingVehicles = await this.customersVehicleModel
         .find({
           $or: [

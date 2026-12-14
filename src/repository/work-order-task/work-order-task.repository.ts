@@ -30,6 +30,7 @@ import {
   ICreateTaskRequest,
   IUpdateTaskRequest,
 } from 'src/routes/task/interfaces/task.interface';
+import { searchRegExp } from 'src/common/utils/regex.util';
 
 @Injectable()
 export class WorkOrderTaskRepository {
@@ -352,7 +353,7 @@ export class WorkOrderTaskRepository {
 
     if (query.priority) filter.priority = query.priority;
     if (query.keyword?.trim()) {
-      const keyword = new RegExp(this.escapeRegex(query.keyword.trim()), 'i');
+      const keyword = searchRegExp(query.keyword);
       filter.$or = [
         { taskNo: keyword },
         { workOrderNo: keyword },
@@ -625,9 +626,5 @@ export class WorkOrderTaskRepository {
     const startOfTomorrow = new Date(startOfToday);
     startOfTomorrow.setUTCDate(startOfTomorrow.getUTCDate() + 1);
     return { startOfToday, startOfTomorrow };
-  }
-
-  private escapeRegex(value: string) {
-    return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   }
 }

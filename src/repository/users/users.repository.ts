@@ -139,7 +139,8 @@ export class UsersRepository {
     const { page, limit, skip } = pagination;
     const params: FilterQuery<UsersEntity> = {};
     if (query.managerId) {
-      params.managerId = { $regex: query.managerId };
+      // An exact id, not a pattern (F-018).
+      params.managerId = query.managerId;
     }
 
     if (query.role) {

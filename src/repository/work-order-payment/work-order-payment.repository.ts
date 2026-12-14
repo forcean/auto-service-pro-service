@@ -12,6 +12,7 @@ import {
   WorkOrderPaymentEntity,
 } from './work-order-payment.schema';
 import { getPaymentDateRange } from 'src/routes/billing/billing.utils';
+import { searchRegExp } from 'src/common/utils/regex.util';
 
 @Injectable()
 export class WorkOrderPaymentRepository {
@@ -218,10 +219,7 @@ export class WorkOrderPaymentRepository {
     ];
 
     if (query.keyword?.trim()) {
-      const escaped = query.keyword
-        .trim()
-        .replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const keyword = new RegExp(escaped, 'i');
+      const keyword = searchRegExp(query.keyword);
       pipeline.push({
         $match: {
           $or: [

@@ -7,6 +7,7 @@ import {
   PurchaseOrderReceipt,
   PurchaseOrderStatus,
 } from './purchase-order.schema';
+import { searchPattern } from 'src/common/utils/regex.util';
 
 @Injectable()
 export class PurchaseOrderRepository {
@@ -39,8 +40,7 @@ export class PurchaseOrderRepository {
     }
     const search = query.search?.trim();
     if (search) {
-      const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const pattern = { $regex: escaped, $options: 'i' };
+      const pattern = { $regex: searchPattern(search), $options: 'i' };
       filter.$or = [
         { poNo: pattern },
         { note: pattern },

@@ -6,12 +6,19 @@ import {
   Logger,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { isInvalidIdError } from '../pipes/parse-object-id.pipe';
+import { BusinessException } from './business.exception';
 
 @Catch()
 export class HttpExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger(HttpExceptionFilter.name);
 
-  catch(exception: unknown, host: ArgumentsHost) {
+  catch(caught: unknown, host: ArgumentsHost) {
+    // A malformed id that reached a query is the caller's mistake, not a
+    // server error (F-047).
+    const exception: unknown = isInvalidIdError(caught)
+      ? new BusinessException('4000', 'Invalid id')
+      : caught;
     const ctx = host.switchToHttp();
     const request = ctx.getRequest<Request>();
     const res = ctx.getResponse<Response>();

@@ -483,6 +483,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Technical impact:** —
 - **Recommended solution:** `@IsNumber({ maxDecimalPlaces: 2 })` on every money field. Reuse `money.util`.
 - **Dependencies:** none.
+- **Status 2026-12-14:** FIXED (C11). `@IsNumber({ maxDecimalPlaces: 2 })` on billing payment, refund and credit amounts, quotation line price and discounts, quotation presets and product cost/retail/wholesale (accounting and purchase orders already had it). The client rounds the invoice balance it proposes. Test: `billing-money.dto.spec.ts`.
 - **Suggested tests:** amount 10.005 gives 400.
 
 ## Customers and vehicles
@@ -572,6 +573,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Technical impact:** ReDoS-style risk.
 - **Recommended solution:** Use one shared `escapeRegex` helper (it already exists in 5 private copies, see F-057) and a max keyword length.
 - **Dependencies:** F-057.
+- **Status 2026-12-14:** FIXED (C11). One shared helper, `src/common/utils/regex.util.ts` (`escapeRegex`, `searchPattern`, `searchRegExp`), replaces the private copies and inline escapes in 12 repositories; search text is escaped and cut to 100 characters. Stock and product search, previously raw, now use it. The users `managerId` filter is an exact match, not a pattern. Tests: `regex.util.spec.ts`.
 - **Suggested tests:** Search `"[abc"` returns 200 with 0 results.
 
 ### F-044 — No maximum page size
@@ -617,6 +619,7 @@ By classification: INCORRECT 22 · MISSING 9 · PARTIAL 4 · RISK 27.
 - **Technical impact:** —
 - **Recommended solution:** A shared `ParseObjectIdPipe` on id parameters.
 - **Dependencies:** none.
+- **Status 2026-12-14:** FIXED (C11). `ParseObjectIdPipe` answers 400 (4000 "Invalid id") on the invoice, work-order-for-invoice, user, customer and quotation-availability id parameters. As a fallback, the exception filter maps any Mongoose `CastError` on an ObjectId or `BSONError` to 400. `ParseSortPipe` answers 400 for a malformed sort and, on the quotation, product, work-order, part-issue, task and invoice lists, for a field outside `SORTABLE_FIELDS` (the vehicle and stock-movement lists already map their fields). Tests: `parse-object-id.pipe.spec.ts`, `parse-sort.pipe.spec.ts`, `response-envelope.spec.ts`.
 - **Suggested tests:** GET /users/abc/detail gives 400.
 
 ## Security, dependencies and operations

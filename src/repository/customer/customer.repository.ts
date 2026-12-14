@@ -7,6 +7,7 @@ import { AuthUser } from 'src/types/user.type';
 import { CustomersVehicleEntity } from 'src/repository/customers-vehicle/customers-vehicle.schema';
 import { ACTIVE_VEHICLE_FILTER } from 'src/repository/customers-vehicle/customers-vehicle.repository';
 import { CustomerDocument, CustomerEntity } from './customer.schema';
+import { searchRegExp } from 'src/common/utils/regex.util';
 
 export type CustomerPayload = {
   firstname: string;
@@ -292,7 +293,7 @@ export class CustomerRepository {
   ) {
     const value = search?.trim();
     if (!value) return {};
-    const pattern = new RegExp(this.escapeRegex(value), 'i');
+    const pattern = searchRegExp(value);
     const normalized = this.normalizePhone(value);
     const phoneConditions = allowPhoneSearch
       ? [
@@ -341,8 +342,5 @@ export class CustomerRepository {
   }
   private optional(value?: string) {
     return this.clean(value) || undefined;
-  }
-  private escapeRegex(value: string) {
-    return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   }
 }

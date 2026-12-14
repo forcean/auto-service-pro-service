@@ -20,7 +20,10 @@ import {
 } from 'src/common/response/response.decorator';
 import type { Request } from 'express';
 import { BusinessException } from 'src/common/exceptions/business.exception';
-import { ParseSortPipe } from 'src/common/pipes/parse-sort.pipe';
+import {
+  ParseSortPipe,
+  SORTABLE_FIELDS,
+} from 'src/common/pipes/parse-sort.pipe';
 import type { SortCriterial } from 'src/common/pipes/parse-sort.pipe';
 import { QuotationService } from './services/quotation.service';
 import {
@@ -163,7 +166,8 @@ export class QuotationController {
   @ResponseMessage('get list quotation successful')
   async getListWorkOrder(
     @Query() query: getQuotationWithPaginationDto,
-    @Query('sort', ParseSortPipe) sortBy: SortCriterial,
+    @Query('sort', new ParseSortPipe(SORTABLE_FIELDS.quotations))
+    sortBy: SortCriterial,
     @Req() { authUser }: Request,
   ) {
     if (!authUser) {

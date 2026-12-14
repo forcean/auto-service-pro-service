@@ -30,7 +30,7 @@ export class QuotationPresetItemDto {
   quantity!: number;
 
   @Type(() => Number)
-  @IsNumber()
+  @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
   unitPrice!: number;
 }

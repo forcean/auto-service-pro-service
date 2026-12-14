@@ -28,7 +28,10 @@ import {
   UpdateWorkOrderStatusDto,
   RecordCustomerContactDto,
 } from './dtos/work-order.dto';
-import { ParseSortPipe } from 'src/common/pipes/parse-sort.pipe';
+import {
+  ParseSortPipe,
+  SORTABLE_FIELDS,
+} from 'src/common/pipes/parse-sort.pipe';
 import type { SortCriterial } from 'src/common/pipes/parse-sort.pipe';
 import { EUserRole } from 'src/common/dto/roles.enum';
 
@@ -139,7 +142,8 @@ export class WorkOrderController {
   @ResponseMessage('get list work order successful')
   async getListWorkOrder(
     @Query() query: GetWorkOrdersWithPaginationDto,
-    @Query('sort', ParseSortPipe) sortBy: SortCriterial,
+    @Query('sort', new ParseSortPipe(SORTABLE_FIELDS.workOrders))
+    sortBy: SortCriterial,
     @Req() { authUser }: Request,
   ) {
     if (!authUser) {

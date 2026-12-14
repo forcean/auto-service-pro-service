@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { FilterQuery, Model } from 'mongoose';
 import { AuditLogDocument, AuditLogEntity } from './audit-log.schema';
+import { searchPattern } from 'src/common/utils/regex.util';
 
 export type AuditLogListQuery = {
   page: number;
@@ -34,8 +35,7 @@ export class AuditLogRepository {
     if (query.outcome) filter.outcome = query.outcome;
     const action = query.action?.trim();
     if (action) {
-      const escaped = action.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      filter.action = { $regex: escaped, $options: 'i' };
+      filter.action = { $regex: searchPattern(action), $options: 'i' };
     }
     if (query.from || query.toExclusive) {
       filter.createdAt = {

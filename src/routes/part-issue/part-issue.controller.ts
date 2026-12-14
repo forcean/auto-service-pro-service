@@ -31,8 +31,12 @@ import {
 } from 'src/common/response/response.decorator';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { ResponseInterceptor } from 'src/common/response/response.interceptor';
-import { ParseSortPipe } from 'src/common/pipes/parse-sort.pipe';
+import {
+  ParseSortPipe,
+  SORTABLE_FIELDS,
+} from 'src/common/pipes/parse-sort.pipe';
 import type { SortCriterial } from 'src/common/pipes/parse-sort.pipe';
+import { ParseObjectIdPipe } from 'src/common/pipes/parse-object-id.pipe';
 
 @Controller('part-issues')
 @UseGuards(PermissionsGuard)
@@ -71,7 +75,8 @@ export class PartIssueController {
   @ResponseMessage('Get part issue list successful')
   async getIssues(
     @Query() query: GetPartIssueWithPaginationDto,
-    @Query('sort', ParseSortPipe) sortBy: SortCriterial,
+    @Query('sort', new ParseSortPipe(SORTABLE_FIELDS.partIssues))
+    sortBy: SortCriterial,
     @Req() { authUser }: Request,
   ) {
     if (!authUser) throw new BusinessException('4013', 'No auth user found');
@@ -83,7 +88,7 @@ export class PartIssueController {
   @ResponseResultCode('2000')
   @ResponseMessage('Get quotation part availability successful')
   async getQuotationPartAvailability(
-    @Param('quotationId') quotationId: string,
+    @Param('quotationId', ParseObjectIdPipe) quotationId: string,
     @Req() { authUser }: Request,
   ) {
     if (!authUser) throw new BusinessException('4013', 'No auth user found');

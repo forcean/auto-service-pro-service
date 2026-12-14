@@ -28,6 +28,7 @@ import {
   CustomerListQueryDto,
   UpdateCustomerDto,
 } from './dtos/customer.dto';
+import { ParseObjectIdPipe } from 'src/common/pipes/parse-object-id.pipe';
 
 @Controller('customers')
 @UseGuards(PermissionsGuard)
@@ -61,7 +62,7 @@ export class CustomerController {
   @ResponseResultCode('2000')
   @ResponseMessage('Get customer successful')
   async get(
-    @Param('customerId') customerId: string,
+    @Param('customerId', ParseObjectIdPipe) customerId: string,
     @Req() { authUser }: Request,
   ) {
     this.ensureAuthenticated(authUser);
@@ -75,7 +76,7 @@ export class CustomerController {
   @ResponseResultCode('2000')
   @ResponseMessage('Update customer successful')
   async update(
-    @Param('customerId') customerId: string,
+    @Param('customerId', ParseObjectIdPipe) customerId: string,
     @Body() dto: UpdateCustomerDto,
     @Req() { authUser }: Request,
   ) {

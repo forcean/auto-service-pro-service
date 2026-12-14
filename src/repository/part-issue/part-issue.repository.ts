@@ -17,6 +17,7 @@ import {
 } from 'src/routes/part-issue/interfaces/part-issue.interface';
 
 import { SortCriterial } from 'src/common/pipes/parse-sort.pipe';
+import { searchRegExp } from 'src/common/utils/regex.util';
 
 @Injectable()
 export class PartIssueRepository {
@@ -297,10 +298,7 @@ export class PartIssueRepository {
     }
 
     if (query.search?.trim()) {
-      const escapedSearch = query.search
-        .trim()
-        .replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const searchRegex = new RegExp(escapedSearch, 'i');
+      const searchRegex = searchRegExp(query.search);
       filter.$or = [
         { issueNo: searchRegex },
         { workOrderNo: searchRegex },

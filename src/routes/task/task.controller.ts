@@ -30,7 +30,10 @@ import {
 } from './dtos/task.dto';
 import { TaskService } from './task.service';
 import type { Request } from 'express';
-import { ParseSortPipe } from 'src/common/pipes/parse-sort.pipe';
+import {
+  ParseSortPipe,
+  SORTABLE_FIELDS,
+} from 'src/common/pipes/parse-sort.pipe';
 import type { SortCriterial } from 'src/common/pipes/parse-sort.pipe';
 
 @Controller('task')
@@ -63,7 +66,8 @@ export class TaskController {
   @ResponseMessage('get list work order successful')
   async getListWorkOrder(
     @Query() query: getWorkOrderTasksWithPaginationDto,
-    @Query('sort', ParseSortPipe) sortBy: SortCriterial,
+    @Query('sort', new ParseSortPipe(SORTABLE_FIELDS.tasks))
+    sortBy: SortCriterial,
     @Req() { authUser }: Request,
   ) {
     if (!authUser) {

@@ -17,6 +17,7 @@ import {
 } from 'src/routes/billing/dtos/billing.dto';
 import { InvoiceDocument, InvoiceEntity } from './invoice.schema';
 import { getPaymentDateRange } from 'src/routes/billing/billing.utils';
+import { searchRegExp } from 'src/common/utils/regex.util';
 
 type PageInput = { page: number; limit: number; skip: number };
 
@@ -528,7 +529,7 @@ export class InvoiceRepository {
       };
     }
     if (query.keyword?.trim()) {
-      const keyword = new RegExp(this.escapeRegex(query.keyword.trim()), 'i');
+      const keyword = searchRegExp(query.keyword);
       paymentMatch.$or = [
         { invoiceNo: keyword },
         { workOrderNo: keyword },
@@ -558,7 +559,7 @@ export class InvoiceRepository {
       };
     }
     if (query.keyword?.trim()) {
-      const keyword = new RegExp(this.escapeRegex(query.keyword.trim()), 'i');
+      const keyword = searchRegExp(query.keyword);
       filter.$or = [
         { invoiceNo: keyword },
         { workOrderNo: keyword },
@@ -567,9 +568,5 @@ export class InvoiceRepository {
       ];
     }
     return filter;
-  }
-
-  private escapeRegex(value: string) {
-    return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   }
 }

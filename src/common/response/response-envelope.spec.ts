@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
+import { Types } from 'mongoose';
 import { App } from 'supertest/types';
 import { BusinessException } from '../exceptions/business.exception';
 import { HttpExceptionFilter } from '../exceptions/http-exception.filter';
@@ -25,6 +26,11 @@ class EnvelopeController {
   @Get('http-error')
   httpError() {
     throw new ForbiddenException('Permission denied');
+  }
+
+  @Get('bad-id')
+  badId() {
+    return new Types.ObjectId('not-an-id');
   }
 
   @Get('business-error')
@@ -79,6 +85,16 @@ describe('Response envelope (F-045)', () => {
 
     expect(res.body).toEqual(
       expect.objectContaining({ resultCode: '4090', resultStatus: 'Error' }),
+    );
+  });
+
+  it('answers 400, not 500, when a malformed id reaches a query (F-047)', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/envelope/bad-id')
+      .expect(400);
+
+    expect(res.body).toEqual(
+      expect.objectContaining({ resultCode: '4000', resultStatus: 'Error' }),
     );
   });
 });

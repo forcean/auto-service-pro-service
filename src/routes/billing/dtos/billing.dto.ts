@@ -29,7 +29,7 @@ export class CreatePaymentDto {
   @IsUUID()
   idempotencyKey!: string;
 
-  @IsNumber()
+  @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0.01)
   amount!: number;
 
@@ -56,7 +56,7 @@ export class CreateRefundDto {
   @IsUUID()
   idempotencyKey!: string;
 
-  @IsNumber()
+  @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0.01)
   amount!: number;
 
@@ -74,7 +74,7 @@ export class CreateCustomerCreditTransferDto {
   @IsUUID()
   idempotencyKey!: string;
 
-  @IsNumber()
+  @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0.01)
   amount!: number;
 }

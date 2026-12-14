@@ -14,6 +14,7 @@ import {
 } from 'src/routes/vehicles-management/dtos/vehicles.dto';
 import { ICustomerVehicleRecord } from 'src/routes/vehicles-management/interfaces/vehicles-record.interface';
 import { SortCriterial } from 'src/common/pipes/parse-sort.pipe';
+import { searchPattern } from 'src/common/utils/regex.util';
 
 /** Vehicles that have not been deleted; legacy rows lack the field. */
 export const ACTIVE_VEHICLE_FILTER = { isDeleted: { $ne: true } } as const;
@@ -164,7 +165,7 @@ export class CustomersVehicleRepository {
     const keywordValue = normalizeString(query.keyword);
     if (keywordValue) {
       const keyword = {
-        $regex: this.escapeRegExp(keywordValue),
+        $regex: searchPattern(keywordValue),
         $options: 'i',
       };
       filter.$or = [
@@ -180,7 +181,7 @@ export class CustomersVehicleRepository {
     const licensePlateValue = normalizeString(query.licensePlate);
     if (licensePlateValue) {
       filter.licensePlate = {
-        $regex: this.escapeRegExp(licensePlateValue),
+        $regex: searchPattern(licensePlateValue),
         $options: 'i',
       };
     }
@@ -297,9 +298,5 @@ export class CustomersVehicleRepository {
     return Object.keys(mappedSort).length
       ? mappedSort
       : { registrationDt: 'desc' };
-  }
-
-  private escapeRegExp(value: string): string {
-    return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   }
 }

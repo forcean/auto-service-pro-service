@@ -22,6 +22,7 @@ import {
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { PermissionsGuard } from 'src/common/permission/permission.guard';
 import { Permissions } from 'src/common/permission/permission.decorator';
+import { ParseObjectIdPipe } from 'src/common/pipes/parse-object-id.pipe';
 
 @Controller('users')
 export class UserManageController {
@@ -130,7 +131,7 @@ export class UserManageController {
   @ResponseMessage('Update user successful')
   async updateUserByUserId(
     @Req() { authUser }: Request,
-    @Param('id') id: string,
+    @Param('id', ParseObjectIdPipe) id: string,
     @Body() updateData: updateUserDto,
   ) {
     if (!authUser) {
@@ -151,7 +152,7 @@ export class UserManageController {
   @UseInterceptors(ResponseInterceptor)
   @ResponseResultCode('2000')
   @ResponseMessage('Get user detail successful')
-  async getUserById(@Param('id') id: string) {
+  async getUserById(@Param('id', ParseObjectIdPipe) id: string) {
     return await this.userManageService.getUserById(id);
   }
 
