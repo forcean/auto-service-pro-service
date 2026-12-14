@@ -77,7 +77,10 @@ describe('ProductsService.deleteProduct (F-043)', () => {
     });
     await expect(service.deleteProduct('SKU1', admin)).rejects.toMatchObject({
       status: 409,
-      response: { developerMessage: expect.stringContaining('open quotation') },
+      response: {
+        developerMessage:
+          'Product is on an open quotation and cannot be deleted',
+      },
     });
   });
 
@@ -86,7 +89,8 @@ describe('ProductsService.deleteProduct (F-043)', () => {
     await expect(service.deleteProduct('SKU1', admin)).rejects.toMatchObject({
       status: 409,
       response: {
-        developerMessage: expect.stringContaining('open part issue'),
+        developerMessage:
+          'Product is on an open part issue and cannot be deleted',
       },
     });
   });
